@@ -1,0 +1,158 @@
+/**
+ * Service : classement et statistiques joueurs (SQLite via sql.js)
+ * Agrégation par nom de joueur. Fichier : data/leaderboard.db (sauvegardé après chaque écriture).
+ */
+import initSqlJs from 'sql.js';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { CREATE_TABLE, INDEX_LAST_PLAYED } from './schema.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const rootDir = join(__dirname, '..', '..');
+const DB_PATH = process.env.DB_PATH || join(rootDir, 'data', 'leaderboard.db');
+
+let db = null;
+let SQL = null;
+
+/** À appeler au démarrage du serveur (async). */
+export async function init() {
+  if (db) return;
+  SQL = await initSqlJs();
+  const dataDir = join(rootDir, 'data');
+  if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
+  if (existsSync(DB_PATH)) {
+    const buf = readFileSync(DB_PATH);
+    db = new SQL.Database(buf);
+  } else {
+    db = new SQL.Database();
+  }
+  db.run(CREATE_TABLE);
+  db.run(INDEX_LAST_PLAYED);
+}
+
+function getDb() {
+  if (!db) throw new Error('LeaderboardService: init() must be called first');
+  return db;
+}
+
+function save() {
+  try {
+    writeFileSync(DB_PATH, getDb().export());
+  } catch (e) {
+    console.error('[Leaderboard] save failed', e.message);
+  }
+}
+
+function sanitizeName(name) {
+  return (name || 'Joueur').trim().slice(0, 64) || 'Joueur';
+}
+
+function run(sql, params = []) {
+  getDb().run(sql, params);
+}
+
+function execToRows(sql) {
+  const result = getDb().exec(sql);
+  if (!result.length || !result[0].values.length) return [];
+  const { columns, values } = result[0];
+  return values.map(row => {
+    const obj = {};
+    columns.forEach((c, i) => obj[c] = row[i]);
+    return obj;
+  });
+}
+
+/** +1 kill pour killer, +1 death pour victim */
+export function recordKill(killerName, victimName) {
+  const k = sanitizeName(killerName);
+  const v = sanitizeName(victimName);
+  run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [k]);
+  run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [v]);
+  run('UPDATE player_stats SET kills = kills + 1, last_played_at = datetime(\'now\') WHERE name = ?', [k]);
+  run('UPDATE player_stats SET deaths = deaths + 1, last_played_at = datetime(\'now\') WHERE name = ?', [v]);
+  save();
+}
+
+/** +1 plant */
+export function addPlant(name) {
+  const n = sanitizeName(name);
+  run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
+  run('UPDATE player_stats SET plants = plants + 1, last_played_at = datetime(\'now\') WHERE name = ?', [n]);
+  save();
+}
+
+/** +1 defuse */
+export function addDefuse(name) {
+  const n = sanitizeName(name);
+  run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
+  run('UPDATE player_stats SET defuses = defuses + 1, bomb_defused_rounds = bomb_defused_rounds + 1, last_played_at = datetime(\'now\') WHERE name = ?', [n]);
+  save();
+}
+
+/** Round gagné : +1 win ou +1 loss par joueur */
+export function recordRoundResult(winnerTeam, playerNamesByTeam) {
+  const now = new Date().toISOString();
+  const att = playerNamesByTeam.ATT || [];
+  const def = playerNamesByTeam.DEF || [];
+
+  for (const name of att) {
+    const n = sanitizeName(name);
+    run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
+    if (winnerTeam === 'ATT') {
+      run('UPDATE player_stats SET wins = wins + 1, rounds_played = rounds_played + 1, rounds_won_att = rounds_won_att + 1, last_played_at = ? WHERE name = ?', [now, n]);
+    } else {
+      run('UPDATE player_stats SET losses = losses + 1, rounds_played = rounds_played + 1, last_played_at = ? WHERE name = ?', [now, n]);
+    }
+  }
+  for (const name of def) {
+    const n = sanitizeName(name);
+    run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
+    if (winnerTeam === 'DEF') {
+      run('UPDATE player_stats SET wins = wins + 1, rounds_played = rounds_played + 1, rounds_won_def = rounds_won_def + 1, last_played_at = ? WHERE name = ?', [now, n]);
+    } else {
+      run('UPDATE player_stats SET losses = losses + 1, rounds_played = rounds_played + 1, last_played_at = ? WHERE name = ?', [now, n]);
+    }
+  }
+  save();
+}
+
+/** Classement */
+export function getLeaderboard(limit = 50, orderBy = 'kills') {
+  const allowed = ['kills', 'deaths', 'wins', 'losses', 'plants', 'defuses', 'rounds_played', 'last_played_at', 'kd_ratio', 'win_rate'];
+  const col = allowed.includes(orderBy) ? orderBy : 'kills';
+  const conn = getDb();
+  const limitNum = Math.min(limit, 100);
+
+  let sql;
+  if (col === 'kd_ratio') {
+    sql = `SELECT name, kills, deaths, rounds_played, wins, losses, plants, defuses,
+           CASE WHEN deaths > 0 THEN ROUND(1.0 * kills / deaths, 2) ELSE kills END AS kd_ratio,
+           CASE WHEN rounds_played > 0 THEN ROUND(100.0 * wins / rounds_played, 1) ELSE 0 END AS win_rate,
+           last_played_at FROM player_stats ORDER BY kd_ratio DESC, kills DESC LIMIT ${limitNum}`;
+  } else if (col === 'win_rate') {
+    sql = `SELECT name, kills, deaths, rounds_played, wins, losses, plants, defuses,
+           CASE WHEN deaths > 0 THEN ROUND(1.0 * kills / deaths, 2) ELSE kills END AS kd_ratio,
+           CASE WHEN rounds_played > 0 THEN ROUND(100.0 * wins / rounds_played, 1) ELSE 0 END AS win_rate,
+           last_played_at FROM player_stats ORDER BY win_rate DESC, wins DESC LIMIT ${limitNum}`;
+  } else {
+    sql = `SELECT name, kills, deaths, rounds_played, wins, losses, plants, defuses,
+           CASE WHEN deaths > 0 THEN ROUND(1.0 * kills / deaths, 2) ELSE kills END AS kd_ratio,
+           CASE WHEN rounds_played > 0 THEN ROUND(100.0 * wins / rounds_played, 1) ELSE 0 END AS win_rate,
+           last_played_at FROM player_stats ORDER BY ${col} DESC, kills DESC LIMIT ${limitNum}`;
+  }
+  return execToRows(sql);
+}
+
+/** Stats d'un joueur */
+export function getPlayerStats(name) {
+  const n = sanitizeName(name);
+  const conn = getDb();
+  const result = conn.exec(`SELECT *, CASE WHEN deaths > 0 THEN ROUND(1.0 * kills / deaths, 2) ELSE kills END AS kd_ratio,
+    CASE WHEN rounds_played > 0 THEN ROUND(100.0 * wins / rounds_played, 1) ELSE 0 END AS win_rate
+    FROM player_stats WHERE name = '${n.replace(/'/g, "''")}'`);
+  if (!result.length || !result[0].values.length) return null;
+  const obj = {};
+  result[0].columns.forEach((c, i) => obj[c] = result[0].values[0][i]);
+  return obj;
+}

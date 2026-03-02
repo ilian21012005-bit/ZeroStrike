@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="screen-orientation" content="landscape">
+  <meta name="theme-color" content="#0a0a12">
+  <title>Zero Strike - Manette</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="app">
+    <div id="join-screen">
+      <h1>ZERO STRIKE</h1>
+      <input type="text" id="name-input" placeholder="Pseudo" maxlength="12">
+      <div id="team-buttons">
+        <button id="team-def" class="team-btn">DÉFENSE</button>
+        <button id="team-att" class="team-btn">ATTAQUE</button>
+      </div>
+      <button id="join-btn">REJOINDRE</button>
+    </div>
+    <div id="game-screen" class="hidden">
+      <div id="shop-overlay" class="hidden">
+        <h2>PHASE D'ACHAT</h2>
+        <p id="shop-money">$800</p>
+        <div id="shop-weapons"></div>
+      </div>
+      <div id="vote-maps">
+        <span id="vote-label">Choisir la map :</span>
+        <button id="vote-dust" class="vote-btn">DUST STRIKE</button>
+        <button id="vote-ascension" class="vote-btn">ASCENSION</button>
+        <button id="vote-random" class="vote-btn">ALÉATOIRE</button>
+      </div>
+      <div id="joystick-left"></div>
+      <div id="joystick-right"></div>
+      <div id="hud">
+        <span id="health">100</span> HP
+        <span id="ammo">30</span> / <span id="ammo-reserve">90</span>
+        <span id="money">$800</span>
+        <span id="status"></span>
+      </div>
+      <div id="streak-panel" class="streak-panel">
+        <span id="killstreak-display">0 / 5</span>
+        <div id="streak-buttons">
+          <button id="streak-bombardment" class="streak-btn" data-streak="BOMBARDMENT" title="5 kills">BOMBARDEMENT</button>
+          <button id="streak-dogs" class="streak-btn" data-streak="DOGS" title="7 kills">DRONES</button>
+          <button id="streak-drone" class="streak-btn" data-streak="DRONE" title="10 kills">DRONE TUEUR</button>
+        </div>
+        <div id="bombardment-zones" class="bombardment-zones hidden">
+          <button class="zone-btn" data-zone="A">Site A</button>
+          <button class="zone-btn" data-zone="B">Site B</button>
+          <button class="zone-btn" data-zone="MID">Milieu</button>
+        </div>
+      </div>
+      <div id="buttons">
+        <button id="btn-shoot" class="action-btn">TIR</button>
+        <button id="action-btn" class="action-btn action-btn-big">RELOAD</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+/**
+ * Configuration Phaser (résolution logique : voir config/constants.js)
+ */
+import Phaser from 'phaser';
+import BootScene from '../scenes/BootScene.js';
+import LobbyScene from '../scenes/LobbyScene.js';
+import GameScene from '../scenes/GameScene.js';
+import { GAME_WIDTH, GAME_HEIGHT } from './constants.js';
+
+export const phaserConfig = {
+  type: Phaser.AUTO,
+  width: GAME_WIDTH,
+  height: GAME_HEIGHT,
+  parent: 'game-container',
+  backgroundColor: '#050508',
+  physics: {
+    default: 'arcade'
+  },
+  scene: [BootScene, LobbyScene, GameScene],
+  scale: {
+    mode: Phaser.Scale.RESIZE,
+    autoCenter: Phaser.Scale.CENTER_BOTH
+  }
+};

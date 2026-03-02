@@ -1,0 +1,32 @@
+/**
+ * Contrôleur : namespace Socket.io /display
+ * Connexion, start_game, disconnect → délègue au GameService
+ */
+export function registerDisplayController(displayNamespace, gameService) {
+  displayNamespace.on('connection', (socket) => {
+    console.log('[Display] Client connecté:', socket.id);
+    gameService.onDisplayConnect(socket);
+    // map_data est envoyé dans onDisplayConnect
+
+    socket.on('start_game', () => {
+      if (gameService.roundState === 'LOBBY') gameService.startGameWithVote();
+    });
+
+    socket.on('get_leaderboard', (data, cb) => {
+      try {
+        const limit = Math.min(parseInt(data?.limit, 10) || 50, 100);
+        const orderBy = data?.orderBy || 'kills';
+        const leaderboard = gameService.stats.getLeaderboard(limit, orderBy);
+        if (typeof cb === 'function') cb({ leaderboard });
+        else socket.emit('leaderboard', { leaderboard });
+      } catch (err) {
+        if (typeof cb === 'function') cb({ error: 'Erreur classement' });
+      }
+    });
+
+    socket.on('disconnect', () => {
+      console.log('[Display] Client déconnecté:', socket.id);
+      gameService.onDisplayDisconnect(socket);
+    });
+  });
+}

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zero Strike - Display</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Teko:wght@400;600&display=swap');
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Teko', sans-serif;
+    }
+    #game-container { overflow: hidden; }
+  </style>
+</head>
+<body>
+  <div id="game-container"></div>
+  <script>
+    (function() {
+      var c = document.getElementById('game-container');
+      function size() {
+        c.style.width = window.innerWidth + 'px';
+        c.style.height = window.innerHeight + 'px';
+      }
+      size();
+      window.addEventListener('resize', size);
+    })();
+  </script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

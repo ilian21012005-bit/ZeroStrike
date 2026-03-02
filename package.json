@@ -1,0 +1,29 @@
+{
+  "name": "zero-strike",
+  "version": "1.0.0",
+  "description": "Jeu de tir tactique massivement multijoueur en local (40 joueurs)",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "dev:display": "vite --config client-display/vite.config.js",
+    "dev:mobile": "vite --config client-mobile/vite.config.js",
+    "build:display": "vite build --config client-display/vite.config.js",
+    "build:mobile": "vite build --config client-mobile/vite.config.js",
+    "spritesheet": "node scripts/make-spritesheet.js",
+    "build": "npm run build:display && npm run build:mobile"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "nipplejs": "^0.10.0",
+    "socket.io": "^4.7.2",
+    "socket.io-client": "^4.7.2",
+    "sql.js": "^1.11.0"
+  },
+  "devDependencies": {
+    "phaser": "^3.70.0",
+    "sharp": "^0.33.0",
+    "vite": "^7.3.1"
+  }
+}

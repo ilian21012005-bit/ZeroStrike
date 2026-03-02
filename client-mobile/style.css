@@ -1,0 +1,361 @@
+/**
+ * Zero Strike - Client Mobile
+ * UI Néon / Landscape mode
+ */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0a0a12;
+  font-family: 'Courier New', monospace;
+  color: #00ffff;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Force paysage */
+@media (orientation: portrait) {
+  body::before {
+    content: 'Tournez votre téléphone en paysage';
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 1.5rem;
+    color: #00ffff;
+    text-align: center;
+    z-index: 9999;
+  }
+}
+
+#app {
+  width: 100vw;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Écran de connexion */
+#join-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 2rem;
+}
+
+#join-screen h1 {
+  font-size: 2rem;
+  text-shadow: 0 0 20px #00ffff;
+}
+
+#name-input {
+  padding: 0.8rem 1.2rem;
+  font-size: 1.2rem;
+  background: #111122;
+  border: 2px solid #00ffff;
+  color: #00ffff;
+  border-radius: 4px;
+  max-width: 200px;
+}
+
+#team-buttons {
+  display: flex;
+  gap: 1rem;
+}
+
+.team-btn {
+  padding: 0.8rem 1.5rem;
+  font-size: 1rem;
+  background: transparent;
+  border: 2px solid #00ffff;
+  color: #00ffff;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.team-btn.selected {
+  background: #00ffff;
+  color: #0a0a12;
+}
+
+#team-att.selected {
+  border-color: #ff4500;
+  background: #ff4500;
+}
+
+#join-btn {
+  padding: 1rem 2rem;
+  font-size: 1.2rem;
+  background: #00ffff;
+  color: #0a0a12;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  box-shadow: 0 0 20px #00ffff;
+}
+
+/* Écran jeu */
+#game-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr auto;
+  touch-action: none;
+}
+
+#joystick-left,
+#joystick-right {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  background: rgba(0, 255, 255, 0.05);
+  border-radius: 50%;
+}
+
+#joystick-left {
+  position: absolute;
+  left: 5%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 160px;
+  height: 160px;
+  min-width: 160px;
+  min-height: 160px;
+  z-index: 10;
+}
+
+#joystick-right {
+  position: absolute;
+  right: 5%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 160px;
+  height: 160px;
+  min-width: 160px;
+  min-height: 160px;
+  z-index: 10;
+}
+
+#joystick-right {
+  background: rgba(255, 69, 0, 0.05);
+}
+
+#vote-maps {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  z-index: 25;
+}
+
+#vote-label {
+  font-size: 1rem;
+  color: #ff6600;
+  font-weight: 600;
+  width: 100%;
+  text-align: center;
+  margin-bottom: 2px;
+}
+
+.vote-btn {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  background: rgba(255, 69, 0, 0.2);
+  border: 1px solid #ff4500;
+  color: #ff4500;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.vote-btn:active, .vote-btn.selected {
+  background: rgba(255, 69, 0, 0.5);
+}
+
+#hud {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.2rem;
+  color: #00ffff;
+  text-shadow: 0 0 10px #00ffff;
+  z-index: 20;
+}
+
+#buttons {
+  position: absolute;
+  bottom: 20px;
+  right: 15%;
+  display: flex;
+  gap: 15px;
+  z-index: 20;
+}
+
+.action-btn {
+  width: 70px;
+  height: 70px;
+  font-size: 0.9rem;
+  font-weight: bold;
+  background: rgba(0, 255, 255, 0.2);
+  border: 2px solid #00ffff;
+  color: #00ffff;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 15px rgba(0, 255, 255, 0.5);
+  transition: transform 0.1s;
+}
+
+.action-btn:active {
+  transform: scale(0.9);
+  background: rgba(0, 255, 255, 0.4);
+}
+
+#btn-shoot {
+  border-color: #ff4500;
+  color: #ff4500;
+  box-shadow: 0 0 15px rgba(255, 69, 0, 0.5);
+  width: 90px;
+  height: 90px;
+  font-size: 1.1rem;
+}
+
+#btn-shoot:active {
+  background: rgba(255, 69, 0, 0.4);
+}
+
+.action-btn-big {
+  width: 100px;
+  height: 100px;
+  font-size: 0.85rem;
+  padding: 4px;
+}
+
+.streak-panel {
+  position: absolute;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 25;
+}
+#killstreak-display {
+  font-size: 0.85rem;
+  color: #aaa;
+}
+.streak-panel #streak-buttons {
+  display: flex;
+  gap: 8px;
+}
+.streak-btn {
+  padding: 6px 10px;
+  font-size: 0.7rem;
+  background: rgba(80, 80, 80, 0.5);
+  border: 1px solid #555;
+  color: #888;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.streak-btn.ready {
+  background: rgba(255, 180, 0, 0.25);
+  border-color: #ffb400;
+  color: #ffb400;
+  font-weight: 600;
+}
+.streak-btn:disabled {
+  cursor: not-allowed;
+}
+.bombardment-zones {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.bombardment-zones.hidden {
+  display: none;
+}
+.bombardment-zones .zone-btn {
+  padding: 6px 12px;
+  font-size: 0.75rem;
+  background: rgba(255, 100, 0, 0.3);
+  border: 1px solid #ff6600;
+  color: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+#shop-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.9);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+#shop-overlay h2 {
+  font-size: 1.4rem;
+  color: #ff6600;
+}
+
+#shop-money {
+  font-size: 1.5rem;
+  color: #00ffff;
+}
+
+#shop-weapons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  max-width: 90%;
+}
+
+.shop-weapon-btn {
+  padding: 10px 16px;
+  font-size: 0.9rem;
+  background: rgba(255, 102, 0, 0.2);
+  border: 2px solid #ff6600;
+  color: #fff;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.shop-weapon-btn:disabled,
+.shop-weapon-btn.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  border-color: #666;
+}
+
+.shop-weapon-btn.equipped {
+  background: rgba(0, 180, 80, 0.35);
+  border-color: #00b450;
+  font-weight: 600;
+}

@@ -1,0 +1,282 @@
+/**
+ * Contrôleur : écran de jeu (joysticks, boutons d'action, HUD, shop, bouton contextuel)
+ * Reçoit game_phase, ui_update, context_update et envoie input_move, input_aim, input_action, shop_buy
+ */
+import nipplejs from 'nipplejs';
+
+const SHOP_WEAPONS = [
+  { id: 'PISTOL', name: 'Pistolet', price: 0 },
+  { id: 'SMG', name: 'SMG', price: 1500 },
+  { id: 'RIFLE', name: 'Fusil', price: 2900 },
+  { id: 'SNIPER', name: 'Sniper', price: 4500 },
+  { id: 'SHOTGUN', name: 'Shotgun', price: 2000 }
+];
+
+const healthEl = document.getElementById('health');
+const ammoEl = document.getElementById('ammo');
+const ammoReserveEl = document.getElementById('ammo-reserve');
+const moneyEl = document.getElementById('money');
+const statusEl = document.getElementById('status');
+const shopOverlay = document.getElementById('shop-overlay');
+const shopMoneyEl = document.getElementById('shop-money');
+const shopWeaponsEl = document.getElementById('shop-weapons');
+const actionBtn = document.getElementById('action-btn');
+
+let leftStick = null;
+let rightStick = null;
+let currentContext = { canPlant: false, canDefuse: false, needReload: false };
+let currentMoney = 800;
+let currentWeapon = 'PISTOL';
+let currentKillstreak = 0;
+let streakAvailable = { BOMBARDMENT: false, DOGS: false, DRONE: false };
+let contextPollInterval = null;
+
+const KILLSTREAK_BOMBARDMENT = 5;
+const KILLSTREAK_DOGS = 7;
+const KILLSTREAK_DRONE = 10;
+
+const killstreakDisplayEl = document.getElementById('killstreak-display');
+const streakBombardmentBtn = document.getElementById('streak-bombardment');
+const streakDogsBtn = document.getElementById('streak-dogs');
+const streakDroneBtn = document.getElementById('streak-drone');
+const bombardmentZonesEl = document.getElementById('bombardment-zones');
+
+function updateUI(data) {
+  if (data.health !== undefined && healthEl) healthEl.textContent = Math.max(0, data.health);
+  if (data.ammo !== undefined && ammoEl) ammoEl.textContent = data.ammo;
+  if (data.ammoReserve !== undefined && ammoReserveEl) ammoReserveEl.textContent = data.ammoReserve;
+  if (data.money !== undefined) {
+    currentMoney = data.money;
+    if (moneyEl) moneyEl.textContent = `$${data.money}`;
+    if (shopMoneyEl) shopMoneyEl.textContent = `$${data.money}`;
+  }
+  if (data.currentWeapon !== undefined) currentWeapon = data.currentWeapon;
+  if (data.killstreak !== undefined) currentKillstreak = data.killstreak;
+  if (data.streakAvailable !== undefined) streakAvailable = data.streakAvailable;
+  if (data.isDead !== undefined && statusEl) {
+    statusEl.textContent = data.isDead ? 'MORT - Prochain round' : '';
+  }
+  refreshShopButtons();
+  refreshStreakUI();
+}
+
+function refreshStreakUI() {
+  if (killstreakDisplayEl) {
+    killstreakDisplayEl.textContent = `${currentKillstreak} / ${KILLSTREAK_BOMBARDMENT}`;
+  }
+  if (streakBombardmentBtn) {
+    streakBombardmentBtn.disabled = !streakAvailable.BOMBARDMENT;
+    streakBombardmentBtn.classList.toggle('ready', streakAvailable.BOMBARDMENT);
+  }
+  if (streakDogsBtn) {
+    streakDogsBtn.disabled = !streakAvailable.DOGS;
+    streakDogsBtn.classList.toggle('ready', streakAvailable.DOGS);
+  }
+  if (streakDroneBtn) {
+    streakDroneBtn.disabled = !streakAvailable.DRONE;
+    streakDroneBtn.classList.toggle('ready', streakAvailable.DRONE);
+  }
+  if (bombardmentZonesEl) bombardmentZonesEl.classList.add('hidden');
+}
+
+function refreshShopButtons() {
+  const btns = shopWeaponsEl?.querySelectorAll('.shop-weapon-btn');
+  btns?.forEach((btn) => {
+    const weaponId = btn.dataset.weaponId;
+    const price = Number(btn.dataset.price);
+    const name = btn.dataset.name || weaponId;
+    const isEquipped = weaponId === currentWeapon;
+    if (isEquipped) {
+      btn.textContent = `REVENDRE (+$${price})`;
+      btn.disabled = false;
+      btn.classList.remove('disabled');
+      btn.classList.add('equipped');
+    } else {
+      btn.textContent = `${name} ($${price})`;
+      btn.disabled = price > currentMoney;
+      btn.classList.toggle('disabled', price > currentMoney);
+      btn.classList.remove('equipped');
+    }
+  });
+}
+
+function initJoysticks(socket) {
+  const leftZone = document.getElementById('joystick-left');
+  const rightZone = document.getElementById('joystick-right');
+  if (!leftZone || !rightZone) return;
+
+  leftStick?.destroy?.();
+  rightStick?.destroy?.();
+
+  leftStick = nipplejs.create({
+    zone: leftZone,
+    mode: 'static',
+    position: { left: '50%', top: '50%' },
+    color: '#00ffff',
+    size: 120,
+    threshold: 0.1
+  });
+
+  leftStick.on('move', (evt, data) => {
+    if (!socket?.connected) return;
+    const rawAngle = (data.angle?.radian != null) ? data.angle.radian : 0;
+    const angle = -rawAngle;
+    const rawForce = data.distance ?? data.force ?? 0;
+    const force = Math.min(Math.max(0, Number(rawForce)), 1);
+    socket.emit('input_move', { angle, force });
+  });
+
+  leftStick.on('end', () => {
+    if (socket?.connected) socket.emit('input_move', { angle: 0, force: 0 });
+  });
+
+  rightStick = nipplejs.create({
+    zone: rightZone,
+    mode: 'static',
+    position: { left: '50%', top: '50%' },
+    color: '#ff4500',
+    size: 120,
+    threshold: 0.1
+  });
+
+  rightStick.on('move', (evt, data) => {
+    if (!socket?.connected) return;
+    const rawAngle = (data.angle?.radian != null) ? data.angle.radian : 0;
+    socket.emit('input_aim', { angle: -rawAngle });
+  });
+}
+
+function setShopVisible(visible) {
+  if (shopOverlay) shopOverlay.classList.toggle('hidden', !visible);
+}
+
+function buildShopWeapons(socket) {
+  if (!shopWeaponsEl) return;
+  shopWeaponsEl.innerHTML = '';
+  for (const w of SHOP_WEAPONS) {
+    const btn = document.createElement('button');
+    btn.className = 'shop-weapon-btn';
+    btn.dataset.weaponId = w.id;
+    btn.dataset.price = w.price;
+    btn.dataset.name = w.name;
+    btn.textContent = `${w.name} ($${w.price})`;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const equipped = w.id === currentWeapon;
+      if (!equipped && w.price > currentMoney) return;
+      socket?.emit('shop_buy', { weaponId: w.id });
+    }, { passive: false });
+    shopWeaponsEl.appendChild(btn);
+  }
+  refreshShopButtons();
+}
+
+function updateActionButton() {
+  if (!actionBtn) return;
+  if (currentContext.canDefuse) {
+    actionBtn.textContent = 'DEFUSE';
+    actionBtn.dataset.action = 'DEFUSE';
+  } else if (currentContext.canPlant) {
+    actionBtn.textContent = 'PLANT';
+    actionBtn.dataset.action = 'PLANT';
+  } else if (currentContext.needReload) {
+    actionBtn.textContent = 'RELOAD';
+    actionBtn.dataset.action = 'RELOAD';
+  } else {
+    actionBtn.textContent = '—';
+    actionBtn.dataset.action = '';
+  }
+}
+
+function initButtons(socket) {
+  const shootBtn = document.getElementById('btn-shoot');
+  shootBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    socket?.emit('input_action', { type: 'SHOOT', data: {} });
+  }, { passive: false });
+
+  actionBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    const action = actionBtn?.dataset.action;
+    if (action) socket?.emit('input_action', { type: action, data: {} });
+  }, { passive: false });
+
+  buildShopWeapons(socket);
+
+  const voteDust = document.getElementById('vote-dust');
+  const voteAscension = document.getElementById('vote-ascension');
+  const voteRandom = document.getElementById('vote-random');
+  const voteMap = (mapId) => (e) => {
+    e?.preventDefault();
+    socket?.emit('vote_map', { mapId });
+    voteDust?.classList.toggle('selected', mapId === 'dust_strike');
+    voteAscension?.classList.toggle('selected', mapId === 'ascension');
+    voteRandom?.classList.toggle('selected', mapId === 'random');
+  };
+  voteDust?.addEventListener('pointerdown', voteMap('dust_strike'), { passive: false });
+  voteAscension?.addEventListener('pointerdown', voteMap('ascension'), { passive: false });
+  voteRandom?.addEventListener('pointerdown', voteMap('random'), { passive: false });
+
+  streakBombardmentBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    if (!streakAvailable.BOMBARDMENT) return;
+    bombardmentZonesEl?.classList.toggle('hidden', false);
+  }, { passive: false });
+  streakDogsBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    if (streakAvailable.DOGS) socket?.emit('streak_activate', { streakType: 'DOGS' });
+  }, { passive: false });
+  streakDroneBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    if (streakAvailable.DRONE) socket?.emit('streak_activate', { streakType: 'DRONE' });
+  }, { passive: false });
+  bombardmentZonesEl?.querySelectorAll('.zone-btn').forEach((btn) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e?.preventDefault();
+      const zone = btn.dataset.zone || 'MID';
+      if (streakAvailable.BOMBARDMENT) socket?.emit('streak_activate', { streakType: 'BOMBARDMENT', zone });
+      bombardmentZonesEl?.classList.add('hidden');
+    }, { passive: false });
+  });
+}
+
+function setupSocketListeners(socket) {
+  if (!socket) return;
+  socket.on('haptic', ({ duration }) => {
+    if (navigator.vibrate) navigator.vibrate(duration || 50);
+  });
+  socket.on('ui_update', updateUI);
+  socket.on('game_phase', ({ roundState }) => {
+    setShopVisible(roundState === 'BUY_PHASE');
+    if (roundState === 'ACTION_PHASE') {
+      if (!contextPollInterval) {
+        contextPollInterval = setInterval(() => socket.emit('get_context'), 500);
+      }
+    } else {
+      if (contextPollInterval) {
+        clearInterval(contextPollInterval);
+        contextPollInterval = null;
+      }
+    }
+  });
+  socket.on('context_update', (ctx) => {
+    currentContext = ctx;
+    updateActionButton();
+  });
+}
+
+/**
+ * Initialise l'écran de jeu après un join réussi (joysticks, boutons, listeners)
+ * @param {import('socket.io-client').Socket} socket
+ * @param {Object} [initialUI] - Données ui_update initiales (ammo, money, etc.)
+ */
+export function initGameController(socket, initialUI) {
+  if (initialUI) {
+    updateUI(initialUI);
+    if (initialUI.roundState === 'BUY_PHASE') setShopVisible(true);
+  }
+  setupSocketListeners(socket);
+  initJoysticks(socket);
+  initButtons(socket);
+  updateActionButton();
+}

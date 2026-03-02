@@ -1,0 +1,40 @@
+import { getWeapon, DEFAULT_WEAPON_ID } from './Weapon.js';
+import { PLAYER_MAX_HEALTH } from '../config/constants.js';
+
+/**
+ * Modèle domaine : Joueur
+ * Données et état d'un joueur connecté (équipe, position, vie, munitions, arme)
+ */
+export class Player {
+  constructor(id, name, team = 'DEF') {
+    this.id = id;
+    this.name = name || `Player_${id.slice(0, 6)}`;
+    this.team = team; // 'DEF' | 'ATT'
+    this.x = 0;
+    this.y = 0;
+    this.rot = 0; // Angle de visée en radians
+    this.vx = 0;
+    this.vy = 0;
+    this.speed = 200;
+    this.radius = 16;
+    this.health = PLAYER_MAX_HEALTH;
+    this.maxHealth = PLAYER_MAX_HEALTH;
+    this.isDead = false;
+    this.money = 800;
+    this.currentWeapon = DEFAULT_WEAPON_ID;
+    const w = getWeapon(this.currentWeapon);
+    this.ammo = w.magSize;
+    this.ammoReserve = w.reserveMax;
+    this.lastShotAt = 0; // anti-spam / cadence (ms)
+    this.lastInputMove = { angle: 0, force: 0 };
+    this.lastInputTime = 0;
+    /** Killstreak : nombre de kills sans mourir (reset à la mort) */
+    this.killstreak = 0;
+    /** Streaks déjà utilisés cette vie (reset à la mort) */
+    this.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
+  }
+
+  get color() {
+    return this.team === 'DEF' ? 0x00FFFF : 0xFF4500; // Cyan / Orange
+  }
+}

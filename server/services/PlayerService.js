@@ -1,0 +1,74 @@
+/**
+ * Service : gestion des joueurs (CRUD, déplacement, collisions murs)
+ * Utilise le modèle Player et la physique (utils)
+ */
+import { aabbCollision } from '../utils/physics.js';
+import { Player } from '../models/Player.js';
+
+export class PlayerService {
+  constructor() {
+    this.players = new Map(); // socketId -> Player
+    this.maxPlayers = 40;
+  }
+
+  add(socketId, name, team) {
+    if (this.players.size >= this.maxPlayers) return null;
+    const player = new Player(socketId, name, team);
+    this.players.set(socketId, player);
+    return player;
+  }
+
+  remove(socketId) {
+    return this.players.delete(socketId);
+  }
+
+  get(socketId) {
+    return this.players.get(socketId);
+  }
+
+  updateInputMove(socketId, { angle, force }) {
+    const player = this.players.get(socketId);
+    if (!player || player.isDead) return;
+    player.lastInputMove = { angle, force };
+    player.lastInputTime = Date.now();
+    const magnitude = force * player.speed;
+    player.vx = Math.cos(angle) * magnitude;
+    player.vy = Math.sin(angle) * magnitude;
+  }
+
+  updatePosition(player, dt, walls) {
+    if (player.isDead || (player.vx === 0 && player.vy === 0)) return;
+
+    const newX = player.x + player.vx * dt;
+    const newY = player.y + player.vy * dt;
+
+    const playerBox = {
+      x: newX - player.radius,
+      y: newY - player.radius,
+      width: player.radius * 2,
+      height: player.radius * 2
+    };
+
+    let canMoveX = true;
+    let canMoveY = true;
+
+    const testBoxX = { x: newX - player.radius, y: player.y - player.radius, width: player.radius * 2, height: player.radius * 2 };
+    const testBoxY = { x: player.x - player.radius, y: newY - player.radius, width: player.radius * 2, height: player.radius * 2 };
+
+    for (const wall of walls) {
+      if (aabbCollision(testBoxX, wall)) canMoveX = false;
+      if (aabbCollision(testBoxY, wall)) canMoveY = false;
+    }
+
+    player.x = canMoveX ? newX : player.x;
+    player.y = canMoveY ? newY : player.y;
+  }
+
+  getAll() {
+    return Array.from(this.players.values());
+  }
+
+  getAliveByTeam(team) {
+    return this.getAll().filter(p => p.team === team && !p.isDead);
+  }
+}
