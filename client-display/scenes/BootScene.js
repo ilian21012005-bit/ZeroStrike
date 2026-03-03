@@ -19,6 +19,9 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('lobby_bg', baseUrl + 'LobbyImage.png');
     // Vidéo fond lobby (noAudio = true pour autoplay sans interaction)
     this.load.video('lobby_video', baseUrl + 'lobby_bg.mp4', true);
+    // Fond radar / map détaillée (vue top-down)
+    this.load.image('game_map_dust', '/map/dust2_game_radar_1b998342f2.webp');
+
     // Y Bot (équipe bleue / DEF) - Basic Shooter Pack Y Bot
     this.load.spritesheet('ybot_run', CHAR_PATH + 'ybot_run.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
     this.load.spritesheet('ybot_idle', CHAR_PATH + 'ybot_idle.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
@@ -115,5 +118,22 @@ export default class BootScene extends Phaser.Scene {
     explGraphics.fillStyle(0xffaa00, 0.8);
     explGraphics.fillCircle(8, 8, 8);
     explGraphics.generateTexture('explosion_particle', 24, 24);
+
+    // Tuiles de murs (style neon / pseudo-3D) pour le rendu top-down
+    const wallFull = this.make.graphics({ x: 0, y: 0, add: false });
+    wallFull.fillStyle(0x05050a, 1);
+    wallFull.fillRect(0, 0, 60, 60);
+    wallFull.lineStyle(2, 0x1b1b33, 1);
+    wallFull.strokeRect(1, 1, 58, 58);
+    wallFull.generateTexture('wall_full_tile', 60, 60);
+
+    const wallEdge = this.make.graphics({ x: 0, y: 0, add: false });
+    wallEdge.fillStyle(0x090914, 0.95);
+    wallEdge.fillRect(0, 0, 60, 60);
+    wallEdge.lineStyle(3, 0x333366, 1);
+    wallEdge.strokeRect(2, 2, 56, 56);
+    wallEdge.lineStyle(2, 0x5555aa, 0.8);
+    wallEdge.strokeRect(8, 8, 44, 44);
+    wallEdge.generateTexture('wall_edge_tile', 60, 60);
   }
 }

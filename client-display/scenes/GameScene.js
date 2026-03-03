@@ -21,6 +21,7 @@ export default class GameScene extends Phaser.Scene {
     this.useDefBot = USE_BOT_SPRITES && this.textures.exists('ybot_run');
     this.useAttBot = USE_BOT_SPRITES && this.textures.exists('xbot_run');
     this.walls = [];
+    this.powerUps = new Map();
     this.bombSprite = null;
 
     // Conteneur qui scale 1920x1080 → taille fenêtre (RESIZE = plus de bandes)
@@ -31,7 +32,14 @@ export default class GameScene extends Phaser.Scene {
     });
 
     const add = (obj) => { this.rootScale.add(obj); return obj; };
-    add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x050508));
+    // Fond détaillé type radar (Dead Ops Arcade)
+    if (this.textures.exists('game_map_dust')) {
+      const bg = add(this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'game_map_dust'));
+      bg.setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
+      bg.setDepth(-10);
+    } else {
+      add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x050508));
+    }
 
     this.socket = getOrCreateDisplaySocket(this.registry);
 
@@ -44,6 +52,8 @@ export default class GameScene extends Phaser.Scene {
     this.socket.on('streak_bombardment_start', (data) => this.onStreakBombardmentStart(data));
     this.socket.on('streak_bombardment_impact', (data) => this.onStreakBombardmentImpact(data));
     this.socket.on('streak_drone_ended', (data) => this.onStreakDroneEnded(data));
+    this.socket.on('powerup_spawn', (data) => this.spawnPowerUp(data));
+    this.socket.on('powerup_despawn', (data) => this.despawnPowerUp(data));
 
     this.bombOverlay = null;
     this.streakBombardmentZone = null;
@@ -52,6 +62,7 @@ export default class GameScene extends Phaser.Scene {
     this.streakDrone = null;
     this.bombTimerText = null;
     this.matchOverlay = null;
+    // Dessine un brouillard de guerre par-dessus les murs pleins pour renforcer l'effet Dead Ops.
     this.drawWalls();
     this.drawBombZone();
     this.createHUD();
@@ -62,10 +73,26 @@ export default class GameScene extends Phaser.Scene {
     const mapData = this.registry.get('mapData');
     const walls = (mapData && mapData.walls) ? mapData.walls : this.getFallbackWalls();
     for (const w of walls) {
-      const rect = add(this.add.rectangle(w.x + w.width / 2, w.y + w.height / 2, w.width, w.height, 0x0d0d14));
-      rect.setStrokeStyle(3, 0x1a1a2e);
-      add(this.add.rectangle(w.x + w.width / 2, w.y + w.height / 2, w.width + 4, w.height + 4, 0x222244, 0.3)).setStrokeStyle(1, 0x333366, 0.5).setDepth(-1);
-      this.walls.push(rect);
+      const cx = w.x + w.width / 2;
+      const cy = w.y + w.height / 2;
+      const kind = w.kind || 'mur_plein';
+      const rotRad = (w.rotation || 0) * Math.PI / 180;
+
+      // Tuile de mur texturée (full ou edge), légèrement au-dessus du fond radar
+      const tileKey = kind === 'bordure' ? 'wall_edge_tile' : 'wall_full_tile';
+      if (this.textures.exists(tileKey)) {
+        const img = add(this.add.image(cx, cy, tileKey).setDepth(-5));
+        img.setDisplaySize(w.width, w.height);
+        img.setRotation(rotRad);
+        this.walls.push(img);
+      }
+
+      // Brouillard de guerre uniquement sur les murs pleins (zones inaccessibles)
+      if (kind === 'mur_plein') {
+        const fog = add(this.add.rectangle(cx, cy, w.width, w.height, 0x000000, 0.68)).setDepth(-4);
+        fog.setStrokeStyle(0, 0x000000, 0);
+        this.walls.push(fog);
+      }
     }
   }
 
@@ -431,13 +458,56 @@ export default class GameScene extends Phaser.Scene {
       }));
       this.time.delayedCall(450, () => emitter.destroy());
     } else if (type === 'impact') {
-      const emitter = add(this.add.particles(x, y, 'projectile', {
+      // Impact générique (sur sol / mur) : petit splash
+      const baseEmitter = add(this.add.particles(x, y, 'projectile', {
         speed: { min: 30, max: 80 },
         scale: { start: 0.5, end: 0 },
         lifespan: 200,
         quantity: 4
       }));
-      this.time.delayedCall(250, () => emitter.destroy());
+      this.time.delayedCall(250, () => baseEmitter.destroy());
+
+      // Si l'impact est proche d'un mur de bordure, on déclenche une petite explosion de pixels arcade.
+      const mapData = this.registry.get('mapData');
+      const walls = (mapData && mapData.walls) ? mapData.walls : [];
+      let nearest = null;
+      let nearestDistSq = Infinity;
+      for (const w of walls) {
+        if (w.kind && w.kind !== 'bordure') continue;
+        const cx = w.x + w.width / 2;
+        const cy = w.y + w.height / 2;
+        const dx = cx - x;
+        const dy = cy - y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < nearestDistSq) {
+          nearestDistSq = d2;
+          nearest = { x: cx, y: cy };
+        }
+      }
+      // Seulement si on est vraiment proche d'un mur de bordure (rayon ~60 px)
+      if (nearest && nearestDistSq <= 60 * 60) {
+        const ex = nearest.x;
+        const ey = nearest.y;
+        const burst = add(this.add.particles(ex, ey, 'projectile', {
+          speed: { min: 80, max: 200 },
+          scale: { start: 0.8, end: 0 },
+          lifespan: 320,
+          quantity: 12,
+          angle: { min: 0, max: 360 }
+        }));
+        this.time.delayedCall(350, () => burst.destroy());
+      }
+    } else if (type === 'powerup_collect') {
+      // Anneau lumineux + petit zoom caméra
+      const ring = add(this.add.circle(x, y, 24, 0xffffff, 0.2).setDepth(12));
+      ring.setStrokeStyle(3, 0xffff66, 0.9);
+      this.tweens.add({ targets: ring, alpha: 0, scale: 1.8, duration: 260 });
+      this.time.delayedCall(270, () => ring.destroy());
+      const cam = this.cameras.main;
+      const baseZoom = cam.zoom;
+      cam.zoomTo(baseZoom * 1.03, 160, 'Sine.easeOut', true, (_, progress) => {
+        if (progress === 1) cam.zoomTo(baseZoom, 220, 'Sine.easeIn', true);
+      });
     } else if (type === 'defuse') {
       const flash = add(this.add.circle(x, y, 20, 0x00ffff, 0.4).setDepth(14));
       this.tweens.add({ targets: flash, alpha: 0, scale: 1.5, duration: 250 });
@@ -450,6 +520,56 @@ export default class GameScene extends Phaser.Scene {
     if (this.killFeed.length > 5) this.killFeed.pop();
     this.refreshKillFeed();
     this.cameras.main.shake(80, 0.006);
+  }
+
+  /**
+   * Affiche un power-up sur la carte (sprite animé type arcade).
+   * data: { id, x, y, type, effectDurationSec }
+   */
+  spawnPowerUp(data) {
+    if (!data || !data.id) return;
+    if (this.powerUps.has(data.id)) return;
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const colorByType = {
+      speed: 0x00ff88,
+      damage: 0xff3366,
+      shield: 0x66ccff
+    };
+    const c = colorByType[data.type] ?? 0xffff66;
+    const sprite = add(this.add.circle(data.x, data.y, 14, c, 0.9).setDepth(8));
+    sprite.setStrokeStyle(2, 0xffffff, 0.9);
+    // Petit effet de pulsation
+    this.tweens.add({
+      targets: sprite,
+      scale: { from: 0.9, to: 1.2 },
+      alpha: { from: 0.8, to: 1 },
+      duration: 500,
+      yoyo: true,
+      repeat: -1
+    });
+    this.powerUps.set(data.id, {
+      id: data.id,
+      type: data.type,
+      sprite,
+      effectDurationSec: data.effectDurationSec ?? 10,
+      collected: false
+    });
+  }
+
+  despawnPowerUp(data) {
+    if (!data || !data.id) return;
+    const entry = this.powerUps.get(data.id);
+    if (!entry) return;
+    if (entry.sprite) {
+      this.tweens.add({
+        targets: entry.sprite,
+        alpha: 0,
+        scale: 0.2,
+        duration: 200,
+        onComplete: () => entry.sprite.destroy()
+      });
+    }
+    this.powerUps.delete(data.id);
   }
 
   refreshKillFeed() {
@@ -489,6 +609,48 @@ export default class GameScene extends Phaser.Scene {
       this.streakDrone.sprite.x += (this.streakDrone.targetX - this.streakDrone.sprite.x) * LERP_FACTOR;
       this.streakDrone.sprite.y += (this.streakDrone.targetY - this.streakDrone.sprite.y) * LERP_FACTOR;
       if (this.streakDrone.healthBar) this.streakDrone.healthBar.setPosition(this.streakDrone.sprite.x, this.streakDrone.sprite.y - 22);
+    }
+
+    // Gestion des collisions power-up ↔ joueurs (côté display, purement visuel).
+    // On prend le joueur "porteur" du power-up comme celui qui passe dans le rayon du sprite.
+    for (const [, pEntry] of this.players) {
+      if (!pEntry.sprite || pEntry.sprite.alpha <= 0) continue;
+      const px = pEntry.sprite.x;
+      const py = pEntry.sprite.y;
+      for (const [id, pu] of this.powerUps) {
+        if (pu.collected || !pu.sprite) continue;
+        const dx = pu.sprite.x - px;
+        const dy = pu.sprite.y - py;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < 40 * 40) {
+          pu.collected = true;
+          // Anim de collecte du power-up
+          this.tweens.add({
+            targets: pu.sprite,
+            alpha: 0,
+            scale: 1.8,
+            duration: 220,
+            onComplete: () => pu.sprite.destroy()
+          });
+          this.powerUps.delete(id);
+          // Effet visuel sur le joueur (couleur/halo)
+          const colorByType = {
+            speed: 0x00ff88,
+            damage: 0xff3366,
+            shield: 0x66ccff
+          };
+          const glowColor = colorByType[pu.type] ?? 0xffff66;
+          if (pEntry.glow) {
+            pEntry.glow.setFillStyle(glowColor, 0.45);
+            this.tweens.add({
+              targets: pEntry.glow,
+              alpha: { from: 0.8, to: 0.35 },
+              duration: 1500,
+              yoyo: false
+            });
+          }
+        }
+      }
     }
   }
 }

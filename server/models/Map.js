@@ -1,16 +1,16 @@
 /**
  * Modèle : Données de la carte (géométrie, murs, sites bombe, spawns)
- * Source : server/models/Maps.js (grilles ASCII Dust Strike / Ascension)
+ * Source réelle : MongoDB via server/models/Maps.js
  */
 import { getMapData, MAP_LIST } from './Maps.js';
 
 const DEFAULT_MAP_ID = 'dust_strike';
 
-/** Carte courante (utilisée au premier chargement) */
+// Pour compatibilité : conservé, mais devient une Promise si utilisé.
 export const MAP_DATA = getMapData(DEFAULT_MAP_ID);
 
-export function getBombSites() {
-  return MAP_DATA.bombSites || [];
+export function getBombSitesFromData(mapData) {
+  return (mapData && mapData.bombSites) ? mapData.bombSites : [];
 }
 
 export { MAP_LIST, getMapData };

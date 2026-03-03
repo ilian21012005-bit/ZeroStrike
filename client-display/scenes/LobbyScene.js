@@ -8,6 +8,10 @@ const MAX_PLAYERS = 40;
 const MAP_IDS = [
   { id: 'dust_strike', name: 'DUST STRIKE' },
   { id: 'ascension', name: 'ASCENSION' },
+  { id: 'urban_strike', name: 'URBAN STRIKE' },
+  { id: 'harbor_strike', name: 'HARBOR STRIKE' },
+  { id: 'frost_strike', name: 'FROST STRIKE' },
+  { id: 'temple_strike', name: 'TEMPLE STRIKE' },
   { id: 'random', name: 'ALÉATOIRE' }
 ];
 
@@ -36,6 +40,15 @@ export default class LobbyScene extends Phaser.Scene {
     this.mapBlocks = [];
     this.countdownText = null;
     this.chosenMapId = null;
+    this.settingsOverlay = null;
+    this.settingsState = {
+      roundsToWin: 3,
+      roundDuration: 115,
+      buyPhaseDuration: 15,
+      bombTimer: 40,
+      startingMoney: 800,
+      enablePowerUps: true
+    };
 
     const paddingLeft = 50;
     const paddingRight = 50;
@@ -70,6 +83,9 @@ export default class LobbyScene extends Phaser.Scene {
       this.lobbyState = state;
       if (this.playerListTitle) this.updatePlayerList();
       if (this.mapBlocks.length && state.voteCounts) this.updateMapVoteCounts(state.voteCounts);
+      if (this.settingsOverlay && state.roundState !== 'LOBBY') {
+        this.closeSettings();
+      }
     });
   }
 
@@ -188,7 +204,7 @@ export default class LobbyScene extends Phaser.Scene {
 
     const items = [
       { key: 'start', label: 'LANCER LA PARTIE', action: () => this.startGame() },
-      { key: 'params', label: 'PARAMÈTRES' },
+      { key: 'params', label: 'PARAMÈTRES', action: () => this.openSettings(width, height) },
       { key: 'leaderboard', label: 'CLASSEMENT', action: () => this.openLeaderboard(width, height) }
     ];
 
@@ -219,6 +235,138 @@ export default class LobbyScene extends Phaser.Scene {
       if (item.action) zone.on('pointerdown', item.action);
       y += 48;
     });
+  }
+
+  openSettings(width, height) {
+    if (this.settingsOverlay || !this.socket) return;
+    const w = this.leftZoneWidth + 260;
+    const h = 320;
+    const x = this.leftZoneX + w / 2;
+    const y = height / 2;
+
+    const container = this.add.container(x, y).setDepth(80);
+    const bg = this.add.rectangle(0, 0, w, h, 0x000000, 0.9);
+    bg.setStrokeStyle(2, BO2.orangeHex, 1);
+    container.add(bg);
+
+    const title = this.add.text(0, -h / 2 + 20, 'PARAMÈTRES DE PARTIE', {
+      fontSize: '24px',
+      fontFamily: BO2.font,
+      color: BO2.white
+    }).setOrigin(0.5, 0.5);
+    applyShadow(title);
+    container.add(title);
+
+    const labelConfig = { fontSize: '16px', fontFamily: BO2.font, color: BO2.text };
+    const inputBgColor = 0x111111;
+    const startY = -h / 2 + 60;
+    const lineH = 42;
+
+    const fields = [
+      { key: 'roundsToWin', label: 'Manches pour gagner (BO)', min: 1, max: 15 },
+      { key: 'roundDuration', label: 'Durée manche (s)', min: 30, max: 300 },
+      { key: 'buyPhaseDuration', label: 'Durée achat (s)', min: 0, max: 60 },
+      { key: 'bombTimer', label: 'Timer bombe (s)', min: 10, max: 90 },
+      { key: 'startingMoney', label: 'Argent départ', min: 0, max: 16000 }
+    ];
+
+    const inputRefs = {};
+
+    fields.forEach((f, idx) => {
+      const fy = startY + idx * lineH;
+      const label = this.add.text(-w / 2 + 16, fy, f.label, labelConfig).setOrigin(0, 0.5);
+      applyShadow(label);
+      container.add(label);
+
+      const boxW = 80;
+      const box = this.add.rectangle(w / 2 - boxW / 2 - 16, fy, boxW, 26, inputBgColor, 1)
+        .setOrigin(0.5, 0.5);
+      box.setStrokeStyle(1, 0xffffff, 0.2);
+      container.add(box);
+
+      const value = this.settingsState[f.key];
+      const text = this.add.text(box.x, box.y, String(value), {
+        fontSize: '16px',
+        fontFamily: BO2.font,
+        color: BO2.white
+      }).setOrigin(0.5, 0.5);
+      applyShadow(text);
+      container.add(text);
+
+      box.setInteractive({ useHandCursor: true });
+      box.on('pointerdown', () => {
+        const current = this.settingsState[f.key];
+        const entered = prompt(`${f.label}`, String(current));
+        if (entered == null) return;
+        const num = Number(entered);
+        if (!Number.isFinite(num)) return;
+        const clamped = Math.max(f.min, Math.min(f.max, Math.floor(num)));
+        this.settingsState[f.key] = clamped;
+        text.setText(String(clamped));
+      });
+
+      inputRefs[f.key] = { box, text };
+    });
+
+    // Checkbox power-ups
+    const powerY = startY + fields.length * lineH;
+    const cbSize = 18;
+    const cb = this.add.rectangle(-w / 2 + 24, powerY, cbSize, cbSize, 0x111111, 1).setOrigin(0, 0.5);
+    cb.setStrokeStyle(1, 0xffffff, 0.3);
+    container.add(cb);
+    const cbMark = this.add.text(cb.x + cbSize / 2, powerY, '✓', {
+      fontSize: '16px',
+      fontFamily: BO2.font,
+      color: BO2.orange
+    }).setOrigin(0.5, 0.5);
+    cbMark.setVisible(this.settingsState.enablePowerUps);
+    container.add(cbMark);
+
+    const cbLabel = this.add.text(cb.x + cbSize + 8, powerY, 'Power-ups fun', labelConfig).setOrigin(0, 0.5);
+    applyShadow(cbLabel);
+    container.add(cbLabel);
+
+    cb.setInteractive({ useHandCursor: true });
+    cb.on('pointerdown', () => {
+      this.settingsState.enablePowerUps = !this.settingsState.enablePowerUps;
+      cbMark.setVisible(this.settingsState.enablePowerUps);
+    });
+
+    // Boutons en bas : ANNULER / APPLIQUER
+    const btnY = h / 2 - 32;
+    const makeButton = (label, offsetX, onClick) => {
+      const bw = 120;
+      const bh = 32;
+      const btnBg = this.add.rectangle(offsetX, btnY, bw, bh, 0x111111, 1).setOrigin(0.5, 0.5);
+      btnBg.setStrokeStyle(2, BO2.orangeHex, 0.8);
+      const btnText = this.add.text(offsetX, btnY, label, {
+        fontSize: '18px',
+        fontFamily: BO2.font,
+        color: BO2.white
+      }).setOrigin(0.5, 0.5);
+      applyShadow(btnText);
+      btnBg.setInteractive({ useHandCursor: true });
+      btnBg.on('pointerover', () => { btnBg.setFillStyle(0x222222, 1); });
+      btnBg.on('pointerout', () => { btnBg.setFillStyle(0x111111, 1); });
+      btnBg.on('pointerdown', onClick);
+      container.add(btnBg);
+      container.add(btnText);
+    };
+
+    makeButton('ANNULER', -70, () => this.closeSettings());
+    makeButton('APPLIQUER', 70, () => {
+      // Envoie des settings au serveur
+      this.socket.emit('update_settings', this.settingsState);
+      this.closeSettings();
+    });
+
+    this.settingsOverlay = container;
+  }
+
+  closeSettings() {
+    if (!this.settingsOverlay) return;
+    this.settingsOverlay.destroy(true);
+    this.settingsOverlay = null;
   }
 
   drawPlayerList(width, height) {

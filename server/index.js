@@ -12,12 +12,17 @@ import { GameService } from './services/GameService.js';
 import { registerDisplayController } from './controllers/DisplayController.js';
 import { registerMobileController } from './controllers/MobileController.js';
 import * as LeaderboardService from './database/LeaderboardService.js';
+import { connectMongo } from './database/mongo.js';
+import { ensureDefaultMaps } from './models/Maps.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-async function main() {
+async function main(gameService) {
+  await connectMongo();
+  await ensureDefaultMaps();
   await LeaderboardService.init();
+  await gameService.init();
 }
 
 const app = express();
@@ -33,6 +38,8 @@ const rootDir = join(__dirname, '..');
 app.use(express.static(join(rootDir, 'public')));
 app.use('/display', express.static(join(rootDir, 'client-display', 'dist')));
 app.use('/mobile', express.static(join(rootDir, 'client-mobile', 'dist')));
+// Assets de cartes (radars / backgrounds détaillés)
+app.use('/map', express.static(join(rootDir, 'map')));
 
 app.get('/', (req, res) => res.redirect('/display'));
 app.get('/display', (req, res) => {
@@ -82,7 +89,7 @@ startGameLoop(gameService);
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
-await main();
+await main(gameService);
 httpServer.listen(PORT, HOST, () => {
   console.log(`Zero Strike Server running on http://${HOST}:${PORT}`);
   console.log(`  Display: http://localhost:${PORT}/display`);

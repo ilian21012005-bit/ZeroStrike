@@ -15,7 +15,8 @@ export class Player {
     this.rot = 0; // Angle de visée en radians
     this.vx = 0;
     this.vy = 0;
-    this.speed = 200;
+    this.baseSpeed = 200;
+    this.speed = this.baseSpeed;
     this.radius = 16;
     this.health = PLAYER_MAX_HEALTH;
     this.maxHealth = PLAYER_MAX_HEALTH;
@@ -32,6 +33,15 @@ export class Player {
     this.killstreak = 0;
     /** Streaks déjà utilisés cette vie (reset à la mort) */
     this.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
+    /** Power-ups actifs */
+    this.speedBoostUntil = 0;
+    this.damageBoostUntil = 0;
+    this.shieldUntil = 0;
+    this.shieldHealth = 0;
+    this.multishotUntil = 0;
+    this.ricochetUntil = 0;
+    this.ghostUntil = 0;
+    this.magnetUntil = 0;
   }
 
   get color() {

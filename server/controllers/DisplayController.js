@@ -12,6 +12,10 @@ export function registerDisplayController(displayNamespace, gameService) {
       if (gameService.roundState === 'LOBBY') gameService.startGameWithVote();
     });
 
+    socket.on('update_settings', (data) => {
+      gameService.updateSettings(data);
+    });
+
     socket.on('get_leaderboard', (data, cb) => {
       try {
         const limit = Math.min(parseInt(data?.limit, 10) || 50, 100);

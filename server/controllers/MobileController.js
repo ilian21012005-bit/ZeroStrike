@@ -22,6 +22,14 @@ export function registerMobileController(mobileNamespace, gameService) {
       gameService.onStreakActivate(socket.id, data);
     });
 
+    socket.on('start_game', () => {
+      gameService.onHostStartGame(socket.id);
+    });
+
+    socket.on('update_settings', (data) => {
+      gameService.onHostUpdateSettings(socket.id, data);
+    });
+
     socket.on('get_context', () => {
       gameService.sendContextToMobile(socket.id);
     });

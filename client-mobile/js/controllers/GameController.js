@@ -40,6 +40,13 @@ const streakBombardmentBtn = document.getElementById('streak-bombardment');
 const streakDogsBtn = document.getElementById('streak-dogs');
 const streakDroneBtn = document.getElementById('streak-drone');
 const bombardmentZonesEl = document.getElementById('bombardment-zones');
+const mobileLobbyEl = document.getElementById('mobile-lobby');
+const mobileLobbySettingsEl = document.getElementById('mobile-lobby-settings');
+const mobileLobbyMapsEl = document.getElementById('mobile-lobby-maps');
+const mobileStartBtn = document.getElementById('mobile-start-btn');
+const mobileParamsBtn = document.getElementById('mobile-params-btn');
+
+let isHost = false;
 
 function updateUI(data) {
   if (data.health !== undefined && healthEl) healthEl.textContent = Math.max(0, data.health);
@@ -259,6 +266,45 @@ function setupSocketListeners(socket) {
       }
     }
   });
+  socket.on('lobby_state', (state) => {
+    if (!state) return;
+    const { roundState, maps, voteCounts, hostId, settings } = state;
+    isHost = hostId && hostId === socket.id;
+
+    if (roundState === 'LOBBY') {
+      mobileLobbyEl?.classList.remove('hidden');
+    } else {
+      mobileLobbyEl?.classList.add('hidden');
+      return;
+    }
+
+    if (mobileLobbySettingsEl && settings) {
+      mobileLobbySettingsEl.textContent =
+        `Mode: ${settings.mode || 'SND'} | BO${settings.roundsToWin} | ` +
+        `Manche: ${settings.roundDuration}s | Achat: ${settings.buyPhaseDuration}s | ` +
+        `Bombe: ${settings.bombTimer}s | $Start: ${settings.startingMoney}` +
+        (settings.enablePowerUps ? ' | Power-ups ON' : ' | Power-ups OFF');
+    }
+
+    if (mobileLobbyMapsEl && Array.isArray(maps)) {
+      mobileLobbyMapsEl.innerHTML = '';
+      maps.forEach((m) => {
+        const b = document.createElement('button');
+        b.textContent = `${m.name} (${voteCounts?.[m.id] || 0})`;
+        b.className = 'vote-btn';
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          socket.emit('vote_map', { mapId: m.id });
+        }, { passive: false });
+        mobileLobbyMapsEl.appendChild(b);
+      });
+    }
+
+    if (mobileStartBtn && mobileParamsBtn) {
+      mobileStartBtn.disabled = !isHost;
+      mobileParamsBtn.disabled = !isHost;
+    }
+  });
   socket.on('context_update', (ctx) => {
     currentContext = ctx;
     updateActionButton();
@@ -279,4 +325,19 @@ export function initGameController(socket, initialUI) {
   initJoysticks(socket);
   initButtons(socket);
   updateActionButton();
+
+  mobileStartBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    if (!isHost) return;
+    socket.emit('start_game');
+  }, { passive: false });
+
+  mobileParamsBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    if (!isHost) return;
+    const mode = prompt('Mode: SND ou DM ?', 'DM');
+    if (!mode) return;
+    const upper = mode.toUpperCase();
+    socket.emit('update_settings', { mode: upper === 'DM' ? 'DM' : 'SND' });
+  }, { passive: false });
 }
