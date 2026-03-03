@@ -1,0 +1,18 @@
+# Zero Strike - Déploiement Render
+# https://docs.render.com/blueprint-spec
+# Déploie : npm run build (display + mobile) puis npm start
+
+services:
+  - type: web
+    runtime: node
+    name: zero-strike
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URL
+        sync: false
+        # À définir dans le Dashboard Render (Secret) : URI MongoDB Atlas
+        # Ex. mongodb+srv://user:pass@cluster.mongodb.net/zerostrike

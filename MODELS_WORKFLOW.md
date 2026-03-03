@@ -13,8 +13,8 @@ Ce document explique comment créer et intégrer les modèles de personnages à 
 ## Étape 1 : Télécharger les modèles sur Mixamo
 
 1. Aller sur [mixamo.com](https://www.mixamo.com) (compte Adobe gratuit).
-2. **Défenseurs (Bleu)** : Télécharger **Y Bot**.
-3. **Attaquants (Rouge)** : Télécharger **X Bot**.
+2. **Défenseurs (Bleu)** : choisir un modèle de héros top‑down (par ex. Hero DEF).
+3. **Attaquants (Rouge)** : choisir un modèle de héros top‑down (par ex. Hero ATT).
 4. Pour chaque modèle, choisir les animations :
    - **Run** (course)
    - **Rifle Shooting** ou **Shooting** (tir)
@@ -25,7 +25,7 @@ Ce document explique comment créer et intégrer les modèles de personnages à 
 
 ## Étape 2 : Blender — guide détaillé (étape par étape)
 
-Tu importes **uniquement le bot** (le personnage) : **Y Bot** ou **X Bot** depuis Mixamo, avec chaque animation dans un FBX séparé. Pas d’arme ni de décor à importer à part.
+Tu importes **uniquement le personnage** (héros DEF ou ATT) depuis Mixamo, avec chaque animation dans un FBX séparé. Pas d’arme ni de décor à importer à part.
 
 ---
 
@@ -33,10 +33,10 @@ Tu importes **uniquement le bot** (le personnage) : **Y Bot** ou **X Bot** depui
 
 - [Blender](https://www.blender.org) installé (gratuit).
 - Dossier avec tes FBX Mixamo, par exemple :
-  - **Y Bot** : `Y Bot_Run.fbx`, `Y Bot_Idle.fbx` (ou première frame de Run), `Y Bot_Shooting.fbx`, `Y Bot_Death.fbx`
-  - **X Bot** : les mêmes pour X Bot.
+  - **Hero DEF** : `HeroDEF_Run.fbx`, `HeroDEF_Idle.fbx` (ou première frame de Run), `HeroDEF_Shooting.fbx`, `HeroDEF_Death.fbx`
+  - **Hero ATT** : les mêmes pour le héros ATT.
 
-Sur Mixamo : tu choisis le personnage (X Bot ou Y Bot), tu choisis une animation, tu cliques **Download** → format **FBX for Unity** (ou FBX), puis tu recommences pour chaque animation. Chaque fichier = 1 personnage + 1 animation.
+Sur Mixamo : tu choisis le personnage (héros DEF ou ATT), tu choisis une animation, tu cliques **Download** → format **FBX for Unity** (ou FBX), puis tu recommences pour chaque animation. Chaque fichier = 1 personnage + 1 animation.
 
 ---
 
@@ -50,10 +50,10 @@ Sur Mixamo : tu choisis le personnage (X Bot ou Y Bot), tu choisis une animation
 
 ---
 
-### 2.3 Importer le premier FBX (ex. Y Bot – Run)
+### 2.3 Importer le premier FBX (ex. Hero DEF – Run)
 
 1. Menu **File** → **Import** → **FBX** (`.fbx`).
-2. Choisis ton fichier (ex. `Y Bot_Run.fbx`) puis **Import FBX**.
+2. Choisis ton fichier (ex. `HeroDEF_Run.fbx`) puis **Import FBX**.
 3. Le personnage peut arriver très gros ou très petit :
    - Sélectionne tout : `A` (tout sélectionner) dans la vue 3D.
    - **Scale** : `S` puis tape un nombre (ex. `0.01` ou `2`) puis `Entrée` pour que le personnage ait une taille raisonnable (environ 1–2 unités Blender de haut).
@@ -100,8 +100,8 @@ Sur Mixamo : tu choisis le personnage (X Bot ou Y Bot), tu choisis une animation
    - **Add** (Shift + A) → **Shader** → **Emission**.
    - Branche **Color** de **Emission** vers **Surface** du nœud **Material Output**.
    - **Couleur Emission** :
-     - **Y Bot (équipe bleue)** : **Cyan** → R=0, G=1, B=1 (ou #00FFFF).
-     - **X Bot (équipe rouge)** : **Orange/Rouge** → R=1, G=0.27, B=0 (ou #FF4500).
+     - **Héros DEF (équipe bleue)** : **Cyan** → R=0, G=1, B=1 (ou #00FFFF).
+     - **Héros ATT (équipe rouge)** : **Orange/Rouge** → R=1, G=0.27, B=0 (ou #FF4500).
    - **Strength** : environ **2** à **5** pour un bon glow.
 6. Si le personnage a plusieurs matériaux (corps, vêtements), applique la même couleur Emission à tous, ou garde un seul matériau pour tout.
 
@@ -129,7 +129,7 @@ Sur Mixamo : tu choisis le personnage (X Bot ou Y Bot), tu choisis une animation
 
 1. **Render Properties** (icône appareil photo).
 2. **Output** :
-   - **Output** : choisis un dossier (ex. `D:\ZeroStrike_export\ybot_run`).
+   - **Output** : choisis un dossier (ex. `D:\ZeroStrike_export\hero_def_run`).
    - **File Format** : **PNG**.
    - **Color** : **RGBA** (pour le transparent).
 3. Menu **Render** → **Render Animation** (ou **Render Image** pour une seule frame).  
@@ -143,17 +143,17 @@ Répète **2.3 à 2.9** pour chaque animation du **même bot** (idle, shoot, dea
 
 Le jeu attend **un seul PNG par animation**, avec les frames **côte à côte en ligne**, chaque frame en **64×64** :
 
-- **ybot_run.png** : 8 frames → image **512×64** (8 × 64 en largeur).
-- **ybot_idle.png** : 4 frames → **256×64**.
-- **ybot_shoot.png** : 6 frames → **384×64**.
-- **ybot_death.png** : 8 frames → **512×64**.
+- **hero_def_run.png** : 8 frames → image **512×64** (8 × 64 en largeur).
+- **hero_def_idle.png** : 4 frames → **256×64**.
+- **hero_def_shoot.png** : 6 frames → **384×64**.
+- **hero_def_death.png** : 8 frames → **512×64**.
 
-Même chose pour **xbot_run**, **xbot_idle**, **xbot_shoot**, **xbot_death**.
+Même chose pour **hero_att_run**, **hero_att_idle**, **hero_att_shoot**, **hero_att_death**.
 
 **Méthode simple (sans logiciel externe)** :
 
 1. Ouvrir un outil en ligne (ex. **Sprite Sheet Packer**, **ezgif.com** “Combine images”, ou un script).
-2. Pour **ybot_run** : prendre 8 images (ex. les frames 1, 5, 9, 13, 17, 21, 25, 29 si ton animation en a 30), les redimensionner en 64×64, les coller en une seule ligne dans l’ordre → sauvegarder en **ybot_run.png**.
+2. Pour **hero_def_run** : prendre 8 images (ex. les frames 1, 5, 9, 13, 17, 21, 25, 29 si ton animation en a 30), les redimensionner en 64×64, les coller en une seule ligne dans l’ordre → sauvegarder en **hero_def_run.png**.
 
 Répéter pour idle (4 frames), shoot (6), death (8), puis pour X Bot.
 
@@ -170,8 +170,8 @@ Tu peux utiliser ce script dans Blender (**Scripting** → **New**) après avoir
 import bpy
 import os
 
-# À adapter : dossier de sortie et nom du bot (ex. ybot_run)
-output_dir = r"D:\ZeroStrike_export\ybot_run"  # ou un chemin de ton choix
+# À adapter : dossier de sortie et nom du héros (ex. hero_def_run)
+output_dir = r"D:\ZeroStrike_export\hero_def_run"  # ou un chemin de ton choix
 os.makedirs(output_dir, exist_ok=True)
 
 # Rendu 64×64, transparent
@@ -206,14 +206,14 @@ Tu dois obtenir **8 fichiers PNG** à placer dans `public/characters/` :
 
 | Fichier        | Contenu                          | Taille image (ex.) |
 |----------------|-----------------------------------|--------------------|
-| ybot_run.png   | Y Bot, course, 8 frames en ligne  | 512×64             |
-| ybot_idle.png | Y Bot, idle, 4 frames             | 256×64             |
-| ybot_shoot.png | Y Bot, tir, 6 frames              | 384×64             |
-| ybot_death.png | Y Bot, mort, 8 frames             | 512×64             |
-| xbot_run.png   | X Bot, course, 8 frames           | 512×64             |
-| xbot_idle.png  | X Bot, idle, 4 frames             | 256×64             |
-| xbot_shoot.png | X Bot, tir, 6 frames              | 384×64             |
-| xbot_death.png | X Bot, mort, 8 frames             | 512×64             |
+| hero_def_run.png   | Héros DEF, course, 8 frames en ligne  | 512×64             |
+| hero_def_idle.png | Héros DEF, idle, 4 frames             | 256×64             |
+| hero_def_shoot.png | Héros DEF, tir, 6 frames              | 384×64             |
+| hero_def_death.png | Héros DEF, mort, 8 frames             | 512×64             |
+| hero_att_run.png   | Héros ATT, course, 8 frames           | 512×64             |
+| hero_att_idle.png  | Héros ATT, idle, 4 frames             | 256×64             |
+| hero_att_shoot.png | Héros ATT, tir, 6 frames              | 384×64             |
+| hero_att_death.png | Héros ATT, mort, 8 frames             | 512×64             |
 
 Chaque “case” dans l’image doit faire **64×64 pixels**. Les frames sont **de gauche à droite**, sans espace entre elles.
 
@@ -221,20 +221,20 @@ Chaque “case” dans l’image doit faire **64×64 pixels**. Les frames sont *
 
 ## Étape 3 : Structure des fichiers
 
-**Basic Shooter Pack** : équipe bleue = **Y Bot**, équipe rouge = **X Bot**.
+**Basic Shooter Pack** : équipe bleue = **Hero DEF**, équipe rouge = **Hero ATT**.
 
 Placer les sprite sheets dans `public/characters/` avec les noms suivants (64×64 par frame) :
 
 ```
 /public/characters/
-├── ybot_run.png    # Y Bot (DEF/bleu) - course, 8 frames recommandé
-├── ybot_idle.png   # idle, 4 frames
-├── ybot_shoot.png  # tir, 6 frames
-├── ybot_death.png  # mort, 8 frames
-├── xbot_run.png    # X Bot (ATT/rouge)
-├── xbot_idle.png
-├── xbot_shoot.png
-└── xbot_death.png
+├── hero_def_run.png    # Héros DEF (bleu) - course, 8 frames recommandé
+├── hero_def_idle.png   # idle, 4 frames
+├── hero_def_shoot.png  # tir, 6 frames
+├── hero_def_death.png  # mort, 8 frames
+├── hero_att_run.png    # Héros ATT (rouge)
+├── hero_att_idle.png
+├── hero_att_shoot.png
+└── hero_att_death.png
 ```
 
 Si les fichiers sont absents, le jeu utilise les cercles néon (placeholders).
@@ -322,7 +322,7 @@ Rechercher : "top down character sprite", "neon character", "cyberpunk soldier".
 
 | Étape | Outil | Output |
 |-------|-------|--------|
-| 1 | Mixamo | FBX (Y Bot, X Bot, animations) |
+| 1 | Mixamo | FBX (héros DEF/ATT + animations) |
 | 2 | Blender | PNG par frame (vue top-down, shader néon) |
 | 3 | TexturePacker / script | Sprite sheets PNG |
 | 4 | Phaser BootScene | load.spritesheet + anims.create |

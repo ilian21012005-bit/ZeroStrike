@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Jeu de tir tactique massivement multijoueur en local (40 joueurs)",
   "type": "module",
+  "engines": { "node": ">=20" },
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",

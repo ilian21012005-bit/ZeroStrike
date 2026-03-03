@@ -12,6 +12,20 @@ const SHOP_WEAPONS = [
   { id: 'SHOTGUN', name: 'Shotgun', price: 2000 }
 ];
 
+/** Roster des héros (Battlefront-style) */
+const HEROES_ROSTER = [
+  { id: 'gojo', name: 'Satoru Gojo', cost: 2500, color: '#4FC3F7' },
+  { id: 'sukuna', name: 'Sukuna', cost: 2600, color: '#F06292' },
+  { id: 'toji', name: 'Toji Fushiguro', cost: 2300, color: '#A5D6A7' },
+  { id: 'jotaro', name: 'Jotaro', cost: 2400, color: '#90CAF9' },
+  { id: 'dio', name: 'Dio', cost: 2600, color: '#FFEE58' },
+  { id: 'naruto', name: 'Naruto', cost: 2200, color: '#FFB74D' },
+  { id: 'itachi', name: 'Itachi', cost: 2500, color: '#CE93D8' },
+  { id: 'goku', name: 'Goku', cost: 2800, color: '#FF8A65' },
+  { id: 'killua', name: 'Killua', cost: 2400, color: '#81D4FA' },
+  { id: 'luffy', name: 'Luffy', cost: 2300, color: '#FFAB91' }
+];
+
 const healthEl = document.getElementById('health');
 const ammoEl = document.getElementById('ammo');
 const ammoReserveEl = document.getElementById('ammo-reserve');
@@ -21,6 +35,9 @@ const shopOverlay = document.getElementById('shop-overlay');
 const shopMoneyEl = document.getElementById('shop-money');
 const shopWeaponsEl = document.getElementById('shop-weapons');
 const actionBtn = document.getElementById('action-btn');
+const heroRosterEl = document.getElementById('hero-roster');
+const heroGridEl = document.getElementById('hero-grid');
+const heroPowerBtn = document.getElementById('hero-power-btn');
 
 let leftStick = null;
 let rightStick = null;
@@ -30,6 +47,7 @@ let currentWeapon = 'PISTOL';
 let currentKillstreak = 0;
 let streakAvailable = { BOMBARDMENT: false, DOGS: false, DRONE: false };
 let contextPollInterval = null;
+let lockedHeroes = {};
 
 const KILLSTREAK_BOMBARDMENT = 5;
 const KILLSTREAK_DOGS = 7;
@@ -155,6 +173,7 @@ function initJoysticks(socket) {
 
 function setShopVisible(visible) {
   if (shopOverlay) shopOverlay.classList.toggle('hidden', !visible);
+  if (heroRosterEl) heroRosterEl.classList.toggle('hidden', !visible);
 }
 
 function buildShopWeapons(socket) {
@@ -176,6 +195,53 @@ function buildShopWeapons(socket) {
     shopWeaponsEl.appendChild(btn);
   }
   refreshShopButtons();
+}
+
+function buildHeroRoster(socket) {
+  if (!heroGridEl) return;
+  heroGridEl.innerHTML = '';
+  HEROES_ROSTER.forEach((hero) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'hero-card';
+    card.dataset.heroId = hero.id;
+    card.style.borderColor = hero.color;
+    card.style.boxShadow = `0 0 16px ${hero.color}55`;
+    card.style.backgroundImage = `linear-gradient(135deg, ${hero.color}22, #050510)`;
+
+    const title = document.createElement('div');
+    title.className = 'hero-card-title';
+    title.textContent = hero.name;
+
+    const cost = document.createElement('div');
+    cost.className = 'hero-card-cost';
+    cost.textContent = `${hero.cost} pts`;
+
+    card.appendChild(title);
+    card.appendChild(cost);
+
+    card.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (card.classList.contains('disabled')) return;
+      if (currentMoney < hero.cost) return;
+      socket?.emit('hero_select', { heroId: hero.id });
+    }, { passive: false });
+
+    heroGridEl.appendChild(card);
+  });
+  updateHeroRosterUI();
+}
+
+function updateHeroRosterUI() {
+  if (!heroGridEl) return;
+  const cards = heroGridEl.querySelectorAll('.hero-card');
+  cards.forEach((card) => {
+    const heroId = card.dataset.heroId;
+    const hero = HEROES_ROSTER.find((h) => h.id === heroId);
+    const isLocked = !!lockedHeroes[heroId];
+    const tooExpensive = hero && hero.cost > currentMoney;
+    card.classList.toggle('disabled', isLocked || tooExpensive);
+  });
 }
 
 function updateActionButton() {
@@ -206,6 +272,11 @@ function initButtons(socket) {
     e?.preventDefault();
     const action = actionBtn?.dataset.action;
     if (action) socket?.emit('input_action', { type: action, data: {} });
+  }, { passive: false });
+
+  heroPowerBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    socket?.emit('input_action', { type: 'HERO_POWER', data: {} });
   }, { passive: false });
 
   buildShopWeapons(socket);
@@ -266,6 +337,10 @@ function setupSocketListeners(socket) {
       }
     }
   });
+  socket.on('sync_roster', (payload) => {
+    lockedHeroes = payload?.lockedHeroes || {};
+    updateHeroRosterUI();
+  });
   socket.on('lobby_state', (state) => {
     if (!state) return;
     const { roundState, maps, voteCounts, hostId, settings } = state;
@@ -324,6 +399,7 @@ export function initGameController(socket, initialUI) {
   setupSocketListeners(socket);
   initJoysticks(socket);
   initButtons(socket);
+  buildHeroRoster(socket);
   updateActionButton();
 
   mobileStartBtn?.addEventListener('pointerdown', (e) => {

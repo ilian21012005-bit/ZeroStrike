@@ -1,8 +1,8 @@
 /**
  * Crée une sprite sheet (images en ligne) à partir d'un dossier de PNG.
  * Usage: node scripts/make-spritesheet.js <dossier_images> <nom_sortie> [frameSize] [maxFrames]
- * Exemple: node scripts/make-spritesheet.js "D:\Rifle Run" xbot_run 64
- * Exemple (garder 8 frames sur 93): node scripts/make-spritesheet.js "D:\death" xbot_death 64 8
+ * Exemple: node scripts/make-spritesheet.js "D:\Rifle Run" hero_run 64
+ * Exemple (garder 8 frames sur 93): node scripts/make-spritesheet.js "D:\death" hero_death 64 8
  * → Génère public/characters/<nom>.png (frames redimensionnées, collées en ligne)
  */
 
@@ -22,8 +22,8 @@ async function main() {
 
   if (!inputDir) {
     console.log('Usage: node scripts/make-spritesheet.js <dossier_images> <nom_sortie> [frameSize] [maxFrames]');
-    console.log('Exemple: node scripts/make-spritesheet.js "D:\\Rifle Run" xbot_run 64');
-    console.log('Exemple (8 frames sur beaucoup): node scripts/make-spritesheet.js "D:\\death" xbot_idle 64 8');
+    console.log('Exemple: node scripts/make-spritesheet.js "D:\\Rifle Run" hero_run 64');
+    console.log('Exemple (8 frames sur beaucoup): node scripts/make-spritesheet.js "D:\\death" hero_idle 64 8');
     process.exit(1);
   }
 

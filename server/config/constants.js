@@ -45,3 +45,11 @@ export const STREAK_DRONE_FIRE_COOLDOWN_MS = 450;
 export const STREAK_DRONE_LIFETIME_SEC = 20;
 export const STREAK_DRONE_RADIUS = 14;
 export const STREAK_DRONE_HP = 80;
+
+/** Pouvoirs de héros */
+// Gojo : gel global de tous les ennemis (ms)
+export const GOJO_FREEZE_DURATION_MS = 4000;
+// Sukuna : zone démoniaque (rayon px, durée sec, dégâts par seconde)
+export const SUKUNA_ZONE_RADIUS = 220;
+export const SUKUNA_ZONE_DURATION_SEC = 10;
+export const SUKUNA_ZONE_DPS = 40;

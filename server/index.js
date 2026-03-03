@@ -41,6 +41,11 @@ app.use('/mobile', express.static(join(rootDir, 'client-mobile', 'dist')));
 // Assets de cartes (radars / backgrounds détaillés)
 app.use('/map', express.static(join(rootDir, 'map')));
 
+// --- Health check (Render / orchestrateurs) ---
+app.get('/health', (req, res) => {
+  res.status(200).json({ ok: true, service: 'zero-strike' });
+});
+
 app.get('/', (req, res) => res.redirect('/display'));
 app.get('/display', (req, res) => {
   res.sendFile(join(rootDir, 'client-display', 'dist', 'index.html'));
@@ -90,6 +95,29 @@ const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
 await main(gameService);
+// #region agent log
+fetch('http://127.0.0.1:7537/ingest/1c900405-0250-4c6a-b14d-5e00d02662f4', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-Debug-Session-Id': '862d81'
+  },
+  body: JSON.stringify({
+    sessionId: '862d81',
+    runId: 'initial',
+    hypothesisId: 'H2',
+    location: 'server/index.js:97',
+    message: 'server_main_completed',
+    data: {
+      port: PORT,
+      host: HOST,
+      hasMongoUrl: !!process.env.MONGO_URL,
+      nodeEnv: process.env.NODE_ENV || 'development'
+    },
+    timestamp: Date.now()
+  })
+}).catch(() => {});
+// #endregion
 httpServer.listen(PORT, HOST, () => {
   console.log(`Zero Strike Server running on http://${HOST}:${PORT}`);
   console.log(`  Display: http://localhost:${PORT}/display`);

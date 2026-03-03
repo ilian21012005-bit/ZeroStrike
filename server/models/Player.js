@@ -42,6 +42,10 @@ export class Player {
     this.ricochetUntil = 0;
     this.ghostUntil = 0;
     this.magnetUntil = 0;
+    /** Héros actuellement incarné (Battlefront-style) */
+    this.heroId = null;
+    this.heroPowerUsed = false;
+    this.frozenUntil = 0;
   }
 
   get color() {

@@ -7,6 +7,7 @@ import { ProjectileService } from './ProjectileService.js';
 import { getMapData, MAP_LIST } from '../models/Map.js';
 import { getWeapon, WEAPONS } from '../models/Weapon.js';
 import { PowerUpManager } from '../managers/GameManager.js';
+import { getHero } from '../models/Heroes.js';
 import {
   ROUND_DURATION, BUY_PHASE_DURATION, ROUND_END_DURATION,
   BOMB_TIMER, DEFUSE_RADIUS, MONEY_WIN, MONEY_LOSS, MONEY_KILL, ROUNDS_TO_WIN,
@@ -14,7 +15,11 @@ import {
   BOMBARDMENT_RADIUS, BOMBARDMENT_DAMAGE, BOMBARDMENT_DELAY_MS,
   STREAK_DOGS_COUNT, STREAK_DOGS_SPEED, STREAK_DOGS_DAMAGE, STREAK_DOGS_BITE_COOLDOWN_MS, STREAK_DOGS_LIFETIME_SEC,
   STREAK_MINI_DRONE_HP, STREAK_DRONE_SPEED, STREAK_DRONE_DAMAGE, STREAK_DRONE_FIRE_COOLDOWN_MS, STREAK_DRONE_LIFETIME_SEC, STREAK_DRONE_RADIUS, STREAK_DRONE_HP,
-  PLAYER_MAX_HEALTH
+  PLAYER_MAX_HEALTH,
+  GOJO_FREEZE_DURATION_MS,
+  SUKUNA_ZONE_RADIUS,
+  SUKUNA_ZONE_DURATION_SEC,
+  SUKUNA_ZONE_DPS
 } from '../config/constants.js';
 import { circleCollision } from '../utils/physics.js';
 import * as LeaderboardService from '../database/LeaderboardService.js';
@@ -66,6 +71,10 @@ export class GameService {
     // Stats de manche (pour le mode Deathmatch)
     this.roundKills = { ATT: 0, DEF: 0 };
     this.hostId = null;
+    /** Héros verrouillés pour la manche courante : heroId -> playerId */
+    this.lockedHeroes = {};
+    /** Zones de héros (ex. Sukuna) actives : DoT de zone */
+    this.heroZones = [];
   }
 
   async init() {
@@ -73,6 +82,29 @@ export class GameService {
     this.walls = this.currentMapData.walls || [];
     this.powerUpManager = new PowerUpManager(this.displayNamespace, this.currentMapData);
     this.roundKills = { ATT: 0, DEF: 0 };
+    // #region agent log
+    fetch('http://127.0.0.1:7537/ingest/1c900405-0250-4c6a-b14d-5e00d02662f4', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Debug-Session-Id': '862d81'
+      },
+      body: JSON.stringify({
+        sessionId: '862d81',
+        runId: 'initial',
+        hypothesisId: 'H3',
+        location: 'server/services/GameService.js:71-76',
+        message: 'game_init',
+        data: {
+          currentMapId: this.currentMapId,
+          hasMapData: !!this.currentMapData,
+          wallsCount: this.walls.length,
+          hasPowerUpManager: !!this.powerUpManager
+        },
+        timestamp: Date.now()
+      })
+    }).catch(() => {});
+    // #endregion
   }
 
   onDisplayConnect(socket) {
@@ -237,9 +269,43 @@ export class GameService {
     });
   }
 
+  onHeroSelect(socketId, { heroId }) {
+    if (this.roundState !== 'BUY_PHASE') return;
+    if (!heroId) return;
+    const player = this.playerService.get(socketId);
+    if (!player || player.isDead) return;
+    const hero = getHero(heroId);
+    if (!hero) return;
+    // Déjà pris pour cette manche ?
+    if (this.lockedHeroes[heroId]) return;
+    // Pas assez de points (on réutilise l'argent comme "points héros")
+    if (player.money < hero.cost) return;
+
+    player.money -= hero.cost;
+    player.heroId = hero.id;
+    player.heroPowerUsed = false;
+    this.lockedHeroes[hero.id] = player.id;
+
+    const socket = this.mobileNamespace.sockets.get(socketId);
+    if (socket) {
+      socket.emit('ui_update', {
+        money: player.money,
+        ammo: player.ammo,
+        ammoReserve: player.ammoReserve,
+        isDead: player.isDead,
+        currentWeapon: player.currentWeapon
+      });
+    }
+
+    this.syncHeroRoster();
+  }
+
   onInputMove(socketId, data) {
     if (this.roundState !== 'ACTION_PHASE') return; // joueurs figés en BUY_PHASE / ROUND_END
     if (!data || typeof data !== 'object') return;
+    const player = this.playerService.get(socketId);
+    const now = Date.now();
+    if (player && player.frozenUntil && player.frozenUntil > now) return;
     const angle = Number(data.angle);
     const force = Math.max(0, Math.min(1, Number(data.force) || 0));
     this.playerService.updateInputMove(socketId, { angle: isNaN(angle) ? 0 : angle, force });
@@ -254,6 +320,8 @@ export class GameService {
     const player = this.playerService.get(socketId);
     if (!player || player.isDead) return;
     if (type !== 'RELOAD' && this.roundState !== 'ACTION_PHASE') return; // PLANT/DEFUSE/SHOOT uniquement en ACTION_PHASE
+    const now = Date.now();
+    if (player.frozenUntil && player.frozenUntil > now) return;
 
     const socket = this.mobileNamespace.sockets.get(socketId);
     if (!socket) return;
@@ -262,7 +330,6 @@ export class GameService {
 
     switch (type) {
       case 'SHOOT': {
-        const now = Date.now();
         if (now - (player.lastShotAt || 0) < weapon.fireCooldownMs) break;
         player.lastShotAt = now;
 
@@ -318,6 +385,9 @@ export class GameService {
           const dy = player.y - this.bomb.y;
           if (Math.sqrt(dx * dx + dy * dy) < DEFUSE_RADIUS) this.defuseBomb(player);
         }
+        break;
+      case 'HERO_POWER':
+        this.activateHeroPower(player);
         break;
       default:
         break;
@@ -466,6 +536,7 @@ export class GameService {
       this.powerUpManager.tick(dt);
       this.handlePowerUpPickups();
     }
+    this.tickHeroZones(dt);
     this.tickStreakDogs(dt);
     this.tickStreakDrone(dt);
 
@@ -840,6 +911,7 @@ export class GameService {
     this.roundState = 'ROUND_END';
     this.roundKills = { ATT: 0, DEF: 0 };
     this.phaseTime = ROUND_END_DURATION;
+    this.lockedHeroes = {};
     this.respawnAllPlayers();
     this.emitGamePhaseToMobiles();
     this.broadcastState();
@@ -851,6 +923,7 @@ export class GameService {
     this.streakDogs = [];
     this.streakDrone = null;
     this.pendingBombardment = null;
+    this.lockedHeroes = {};
     const all = this.playerService.getAll();
     for (const p of all) {
       p.money = this.settings.startingMoney ?? 800;
@@ -869,6 +942,7 @@ export class GameService {
       p.ricochetUntil = 0;
       p.ghostUntil = 0;
       p.magnetUntil = 0;
+      p.heroId = null;
       const socket = this.mobileNamespace.sockets.get(p.id);
       if (socket) socket.emit('ui_update', { money: p.money, ammo: p.ammo, ammoReserve: p.ammoReserve, isDead: false, currentWeapon: p.currentWeapon, roundState: 'LOBBY', killstreak: 0, streakAvailable: this.getStreakAvailable(p), health: p.health, maxHealth: p.maxHealth });
     }
@@ -922,6 +996,7 @@ export class GameService {
     this.roundState = 'BUY_PHASE';
     this.phaseTime = this.settings.buyPhaseDuration ?? BUY_PHASE_DURATION;
     this.bomb = null;
+    this.lockedHeroes = {};
     this.respawnAllPlayers();
     this.emitGamePhaseToMobiles();
   }
@@ -1054,8 +1129,17 @@ export class GameService {
       id: p.id, x: p.x, y: p.y, angle: p.angle
     }));
     const players = this.playerService.getAll().map(p => ({
-      id: p.id, name: p.name, x: p.x, y: p.y, rot: p.rot, team: p.team, isDead: p.isDead, weapon: p.currentWeapon,
-      health: p.health ?? p.maxHealth, maxHealth: p.maxHealth
+      id: p.id,
+      name: p.name,
+      x: p.x,
+      y: p.y,
+      rot: p.rot,
+      team: p.team,
+      isDead: p.isDead,
+      weapon: p.currentWeapon,
+      health: p.health ?? p.maxHealth,
+      maxHealth: p.maxHealth,
+      heroId: p.heroId || null
     }));
     const state = {
       players,
@@ -1097,8 +1181,72 @@ export class GameService {
       voteCounts: fullState.voteCounts,
       maps: fullState.maps,
       hostId: this.hostId,
-      settings: fullState.settings
+      settings: fullState.settings,
+      lockedHeroes: this.lockedHeroes
     };
     this.mobileNamespace.emit('lobby_state', lobbyPayload);
+    this.syncHeroRoster();
+  }
+
+  syncHeroRoster() {
+    this.mobileNamespace.emit('sync_roster', { lockedHeroes: this.lockedHeroes });
+  }
+
+  activateHeroPower(player) {
+    if (!player || player.isDead || !player.heroId || player.heroPowerUsed) return;
+    const now = Date.now();
+    if (player.heroId === 'gojo') {
+      player.heroPowerUsed = true;
+      const enemies = this.playerService.getAliveByTeam(player.team === 'DEF' ? 'ATT' : 'DEF');
+      for (const e of enemies) {
+        e.frozenUntil = Math.max(e.frozenUntil || 0, now + GOJO_FREEZE_DURATION_MS);
+      }
+      this.displayNamespace.emit('hero_freeze', { durationMs: GOJO_FREEZE_DURATION_MS });
+      this.displayNamespace.emit('sound_event', { type: 'powerup_collect', x: player.x, y: player.y });
+    } else if (player.heroId === 'sukuna') {
+      player.heroPowerUsed = true;
+      const id = `sukuna_${Date.now()}`;
+      const durationMs = SUKUNA_ZONE_DURATION_SEC * 1000;
+      this.heroZones.push({
+        id,
+        ownerId: player.id,
+        team: player.team,
+        x: player.x,
+        y: player.y,
+        radius: SUKUNA_ZONE_RADIUS,
+        expiresAt: now + durationMs
+      });
+      this.displayNamespace.emit('hero_zone', {
+        type: 'sukuna',
+        x: player.x,
+        y: player.y,
+        radius: SUKUNA_ZONE_RADIUS,
+        durationMs
+      });
+      this.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+    }
+  }
+
+  tickHeroZones(dt) {
+    if (!this.heroZones.length) return;
+    const now = Date.now();
+    const stillActive = [];
+    for (const zone of this.heroZones) {
+      if (now >= zone.expiresAt) continue;
+      const owner = this.playerService.get(zone.ownerId);
+      if (!owner) continue;
+      const enemies = this.playerService.getAliveByTeam(zone.team === 'DEF' ? 'ATT' : 'DEF');
+      const damage = SUKUNA_ZONE_DPS * dt;
+      for (const target of enemies) {
+        const dx = target.x - zone.x;
+        const dy = target.y - zone.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= zone.radius) {
+          this.onProjectileHit(target, damage, owner.id, 'SukunaZone');
+        }
+      }
+      stillActive.push(zone);
+    }
+    this.heroZones = stillActive;
   }
 }

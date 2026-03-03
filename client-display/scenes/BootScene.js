@@ -1,12 +1,10 @@
 /**
  * BootScene - Chargement des assets (Vue)
  * Dead Ops Arcade : placeholders néon avec glow
- * Modèles : Y Bot (DEF/bleu) et X Bot (ATT/rouge) - Basic Shooter Pack
+ * Héros top-down personnalisés (plus de Y Bot / X Bot)
  */
 import { getLobbyBaseUrl } from '../services/SocketService.js';
 
-const FRAME_W = 64;
-const FRAME_H = 64;
 const CHAR_PATH = '/characters/';
 
 export default class BootScene extends Phaser.Scene {
@@ -22,16 +20,8 @@ export default class BootScene extends Phaser.Scene {
     // Fond radar / map détaillée (vue top-down)
     this.load.image('game_map_dust', '/map/dust2_game_radar_1b998342f2.webp');
 
-    // Y Bot (équipe bleue / DEF) - Basic Shooter Pack Y Bot
-    this.load.spritesheet('ybot_run', CHAR_PATH + 'ybot_run.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
-    this.load.spritesheet('ybot_idle', CHAR_PATH + 'ybot_idle.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
-    this.load.spritesheet('ybot_shoot', CHAR_PATH + 'ybot_shoot.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
-    this.load.spritesheet('ybot_death', CHAR_PATH + 'ybot_death.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
-    // X Bot (équipe rouge / ATT) - Basic Shooter Pack X Bot
-    this.load.spritesheet('xbot_run', CHAR_PATH + 'xbot_run.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
-    this.load.spritesheet('xbot_idle', CHAR_PATH + 'xbot_idle.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
-    this.load.spritesheet('xbot_shoot', CHAR_PATH + 'xbot_shoot.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
-    this.load.spritesheet('xbot_death', CHAR_PATH + 'xbot_death.png', { frameWidth: FRAME_W, frameHeight: FRAME_H });
+    // Héros (sprites individuels, vue top-down)
+    this.load.image('hero_gojo', CHAR_PATH + 'hero_gojo.png');
   }
 
   create() {
@@ -45,28 +35,7 @@ export default class BootScene extends Phaser.Scene {
   }
 
   createCharacterAnimations() {
-    const frameCount = (key) => {
-      if (!this.textures.exists(key)) return 0;
-      return this.textures.get(key).getFrameNames().length;
-    };
-    const runFrames = (key, end) => this.anims.generateFrameNumbers(key, { start: 0, end: end >= 0 ? end : frameCount(key) - 1 });
-
-    // Y Bot (DEF) — n créer que les anims dont la texture existe ; sinon fallback sur ybot_run
-    if (this.textures.exists('ybot_run')) {
-      const nRun = frameCount('ybot_run');
-      this.anims.create({ key: 'def_run', frames: runFrames('ybot_run', nRun - 1), frameRate: 12, repeat: -1 });
-      this.anims.create({ key: 'def_idle', frames: this.textures.exists('ybot_idle') ? runFrames('ybot_idle', frameCount('ybot_idle') - 1) : runFrames('ybot_run', 0), frameRate: 8, repeat: -1 });
-      this.anims.create({ key: 'def_shoot', frames: this.textures.exists('ybot_shoot') ? runFrames('ybot_shoot', frameCount('ybot_shoot') - 1) : runFrames('ybot_run', 0), frameRate: 15, repeat: 0 });
-      this.anims.create({ key: 'def_death', frames: this.textures.exists('ybot_death') ? runFrames('ybot_death', frameCount('ybot_death') - 1) : runFrames('ybot_run', 0), frameRate: 12, repeat: 0 });
-    }
-    // X Bot (ATT) — idem : si seul xbot_run existe, idle/shoot/death utilisent la frame 0 de xbot_run
-    if (this.textures.exists('xbot_run')) {
-      const nRun = frameCount('xbot_run');
-      this.anims.create({ key: 'att_run', frames: runFrames('xbot_run', nRun - 1), frameRate: 12, repeat: -1 });
-      this.anims.create({ key: 'att_idle', frames: this.textures.exists('xbot_idle') ? runFrames('xbot_idle', frameCount('xbot_idle') - 1) : runFrames('xbot_run', 0), frameRate: 8, repeat: -1 });
-      this.anims.create({ key: 'att_shoot', frames: this.textures.exists('xbot_shoot') ? runFrames('xbot_shoot', frameCount('xbot_shoot') - 1) : runFrames('xbot_run', 0), frameRate: 15, repeat: 0 });
-      this.anims.create({ key: 'att_death', frames: this.textures.exists('xbot_death') ? runFrames('xbot_death', frameCount('xbot_death') - 1) : runFrames('xbot_run', 0), frameRate: 12, repeat: 0 });
-    }
+    // Plus d'animations YBot / XBot : les joueurs utilisent les disques néon + sprites de héros.
   }
 
   createPlaceholderTextures() {

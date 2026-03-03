@@ -6,7 +6,6 @@ import { getOrCreateDisplaySocket } from '../services/SocketService.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants.js';
 
 const LERP_FACTOR = 0.35;
-const USE_BOT_SPRITES = false;
 
 export default class GameScene extends Phaser.Scene {
   constructor() {
@@ -18,11 +17,11 @@ export default class GameScene extends Phaser.Scene {
     const h = this.scale.height;
     this.players = new Map();
     this.projectiles = new Map();
-    this.useDefBot = USE_BOT_SPRITES && this.textures.exists('ybot_run');
-    this.useAttBot = USE_BOT_SPRITES && this.textures.exists('xbot_run');
     this.walls = [];
     this.powerUps = new Map();
     this.bombSprite = null;
+    this.playerDustEmitters = new Map();
+    this.freezeOverlay = null;
 
     // Conteneur qui scale 1920x1080 → taille fenêtre (RESIZE = plus de bandes)
     this.rootScale = this.add.container(0, 0);
@@ -54,6 +53,8 @@ export default class GameScene extends Phaser.Scene {
     this.socket.on('streak_drone_ended', (data) => this.onStreakDroneEnded(data));
     this.socket.on('powerup_spawn', (data) => this.spawnPowerUp(data));
     this.socket.on('powerup_despawn', (data) => this.despawnPowerUp(data));
+    this.socket.on('hero_freeze', (data) => this.onHeroFreeze(data));
+    this.socket.on('hero_zone', (data) => this.onHeroZone(data));
 
     this.bombOverlay = null;
     this.streakBombardmentZone = null;
@@ -182,20 +183,19 @@ export default class GameScene extends Phaser.Scene {
     this.timerText.setVisible(showTimer);
     if (showTimer) this.timerText.setText(`${state.roundTime}s`);
 
-    // Joueurs : Y Bot (DEF/bleu) ou X Bot (ATT/rouge) si sprites chargés, sinon cercles
+    // Joueurs : héros dédiés (si heroId) ou placeholders néon
     for (const p of state.players) {
       let entry = this.players.get(p.id);
       if (!entry) {
         const isDef = p.team === 'DEF';
-        const useBot = isDef ? this.useDefBot : this.useAttBot;
         let sprite;
-        if (useBot) {
-          const sheet = isDef ? 'ybot_run' : 'xbot_run';
-          sprite = this.add.sprite(p.x, p.y, sheet).setDepth(10);
-          sprite.play(isDef ? 'def_idle' : 'att_idle');
-        } else {
-          const tex = isDef ? 'player_def' : 'player_att';
-          sprite = this.add.image(p.x, p.y, tex).setDepth(10);
+        const baseTex = isDef ? 'player_def' : 'player_att';
+        const heroTex = p.heroId === 'gojo' && this.textures.exists('hero_gojo')
+          ? 'hero_gojo'
+          : baseTex;
+        sprite = this.add.image(p.x, p.y, heroTex).setDepth(10);
+        if (p.heroId === 'gojo' && heroTex === 'hero_gojo') {
+          sprite.setScale(0.9);
         }
         const glow = this.add.circle(p.x, p.y, 28, isDef ? 0x00ffff : 0xff4500, 0.35).setDepth(9);
         const weaponLine = this.add.graphics().setDepth(10);
@@ -204,7 +204,20 @@ export default class GameScene extends Phaser.Scene {
         this.rootScale.add(glow);
         this.rootScale.add(weaponLine);
         this.rootScale.add(healthBar);
-        entry = { sprite, glow, weaponLine, healthBar, targetX: p.x, targetY: p.y, targetRot: p.rot, lastX: p.x, lastY: p.y, isDef, useBot };
+        entry = {
+          sprite,
+          glow,
+          weaponLine,
+          healthBar,
+          targetX: p.x,
+          targetY: p.y,
+          targetRot: p.rot,
+          lastX: p.x,
+          lastY: p.y,
+          isDef,
+          heroId: p.heroId || null,
+          wobblePhase: 0
+        };
         this.players.set(p.id, entry);
       }
       const maxH = p.maxHealth ?? 100;
@@ -231,20 +244,15 @@ export default class GameScene extends Phaser.Scene {
       const moved = Math.hypot(p.x - entry.lastX, p.y - entry.lastY) > 0.5;
       entry.lastX = p.x;
       entry.lastY = p.y;
-      if (entry.useBot) {
-        if (p.isDead) {
-          if (!entry.sprite.anims.currentAnim || entry.sprite.anims.currentAnim.key !== (entry.isDef ? 'def_death' : 'att_death')) {
-            entry.sprite.play(entry.isDef ? 'def_death' : 'att_death');
-          }
-        } else {
-          const runKey = entry.isDef ? 'def_run' : 'att_run';
-          const idleKey = entry.isDef ? 'def_idle' : 'att_idle';
-          const current = entry.sprite.anims.currentAnim;
-          const isDeath = current && (current.key === 'def_death' || current.key === 'att_death');
-          if (!isDeath) {
-            entry.sprite.play(moved ? runKey : idleKey);
-          }
-        }
+      // Transition de texture si le joueur vient de débloquer un héros
+      if (p.heroId !== entry.heroId) {
+        entry.heroId = p.heroId || null;
+        const baseTex = entry.isDef ? 'player_def' : 'player_att';
+        const heroTex = entry.heroId === 'gojo' && this.textures.exists('hero_gojo')
+          ? 'hero_gojo'
+          : baseTex;
+        entry.sprite.setTexture(heroTex);
+        entry.sprite.setScale(heroTex === 'hero_gojo' ? 0.9 : 1);
       }
       entry.sprite.setAlpha(p.isDead ? 0.3 : 1);
       entry.glow.setAlpha(p.isDead ? 0.12 : 0.35);
@@ -441,6 +449,55 @@ export default class GameScene extends Phaser.Scene {
     this.streakDrone = null;
   }
 
+  onHeroFreeze({ durationMs }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    if (this.freezeOverlay) {
+      this.freezeOverlay.destroy();
+      this.freezeOverlay = null;
+    }
+    const overlay = add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x66ccff, 0.0).setDepth(20));
+    this.freezeOverlay = overlay;
+    this.tweens.add({
+      targets: overlay,
+      alpha: { from: 0.0, to: 0.35 },
+      duration: 200,
+      yoyo: false
+    });
+    this.time.delayedCall(durationMs, () => {
+      if (!overlay.active) return;
+      this.tweens.add({
+        targets: overlay,
+        alpha: 0,
+        duration: 300,
+        onComplete: () => overlay.destroy()
+      });
+      this.freezeOverlay = null;
+    });
+  }
+
+  onHeroZone({ type, x, y, radius, durationMs }) {
+    if (type !== 'sukuna') return;
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const circle = add(this.add.circle(x, y, radius, 0xff1744, 0.18).setDepth(1));
+    circle.setStrokeStyle(4, 0xff1744, 0.9);
+    this.tweens.add({
+      targets: circle,
+      alpha: { from: 0.3, to: 0.05 },
+      scale: { from: 1, to: 1.05 },
+      yoyo: true,
+      repeat: durationMs / 400
+    });
+    this.time.delayedCall(durationMs, () => {
+      if (!circle.active) return;
+      this.tweens.add({
+        targets: circle,
+        alpha: 0,
+        duration: 250,
+        onComplete: () => circle.destroy()
+      });
+    });
+  }
+
   onSoundEvent(type, x, y) {
     const add = (obj) => { this.rootScale.add(obj); return obj; };
     if (type === 'shoot') {
@@ -588,6 +645,8 @@ export default class GameScene extends Phaser.Scene {
   update() {
     for (const [, entry] of this.players) {
       const sprite = entry.sprite;
+      const prevX = sprite.x;
+      const prevY = sprite.y;
       sprite.x += (entry.targetX - sprite.x) * LERP_FACTOR;
       sprite.y += (entry.targetY - sprite.y) * LERP_FACTOR;
       sprite.rotation = Phaser.Math.Angle.RotateTo(sprite.rotation, entry.targetRot, 0.12);
@@ -597,6 +656,45 @@ export default class GameScene extends Phaser.Scene {
         entry.weaponLine.setRotation(entry.targetRot);
       }
       if (entry.healthBar) entry.healthBar.setPosition(sprite.x, sprite.y - 28);
+
+      const moving = Math.hypot(sprite.x - prevX, sprite.y - prevY) > 0.3;
+      // Wobble léger pendant le mouvement
+      if (moving && !entry.isWobbling) {
+        entry.isWobbling = true;
+        this.tweens.add({
+          targets: sprite,
+          scaleX: 1.02,
+          scaleY: 0.98,
+          duration: 120,
+          yoyo: true,
+          repeat: 2,
+          onComplete: () => {
+            entry.isWobbling = false;
+            if (!entry.heroId || entry.heroId !== 'gojo') {
+              sprite.setScale(1);
+            }
+          }
+        });
+      }
+
+      // Particules de poussière sous les pieds
+      let emitter = this.playerDustEmitters.get(entry);
+      if (!emitter) {
+        emitter = this.add.particles(sprite.x, sprite.y + 18, 'projectile', {
+          speed: { min: 10, max: 35 },
+          scale: { start: 0.25, end: 0 },
+          alpha: { start: 0.4, end: 0 },
+          lifespan: 260,
+          quantity: 1,
+          frequency: 80,
+          tint: 0xaaaaaa
+        });
+        emitter.setDepth(5);
+        this.rootScale.add(emitter);
+        this.playerDustEmitters.set(entry, emitter);
+      }
+      emitter.setPosition(sprite.x, sprite.y + 18);
+      emitter.on = moving;
     }
     for (const [, entry] of this.streakDogs) {
       if (entry.sprite && entry.targetX !== undefined) {

@@ -18,6 +18,10 @@ export function registerMobileController(mobileNamespace, gameService) {
       gameService.onShopBuy(socket.id, data);
     });
 
+    socket.on('hero_select', (data) => {
+      gameService.onHeroSelect(socket.id, data);
+    });
+
     socket.on('streak_activate', (data) => {
       gameService.onStreakActivate(socket.id, data);
     });

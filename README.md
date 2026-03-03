@@ -89,9 +89,32 @@ Les statistiques des joueurs sont enregistrées dans une base **SQLite** (fichie
 - **GET /api/leaderboard/player/:name** — stats d’un joueur
 - **Socket (namespace /display)** : événement `get_leaderboard` avec callback ou réception `leaderboard`
 
+## Déploiement sur Render
+
+1. **Pousser le projet sur GitHub** (ou GitLab / Bitbucket connecté à Render).
+
+2. **Créer une base MongoDB Atlas** (gratuit) :
+   - [cloud.mongodb.com](https://cloud.mongodb.com) → Create Cluster (M0 free).
+   - Database Access → Add user (mot de passe).
+   - Network Access → Add IP `0.0.0.0/0` (autoriser Render).
+   - Connect → Drivers → copier l’URI (ex. `mongodb+srv://user:pass@cluster.mongodb.net/`).
+
+3. **Sur [Render](https://render.com)** :
+   - New → Blueprint → connecter le dépôt.
+   - Render détecte `render.yaml`. Sinon : New → Web Service → même dépôt, **Build** : `npm install && npm run build`, **Start** : `npm start`, **Health Check Path** : `/health`.
+   - Dans **Environment** du service, ajouter la variable **MONGO_URL** (Secret) avec l’URI Atlas (ex. `mongodb+srv://user:pass@cluster.mongodb.net/zerostrike`).
+   - Déployer.
+
+4. **URLs en production** :
+   - Display : `https://<ton-service>.onrender.com/display`
+   - Mobile : `https://<ton-service>.onrender.com/mobile`
+   - Classement : `https://<ton-service>.onrender.com/api/leaderboard`
+
+Sur le plan gratuit, le service peut s’endormir après inactivité ; le premier chargement peut prendre ~30 s.
+
 ## Stack
 
-- Backend : Node.js (ESM), Express, Socket.io v4, sql.js (SQLite)
+- Backend : Node.js (ESM), Express, Socket.io v4, Mongoose (MongoDB), sql.js (SQLite)
 - Display : Phaser 3 (Arcade Physics), Vite
 - Mobile : HTML5, CSS Grid, Nipple.js
-- Déploiement : Docker + Docker Compose
+- Déploiement : Docker + Docker Compose, Render (voir ci-dessus)
