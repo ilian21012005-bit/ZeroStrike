@@ -9,10 +9,12 @@ export function registerDisplayController(displayNamespace, gameService) {
     // map_data est envoyé dans onDisplayConnect
 
     socket.on('start_game', () => {
+      if (socket.id !== gameService.displayHostId) return;
       if (gameService.roundState === 'LOBBY') gameService.startGameWithVote();
     });
 
     socket.on('update_settings', (data) => {
+      if (socket.id !== gameService.displayHostId) return;
       gameService.updateSettings(data);
     });
 

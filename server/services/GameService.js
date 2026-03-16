@@ -94,6 +94,8 @@ export class GameService {
     // Stats de manche (pour le mode Deathmatch)
     this.roundKills = { ATT: 0, DEF: 0 };
     this.hostId = null;
+    /** ID du premier socket /display connecté — seul lui peut lancer/configurer la partie */
+    this.displayHostId = null;
     /** Héros verrouillés pour la manche courante : heroId -> playerId */
     this.lockedHeroes = {};
     /** Zones de héros (ex. Sukuna) actives : DoT de zone */
@@ -116,6 +118,10 @@ export class GameService {
 
   onDisplayConnect(socket) {
     this.displayConnected = true;
+    if (!this.displayHostId) {
+      this.displayHostId = socket.id;
+      console.log('[GameService] Display hôte enregistré:', socket.id);
+    }
     socket.emit('map_data', { walls: this.walls, bombSites: this.currentMapData.bombSites || [] });
     socket.emit('state_update', this.buildState());
   }
@@ -240,8 +246,12 @@ export class GameService {
     this.broadcastState();
   }
 
-  onDisplayDisconnect() {
+  onDisplayDisconnect(socket) {
     this.displayConnected = false;
+    if (socket && this.displayHostId === socket.id) {
+      this.displayHostId = null;
+      console.log('[GameService] Display hôte déconnecté — contrôle libéré');
+    }
   }
 
   /**
@@ -296,6 +306,11 @@ export class GameService {
     // Premier joueur mobile connecté devient host si aucun host défini
     if (!this.hostId) {
       this.hostId = socket.id;
+    }
+
+    // Argent initial selon les paramètres (en lobby, argent de départ)
+    if (this.roundState === 'LOBBY') {
+      player.money = this.settings.startingMoney ?? 2500;
     }
 
     const teamPlayers = this.playerService.getAll().filter(p => p.team === validTeam);
@@ -439,7 +454,7 @@ export class GameService {
             const dx = player.x - site.x;
             const dy = player.y - site.y;
             if (Math.sqrt(dx * dx + dy * dy) < site.radius) {
-              this.bomb = { planted: true, siteId: site.id, x: player.x, y: player.y, timer: BOMB_TIMER, planterName: player.name };
+              this.bomb = { planted: true, siteId: site.id, x: player.x, y: player.y, timer: this.settings.bombTimer ?? BOMB_TIMER, planterName: player.name };
               socket.emit('haptic', { duration: 80 });
               if (this.stats) this.stats.addPlant(player.name);
               break;
@@ -529,13 +544,33 @@ export class GameService {
 
   onPlayerDisconnect(socketId) {
     const wasHost = this.hostId === socketId;
+
+    // Libérer le héros verrouillé par ce joueur
+    let heroReleased = false;
+    for (const heroId of Object.keys(this.lockedHeroes)) {
+      if (this.lockedHeroes[heroId] === socketId) {
+        delete this.lockedHeroes[heroId];
+        heroReleased = true;
+      }
+    }
+
+    // Retirer son vote de carte pour ne pas polluer les comptages
+    this.votes.delete(socketId);
+
     this.playerService.remove(socketId);
+
     if (wasHost) {
       const remaining = this.playerService.getAll();
       this.hostId = remaining.length ? remaining[0].id : null;
-      // Notifier les mobiles du nouvel hôte
-      if (this.hostId) this.broadcastState();
+      if (this.hostId) {
+        console.log('[GameService] Nouveau host mobile:', this.hostId);
+      }
     }
+
+    // Toujours notifier tous les clients : le joueur doit disparaître immédiatement
+    this.broadcastState();
+    if (heroReleased) this.syncHeroRoster();
+
     this._checkAutoReset();
   }
 
@@ -894,18 +929,21 @@ export class GameService {
     const players = this.playerService.getAll().filter((p) => !p.isDead);
     if (!players.length) return;
     const now = Date.now();
-    // Snapshot de la liste avant modifications (évite spread à chaque joueur)
+    // Snapshot avant modifications + Set des IDs déjà ramassés ce tick (anti double-pickup)
     const powerUps = this.powerUpManager.powerUps.slice();
+    const removedIds = new Set();
     for (const player of players) {
       const hasMagnet = player.magnetUntil && player.magnetUntil > now;
-      const radiusSq = hasMagnet ? 90 * 90 : 40 * 40;
+      const radiusSq = hasMagnet ? 90 * 90 : 50 * 50;
       for (const pu of powerUps) {
+        if (removedIds.has(pu.id)) continue;
         const dx = pu.x - player.x;
         const dy = pu.y - player.y;
         const d2 = dx * dx + dy * dy;
         if (d2 <= radiusSq) {
           this.applyPowerUpEffect(player, pu, now);
           this.powerUpManager.removePowerUpById(pu.id);
+          removedIds.add(pu.id);
           break;
         }
       }
@@ -915,6 +953,10 @@ export class GameService {
   applyPowerUpEffect(player, powerUp, now) {
     const durationMs = (powerUp.effectDurationSec ?? 10) * 1000;
     switch (powerUp.type) {
+      case 'heal':
+        // Soin immédiat : +40 HP, plafonné à la vie max
+        player.health = Math.min((player.health || 0) + 40, player.maxHealth);
+        break;
       case 'speed':
         player.speedBoostUntil = now + durationMs;
         break;
@@ -923,7 +965,6 @@ export class GameService {
         break;
       case 'shield': {
         player.shieldUntil = now + durationMs;
-        // Shield se cumule jusqu'à un certain max
         const baseShield = 50;
         player.shieldHealth = Math.min((player.shieldHealth || 0) + baseShield, baseShield * 2);
         break;
@@ -935,6 +976,7 @@ export class GameService {
         player.ricochetUntil = now + durationMs;
         break;
       case 'ghost':
+        // Intangibilité : les projectiles ennemis traversent le joueur
         player.ghostUntil = now + durationMs;
         break;
       case 'magnet':
@@ -952,7 +994,9 @@ export class GameService {
         isDead: player.isDead,
         killstreak: player.killstreak,
         health: player.health,
-        maxHealth: player.maxHealth
+        maxHealth: player.maxHealth,
+        // Notification du power-up ramassé (pour l'UI mobile)
+        powerUpCollected: powerUp.type
       });
     }
     // Feedback visuel/audio sur le display
@@ -1305,7 +1349,8 @@ export class GameService {
       maps: fullState.maps,
       hostId: this.hostId,
       settings: fullState.settings,
-      lockedHeroes: this.lockedHeroes
+      lockedHeroes: this.lockedHeroes,
+      playerCount: this.playerService.getAll().length
     };
     this.mobileNamespace.emit('lobby_state', lobbyPayload);
   }

@@ -7,9 +7,12 @@ import { initJoinController } from './controllers/JoinController.js';
 function updateOrientationLock() {
   const overlay = document.getElementById('rotate-overlay');
   const app = document.getElementById('app');
+  const gameScreen = document.getElementById('game-screen');
   if (!overlay || !app) return;
   const isPortrait = window.matchMedia('(orientation: portrait)').matches;
-  if (isPortrait) {
+  // Forcer le mode paysage uniquement pendant la partie (pas sur l'écran de connexion)
+  const isInGame = gameScreen && !gameScreen.classList.contains('hidden');
+  if (isPortrait && isInGame) {
     overlay.classList.remove('hidden');
     app.classList.add('hidden');
   } else {

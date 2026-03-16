@@ -5,14 +5,27 @@
 import { getOrCreateDisplaySocket, getServerUrl } from '../services/SocketService.js';
 
 const MAX_PLAYERS = 40;
-const MAP_IDS = [
-  { id: 'dust_strike', name: 'DUST STRIKE' },
-  { id: 'ascension', name: 'ASCENSION' },
-  { id: 'urban_strike', name: 'URBAN STRIKE' },
-  { id: 'harbor_strike', name: 'HARBOR STRIKE' },
-  { id: 'frost_strike', name: 'FROST STRIKE' },
-  { id: 'temple_strike', name: 'TEMPLE STRIKE' },
-  { id: 'random', name: 'ALÉATOIRE' }
+
+// Seules 2 cartes + aléatoire sont proposées au vote (style BO2)
+const VOTE_MAP_DEFS = [
+  {
+    id:      'dust_strike',
+    name:    'DUST STRIKE',
+    tag:     'DÉSERT · TACTIQUE',
+    bgFrom:  0x1a0b00,
+    bgTo:    0x3a1a00,
+    accent:  0xFF6600,
+    accentS: '#FF6600'
+  },
+  {
+    id:      'ascension',
+    name:    'ASCENSION',
+    tag:     'URBAIN · VERTICAL',
+    bgFrom:  0x00111f,
+    bgTo:    0x001e3a,
+    accent:  0x0099ff,
+    accentS: '#0099ff'
+  }
 ];
 
 const BO2 = {
@@ -81,6 +94,10 @@ export default class LobbyScene extends Phaser.Scene {
     this.socket.on('map_data', (data) => this.registry.set('mapData', data));
     this.socket.on('state_update', (state) => {
       this.lobbyState = state;
+      // Synchroniser l'état local des paramètres avec ce que le serveur a réellement
+      if (state.settings) {
+        Object.assign(this.settingsState, state.settings);
+      }
       if (this.playerListTitle) this.updatePlayerList();
       if (this.mapBlocks.length && state.voteCounts) this.updateMapVoteCounts(state.voteCounts);
       if (this.voteCountdownText && state.voteTimeLeft != null) {
@@ -466,79 +483,176 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   drawMapVoteBlocks(width, height) {
-    const leftX = this.leftZoneX;
-    const barW = this.leftZoneWidth;
-    const barH = 60;
-    const gap = 6;
-    const containerTop = height - 280;
-    const containerH = MAP_IDS.length * barH + gap * (MAP_IDS.length - 1) + 52;
+    // ══════════════════════════════════════════════════
+    //  Style Call of Duty BO2 : 2 grandes cartes + 1 aléatoire
+    //  Positionnement : bas-gauche de l'écran
+    // ══════════════════════════════════════════════════
+    const CARD_W   = 250;
+    const CARD_H   = 178;
+    const RAND_W   = 68;
+    const GAP      = 8;
+    const PAD_BOT  = 52;
+    const sx       = this.leftZoneX;
+    const sy       = height - CARD_H - PAD_BOT;
 
-    this.add.rectangle(
-      leftX + barW / 2,
-      containerTop + containerH / 2,
-      barW,
-      containerH,
-      0x000000,
-      0.6
-    ).setOrigin(0.5).setDepth(49);
+    // — En-tête section —
+    const hY = sy - 28;
+    const sectionLbl = this.add.text(sx, hY, '◆  VOTE DE MAP', {
+      fontSize: '18px', fontFamily: BO2.font, color: BO2.gray, letterSpacing: 3
+    }).setOrigin(0, 0.5).setDepth(50);
+    applyShadow(sectionLbl);
 
-    this.voteCountdownText = this.add.text(leftX, containerTop + 12, 'TEMPS RESTANT: 30', {
-      fontSize: '20px',
-      fontFamily: BO2.font,
-      color: BO2.white
-    }).setOrigin(0, 0).setDepth(50);
-    applyShadow(this.voteCountdownText);
+    this.voteCountdownText = this.add.text(sx + CARD_W * 2 + GAP * 2 + RAND_W, hY, '', {
+      fontSize: '16px', fontFamily: BO2.font, color: BO2.orange
+    }).setOrigin(1, 0.5).setDepth(50);
 
-    const startY = containerTop + 44;
-
-    MAP_IDS.forEach((map, i) => {
-      const y = startY + i * (barH + gap);
-
-      const g = this.add.graphics().setDepth(50);
-      g.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.9, 0.2, 0.9, 0.2);
-      g.fillRect(leftX, y, barW, barH);
-      const barOrange = this.add.rectangle(leftX, y, 5, barH, BO2.orangeHex, 1)
-        .setOrigin(0, 0)
-        .setDepth(50);
-      const nameText = this.add.text(leftX + 18, y + barH / 2, map.name, {
-        fontSize: '20px',
-        fontFamily: BO2.font,
-        color: BO2.text
-      }).setOrigin(0, 0.5).setDepth(51);
-      applyShadow(nameText);
-      const voteText = this.add.text(leftX + barW - 14, y + barH / 2, '0', {
-        fontSize: '18px',
-        fontFamily: BO2.font,
-        color: BO2.text
-      }).setOrigin(1, 0.5).setDepth(51);
-      applyShadow(voteText);
-
-      this.mapBlocks.push({
-        mapId: map.id,
-        bg: g,
-        barOrange,
-        nameText,
-        voteText
-      });
+    // — 2 grandes cartes —
+    VOTE_MAP_DEFS.forEach((def, i) => {
+      const cx = sx + i * (CARD_W + GAP);
+      this._drawMapCard(def, cx, sy, CARD_W, CARD_H);
     });
 
-    const voteCounts = this.lobbyState.voteCounts || {};
-    this.updateMapVoteCounts(voteCounts);
+    // — Carte aléatoire (petite) —
+    const rx = sx + 2 * (CARD_W + GAP);
+    this._drawRandomCard(rx, sy, RAND_W, CARD_H);
+
+    this.updateMapVoteCounts(this.lobbyState.voteCounts || {});
     this.refreshMapBlockSelection();
   }
 
+  _drawMapCard(def, x, y, w, h) {
+    const g = this.add.graphics().setDepth(50);
+
+    // Fond dégradé thématique
+    g.fillGradientStyle(def.bgFrom, def.bgFrom, def.bgTo, def.bgTo, 1, 1, 0.75, 0.75);
+    g.fillRect(x, y, w, h);
+
+    // Motif géométrique subtil (lignes diagonales)
+    g.lineStyle(1, def.accent, 0.07);
+    for (let lx = x; lx < x + w + h; lx += 22) {
+      g.lineBetween(lx, y, lx - h, y + h);
+    }
+
+    // Barre d'accent gauche (épaisse)
+    g.fillStyle(def.accent, 1);
+    g.fillRect(x, y, 5, h);
+
+    // Surbrillance haut de la carte
+    g.fillGradientStyle(0xffffff, 0xffffff, 0xffffff, 0xffffff, 0.06, 0.06, 0, 0);
+    g.fillRect(x + 5, y, w - 5, 40);
+
+    // Bordure fine
+    g.lineStyle(1, def.accent, 0.2);
+    g.strokeRect(x, y, w, h);
+
+    // Nom de la carte
+    const nameText = this.add.text(x + 18, y + 32, def.name, {
+      fontSize: '32px', fontFamily: BO2.font, color: '#ffffff', stroke: '#000000', strokeThickness: 2
+    }).setOrigin(0, 0.5).setDepth(52);
+    applyShadow(nameText);
+
+    // Sous-titre
+    this.add.text(x + 18, y + 60, def.tag, {
+      fontSize: '13px', fontFamily: BO2.font, color: '#666666'
+    }).setOrigin(0, 0.5).setDepth(52);
+
+    // Badge de votes (fond rond + nombre)
+    const badgeX = x + w - 20;
+    const badgeY = y + 36;
+    const badgeBg = this.add.circle(badgeX, badgeY, 22, def.accent, 0.15).setDepth(52);
+    badgeBg.setStrokeStyle(1.5, def.accent, 0.6);
+    const voteText = this.add.text(badgeX, badgeY, '0', {
+      fontSize: '30px', fontFamily: BO2.font, color: def.accentS
+    }).setOrigin(0.5, 0.5).setDepth(53);
+    applyShadow(voteText);
+    this.add.text(badgeX, y + 62, 'VOTES', {
+      fontSize: '10px', fontFamily: BO2.font, color: '#444444', letterSpacing: 1
+    }).setOrigin(0.5, 0.5).setDepth(52);
+
+    // Barre de progression (bas de carte)
+    const barY = y + h - 14;
+    const barMaxW = w - 28;
+    this.add.rectangle(x + 14, barY, barMaxW, 5, 0x111111, 0.9).setOrigin(0, 0.5).setDepth(52);
+    const barFill = this.add.rectangle(x + 14, barY, 2, 5, def.accent, 1).setOrigin(0, 0.5).setDepth(53);
+
+    this.mapBlocks.push({
+      mapId: def.id, bg: g, nameText, voteText, barFill, barMaxW,
+      accentColor: def.accent, accentHex: def.accentS, badgeBg, x, y, w, h, isRandom: false
+    });
+  }
+
+  _drawRandomCard(x, y, w, h) {
+    const g = this.add.graphics().setDepth(50);
+    g.fillStyle(0x0d0d0d, 0.92);
+    g.fillRect(x, y, w, h);
+    g.lineStyle(1, 0x333333, 0.7);
+    g.strokeRect(x, y, w, h);
+    g.fillStyle(0x444444, 1);
+    g.fillRect(x, y, 4, h);
+
+    // Icône "?"
+    const qText = this.add.text(x + w / 2, y + h / 2 - 18, '?', {
+      fontSize: '46px', fontFamily: BO2.font, color: '#555555', stroke: '#222222', strokeThickness: 2
+    }).setOrigin(0.5, 0.5).setDepth(52);
+
+    const nameText = this.add.text(x + w / 2, y + h - 36, 'RNDM', {
+      fontSize: '14px', fontFamily: BO2.font, color: '#555555', letterSpacing: 1
+    }).setOrigin(0.5, 0.5).setDepth(52);
+
+    const voteText = this.add.text(x + w / 2, y + h - 18, '0', {
+      fontSize: '20px', fontFamily: BO2.font, color: BO2.orange
+    }).setOrigin(0.5, 0.5).setDepth(52);
+    applyShadow(voteText);
+
+    this.mapBlocks.push({
+      mapId: 'random', bg: g, nameText, voteText, barFill: null, barMaxW: 0,
+      accentColor: 0x444444, accentHex: '#888888', badgeBg: null, x, y, w, h, isRandom: true
+    });
+  }
+
   updateMapVoteCounts(voteCounts) {
+    const total = Math.max(1, Object.values(voteCounts).reduce((s, v) => s + (v || 0), 0));
     this.mapBlocks.forEach(block => {
-      const n = voteCounts[block.mapId] != null ? voteCounts[block.mapId] : 0;
+      const n = voteCounts[block.mapId] ?? 0;
       block.voteText.setText(String(n));
+      // Mise à jour barre de progression
+      if (block.barFill && block.barMaxW > 0) {
+        const filled = Math.max(3, Math.floor((n / total) * block.barMaxW));
+        block.barFill.setSize(filled, 5);
+      }
+      // Badge fond : s'éclaircit avec les votes
+      if (block.badgeBg && n > 0) {
+        block.badgeBg.setFillStyle(block.accentColor, Math.min(0.4, 0.1 + n * 0.06));
+      }
     });
     this.refreshMapBlockSelection();
   }
 
   refreshMapBlockSelection() {
+    const voteCounts = this.lobbyState?.voteCounts || {};
+    let maxVotes = 0;
+    let leadingId = null;
+    for (const block of this.mapBlocks) {
+      const n = voteCounts[block.mapId] ?? 0;
+      if (n > maxVotes) { maxVotes = n; leadingId = block.mapId; }
+    }
+
     this.mapBlocks.forEach(block => {
-      const isChosen = block.mapId === this.chosenMapId;
-      block.nameText.setColor(isChosen ? BO2.orange : BO2.text);
+      const isChosen   = block.mapId === this.chosenMapId;
+      const isLeading  = block.mapId === leadingId && maxVotes > 0;
+
+      // Nom de la carte : orange si choisi, blanc si en tête, gris sinon
+      const col = isChosen ? BO2.orange : (isLeading ? '#ffffff' : BO2.text);
+      block.nameText.setColor(col);
+
+      // Opacité du fond : pleine si en tête, légèrement atténuée sinon
+      if (block.bg) block.bg.setAlpha(isLeading ? 1 : 0.78);
+
+      // Bordure orangée sur la carte en tête
+      if (block.bg && !block.isRandom) {
+        block.bg.lineStyle(isLeading ? 2 : 1, block.accentColor, isLeading ? 0.8 : 0.2);
+        block.bg.strokeRect(block.x, block.y, block.w, block.h);
+      }
     });
   }
 

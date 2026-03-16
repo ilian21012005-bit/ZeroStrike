@@ -31,6 +31,7 @@ const ammoEl = document.getElementById('ammo');
 const ammoReserveEl = document.getElementById('ammo-reserve');
 const moneyEl = document.getElementById('money');
 const statusEl = document.getElementById('status');
+const powerupToastEl = document.getElementById('powerup-toast');
 const shopOverlay = document.getElementById('shop-overlay');
 const shopMoneyEl = document.getElementById('shop-money');
 const shopWeaponsEl = document.getElementById('shop-weapons');
@@ -44,6 +45,7 @@ let leftStick = null;
 let rightStick = null;
 let currentContext = { canPlant: false, canDefuse: false, needReload: false };
 let currentMoney = 800;
+let powerupToastTimer = null;
 let currentWeapon = 'PISTOL';
 let currentKillstreak = 0;
 let streakAvailable = { BOMBARDMENT: false, DOGS: false, DRONE: false };
@@ -61,26 +63,71 @@ const streakDroneBtn = document.getElementById('streak-drone');
 const bombardmentZonesEl = document.getElementById('bombardment-zones');
 const mobileLobbyEl = document.getElementById('mobile-lobby');
 const mobileLobbySettingsEl = document.getElementById('mobile-lobby-settings');
-const mobileLobbyMapsEl = document.getElementById('mobile-lobby-maps');
-const mobileStartBtn = document.getElementById('mobile-start-btn');
-const mobileParamsBtn = document.getElementById('mobile-params-btn');
+const mobileLobbyPlayerCountEl = document.getElementById('mobile-lobby-player-count');
 const mobileQuitBtn = document.getElementById('mobile-quit-btn');
+const hudHealthBarEl = document.getElementById('hud-health-bar');
+
+// Cartes de vote de map hardcodées dans le HTML
+const mapCardDust      = document.querySelector('.map-card.map-dust');
+const mapCardAscension = document.querySelector('.map-card.map-ascension');
+const mapCardRandom    = document.querySelector('.map-card.map-random');
+const voteCountDust      = document.getElementById('vote-count-dust');
+const voteCountAscension = document.getElementById('vote-count-ascension');
+const voteCountRandom    = document.getElementById('vote-count-random');
 
 let isHost = false;
 let currentRoundState = 'LOBBY';
-let myHeroId = null; // héros sélectionné par ce joueur
+let myHeroId = null;
+let myMapVote = null; // mapId pour lequel ce joueur a voté
 
 // Héros avec pouvoir B défini
 const HEROES_WITH_B_POWER = new Set(['gojo', 'jotaro', 'itachi', 'goku', 'killua', 'luffy', 'naruto', 'dio']);
 
+const POWERUP_LABELS = {
+  heal:      '❤️ +40 HP',
+  speed:     '⚡ SPEED x1.5',
+  damage:    '🔥 DAMAGE x1.5',
+  shield:    '🛡️ SHIELD +50',
+  multishot: '🔫 MULTISHOT',
+  ricochet:  '💥 RICOCHET',
+  ghost:     '👻 GHOST',
+  magnet:    '🧲 MAGNET'
+};
+
+function showPowerupToast(type) {
+  if (!powerupToastEl) return;
+  if (powerupToastTimer) clearTimeout(powerupToastTimer);
+  const label = POWERUP_LABELS[type] || `✨ ${type.toUpperCase()}`;
+  powerupToastEl.textContent = label;
+  powerupToastEl.dataset.type = type;
+  powerupToastEl.classList.remove('hidden');
+  if (navigator.vibrate) navigator.vibrate([30, 20, 30]);
+  powerupToastTimer = setTimeout(() => {
+    powerupToastEl.classList.add('hidden');
+    powerupToastTimer = null;
+  }, 2500);
+}
+
 function updateUI(data) {
-  if (data.health !== undefined && healthEl) healthEl.textContent = Math.max(0, data.health);
+  if (data.health !== undefined && healthEl) {
+    const hp = Math.max(0, data.health);
+    healthEl.textContent = hp;
+    // Barre de vie : rouge sous 30%, jaune sous 60%, vert sinon
+    if (hudHealthBarEl) {
+      const pct = Math.min(100, hp);
+      hudHealthBarEl.style.width = `${pct}%`;
+      hudHealthBarEl.style.background =
+        hp <= 30 ? 'linear-gradient(90deg,#ff2222,#cc0000)' :
+        hp <= 60 ? 'linear-gradient(90deg,#ffcc00,#ff9900)' :
+                   'linear-gradient(90deg,#00ff88,#00cc66)';
+    }
+  }
   if (data.ammo !== undefined && ammoEl) ammoEl.textContent = data.ammo;
   if (data.ammoReserve !== undefined && ammoReserveEl) ammoReserveEl.textContent = data.ammoReserve;
   if (data.money !== undefined) {
     currentMoney = data.money;
-    if (moneyEl) moneyEl.textContent = `$${data.money}`;
-    if (shopMoneyEl) shopMoneyEl.textContent = `$${data.money}`;
+    if (moneyEl) moneyEl.textContent = data.money;
+    if (shopMoneyEl) shopMoneyEl.textContent = data.money;
     updateHeroRosterUI(); // recalcule l'abordabilité des héros
   }
   if (data.currentWeapon !== undefined) currentWeapon = data.currentWeapon;
@@ -88,6 +135,9 @@ function updateUI(data) {
   if (data.streakAvailable !== undefined) streakAvailable = data.streakAvailable;
   if (data.isDead !== undefined && statusEl) {
     statusEl.textContent = data.isDead ? 'MORT - Prochain round' : '';
+  }
+  if (data.powerUpCollected) {
+    showPowerupToast(data.powerUpCollected);
   }
   refreshShopButtons();
   refreshStreakUI();
@@ -190,6 +240,31 @@ function initJoysticks(socket) {
     if (!socket?.connected) return;
     const rawAngle = (data.angle?.radian != null) ? data.angle.radian : 0;
     socket.emit('input_aim', { angle: -rawAngle });
+  });
+}
+
+/** Met à jour les cartes de vote du lobby (vote actif, en tête, compteurs) */
+function syncLobbyMapCards(voteCounts = {}) {
+  const cards = [
+    { el: mapCardDust,      id: 'dust_strike', countEl: voteCountDust },
+    { el: mapCardAscension, id: 'ascension',   countEl: voteCountAscension },
+    { el: mapCardRandom,    id: 'random',      countEl: voteCountRandom }
+  ];
+
+  // Trouver la carte en tête
+  let maxVotes = 0;
+  let leadingId = null;
+  cards.forEach(({ id }) => {
+    const n = voteCounts[id] ?? 0;
+    if (n > maxVotes) { maxVotes = n; leadingId = id; }
+  });
+
+  cards.forEach(({ el, id, countEl }) => {
+    if (!el) return;
+    const n = voteCounts[id] ?? 0;
+    if (countEl) countEl.textContent = String(n);
+    el.classList.toggle('voted',   id === myMapVote);
+    el.classList.toggle('leading', id === leadingId && maxVotes > 0);
   });
 }
 
@@ -311,19 +386,38 @@ function initButtons(socket) {
 
   buildShopWeapons(socket);
 
+  // Vote de map — petits boutons dans #vote-maps (visible pendant la partie / hors lobby)
   const voteDust = document.getElementById('vote-dust');
   const voteAscension = document.getElementById('vote-ascension');
   const voteRandom = document.getElementById('vote-random');
-  const voteMap = (mapId) => (e) => {
-    e?.preventDefault();
-    socket?.emit('vote_map', { mapId });
+  const syncSmallVoteButtons = (mapId) => {
     voteDust?.classList.toggle('selected', mapId === 'dust_strike');
     voteAscension?.classList.toggle('selected', mapId === 'ascension');
     voteRandom?.classList.toggle('selected', mapId === 'random');
   };
+  const voteMap = (mapId) => (e) => {
+    e?.preventDefault();
+    socket?.emit('vote_map', { mapId });
+    myMapVote = mapId;
+    syncSmallVoteButtons(mapId);
+    syncLobbyMapCards();
+  };
   voteDust?.addEventListener('pointerdown', voteMap('dust_strike'), { passive: false });
   voteAscension?.addEventListener('pointerdown', voteMap('ascension'), { passive: false });
   voteRandom?.addEventListener('pointerdown', voteMap('random'), { passive: false });
+
+  // Vote de map — grandes cartes dans le lobby
+  [mapCardDust, mapCardAscension, mapCardRandom].forEach((card) => {
+    if (!card) return;
+    card.addEventListener('pointerdown', (e) => {
+      e?.preventDefault();
+      const mapId = card.dataset.mapid;
+      socket?.emit('vote_map', { mapId });
+      myMapVote = mapId;
+      syncSmallVoteButtons(mapId);
+      syncLobbyMapCards();
+    }, { passive: false });
+  });
 
   streakBombardmentBtn?.addEventListener('pointerdown', (e) => {
     e?.preventDefault();
@@ -379,11 +473,11 @@ function setupSocketListeners(socket) {
   });
   socket.on('lobby_state', (state) => {
     if (!state) return;
-    const { roundState, maps, voteCounts, hostId, settings } = state;
+    const { roundState, voteCounts, hostId, settings, playerCount } = state;
     isHost = !!(hostId && hostId === socket.id);
     currentRoundState = roundState;
 
-    // Bouton quitter : visible hors lobby (host seulement)
+    // Bouton quitter : visible hors lobby (host mobile seulement)
     if (mobileQuitBtn) {
       const inGame = roundState !== 'LOBBY' && roundState !== 'MATCH_OVER';
       mobileQuitBtn.classList.toggle('hidden', !(inGame && isHost));
@@ -396,39 +490,21 @@ function setupSocketListeners(socket) {
       return;
     }
 
+    // Compteur de joueurs
+    if (mobileLobbyPlayerCountEl && playerCount != null) {
+      mobileLobbyPlayerCountEl.textContent = `${playerCount} joueur${playerCount > 1 ? 's' : ''}`;
+    }
+
+    // Résumé des paramètres
     if (mobileLobbySettingsEl && settings) {
       mobileLobbySettingsEl.textContent =
-        `Mode: ${settings.mode || 'SND'} | BO${settings.roundsToWin} | ` +
-        `Manche: ${settings.roundDuration}s | Achat: ${settings.buyPhaseDuration}s | ` +
-        `$Start: ${settings.startingMoney}` +
-        (settings.enablePowerUps ? ' | Power-ups ON' : '');
-      // Synchroniser le panel paramètres avec les valeurs actuelles
-      if (sMode)     sMode.value     = settings.mode || 'SND';
-      if (sRounds)   sRounds.value   = settings.roundsToWin ?? 3;
-      if (sRoundDur) sRoundDur.value = settings.roundDuration ?? 115;
-      if (sBuy)      sBuy.value      = settings.buyPhaseDuration ?? 15;
-      if (sMoney)    sMoney.value    = settings.startingMoney ?? 800;
-      if (sPowerups) sPowerups.value = settings.enablePowerUps ? '1' : '0';
+        `BO${settings.roundsToWin} · ${settings.roundDuration}s · ` +
+        `Achat ${settings.buyPhaseDuration}s · $${settings.startingMoney}` +
+        (settings.enablePowerUps ? ' · PU ON' : '');
     }
 
-    if (mobileLobbyMapsEl && Array.isArray(maps)) {
-      mobileLobbyMapsEl.innerHTML = '';
-      maps.forEach((m) => {
-        const b = document.createElement('button');
-        b.textContent = `${m.name} (${voteCounts?.[m.id] || 0})`;
-        b.className = 'vote-btn';
-        b.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          socket.emit('vote_map', { mapId: m.id });
-        }, { passive: false });
-        mobileLobbyMapsEl.appendChild(b);
-      });
-    }
-
-    if (mobileStartBtn && mobileParamsBtn) {
-      mobileStartBtn.disabled = !isHost;
-      mobileParamsBtn.disabled = !isHost;
-    }
+    // Mise à jour des cartes de vote (compteurs + en tête + mon vote)
+    syncLobbyMapCards(voteCounts || {});
   });
   socket.on('context_update', (ctx) => {
     currentContext = ctx;
@@ -452,48 +528,7 @@ export function initGameController(socket, initialUI) {
   buildHeroRoster(socket);
   updateActionButton();
 
-  mobileStartBtn?.addEventListener('pointerdown', (e) => {
-    e?.preventDefault();
-    if (!isHost) return;
-    socket.emit('start_game');
-  }, { passive: false });
-
-  const settingsPanel = document.getElementById('settings-panel');
-  const sApply   = document.getElementById('s-apply');
-  const sCancel  = document.getElementById('s-cancel');
-  const sMode    = document.getElementById('s-mode');
-  const sRounds  = document.getElementById('s-rounds');
-  const sRoundDur = document.getElementById('s-round-dur');
-  const sBuy     = document.getElementById('s-buy');
-  const sMoney   = document.getElementById('s-money');
-  const sPowerups = document.getElementById('s-powerups');
-
-  mobileParamsBtn?.addEventListener('pointerdown', (e) => {
-    e?.preventDefault();
-    if (!isHost) return;
-    settingsPanel?.classList.remove('hidden');
-  }, { passive: false });
-
-  sCancel?.addEventListener('pointerdown', (e) => {
-    e?.preventDefault();
-    settingsPanel?.classList.add('hidden');
-  }, { passive: false });
-
-  sApply?.addEventListener('pointerdown', (e) => {
-    e?.preventDefault();
-    const data = {
-      mode:            sMode?.value || 'SND',
-      roundsToWin:     parseInt(sRounds?.value) || 3,
-      roundDuration:   parseInt(sRoundDur?.value) || 115,
-      buyPhaseDuration: parseInt(sBuy?.value) || 15,
-      startingMoney:   parseInt(sMoney?.value) || 800,
-      enablePowerUps:  sPowerups?.value === '1'
-    };
-    socket.emit('update_settings', data);
-    settingsPanel?.classList.add('hidden');
-  }, { passive: false });
-
-  // Bouton QUITTER LA PARTIE (host mobile uniquement)
+  // Bouton QUITTER LA PARTIE (host mobile uniquement — retour au lobby)
   let quitTaps = 0;
   let quitTimer = null;
   mobileQuitBtn?.addEventListener('pointerdown', (e) => {
@@ -501,15 +536,15 @@ export function initGameController(socket, initialUI) {
     if (!isHost || currentRoundState === 'LOBBY') return;
     quitTaps++;
     if (quitTaps === 1) {
-      mobileQuitBtn.textContent = 'CONFIRMER?';
-      quitTimer = setTimeout(() => {
+      mobileQuitBtn.textContent = '?';
+        quitTimer = setTimeout(() => {
         quitTaps = 0;
-        mobileQuitBtn.textContent = '✕ QUITTER';
+        mobileQuitBtn.textContent = '✕';
       }, 3000);
     } else if (quitTaps >= 2) {
       clearTimeout(quitTimer);
       quitTaps = 0;
-      mobileQuitBtn.textContent = '✕ RETOUR...';
+      mobileQuitBtn.textContent = '↩';
       socket.emit('force_lobby');
     }
   }, { passive: false });

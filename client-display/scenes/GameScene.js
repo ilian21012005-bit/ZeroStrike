@@ -1053,19 +1053,32 @@ export default class GameScene extends Phaser.Scene {
     if (this.powerUps.has(data.id)) return;
     const add = (obj) => { this.rootScale.add(obj); return obj; };
     const colorByType = {
-      speed: 0x00ff88,
-      damage: 0xff3366,
-      shield: 0x66ccff
+      heal:      0x55ff88, // vert clair
+      speed:     0x00ffff, // cyan
+      damage:    0xff3344, // rouge
+      shield:    0x4488ff, // bleu
+      multishot: 0xffaa00, // orange
+      ricochet:  0xff6600, // orange foncé
+      ghost:     0xccccff, // lavande
+      magnet:    0xff55ff  // magenta
     };
     const c = colorByType[data.type] ?? 0xffff66;
-    const sprite = add(this.add.circle(data.x, data.y, 14, c, 0.9).setDepth(8));
-    sprite.setStrokeStyle(2, 0xffffff, 0.9);
-    // Petit effet de pulsation
+    const sprite = add(this.add.circle(data.x, data.y, 16, c, 0.85).setDepth(8));
+    sprite.setStrokeStyle(3, 0xffffff, 0.9);
+
+    // Icône textuelle sur le power-up
+    const iconByType = { heal: '❤', speed: '⚡', damage: '🔥', shield: '🛡', multishot: '✦', ricochet: '⟳', ghost: '👻', magnet: '⊕' };
+    const icon = iconByType[data.type] || '?';
+    const label = add(this.add.text(data.x, data.y - 26, icon, {
+      fontSize: '11px', color: '#ffffff', stroke: '#000000', strokeThickness: 2
+    }).setOrigin(0.5, 0.5).setDepth(9));
+
+    // Pulsation
     this.tweens.add({
-      targets: sprite,
-      scale: { from: 0.9, to: 1.2 },
+      targets: [sprite, label],
+      scale: { from: 0.85, to: 1.15 },
       alpha: { from: 0.8, to: 1 },
-      duration: 500,
+      duration: 600,
       yoyo: true,
       repeat: -1
     });
@@ -1073,6 +1086,7 @@ export default class GameScene extends Phaser.Scene {
       id: data.id,
       type: data.type,
       sprite,
+      label,
       effectDurationSec: data.effectDurationSec ?? 10,
       collected: false
     });
@@ -1082,13 +1096,15 @@ export default class GameScene extends Phaser.Scene {
     if (!data || !data.id) return;
     const entry = this.powerUps.get(data.id);
     if (!entry) return;
-    if (entry.sprite) {
+    const targets = [entry.sprite, entry.label].filter(Boolean);
+    if (targets.length) {
+      this.tweens.killTweensOf(targets);
       this.tweens.add({
-        targets: entry.sprite,
+        targets,
         alpha: 0,
         scale: 0.2,
         duration: 200,
-        onComplete: () => entry.sprite.destroy()
+        onComplete: () => targets.forEach(t => t?.destroy())
       });
     }
     this.powerUps.delete(data.id);

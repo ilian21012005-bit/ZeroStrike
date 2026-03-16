@@ -12,10 +12,12 @@ export class PowerUpManager {
    */
   constructor(displayNamespace, mapData) {
     this.displayNamespace = displayNamespace;
-    this.powerUps = []; // { id, x, y, type, effectDurationSec, spawnedAt }
+    this.powerUps = []; // { id, x, y, type, effectDurationSec, mapLifeSec, spawnedAt }
     this.nextId = 0;
-    this.spawnIntervalSec = 20; // délai entre apparitions
-    this.maxSimultaneous = 3;
+    this.spawnIntervalSec = 15; // délai entre apparitions (réduit pour plus d'action)
+    this.maxSimultaneous = 4;
+    this.mapLifeSec = 30;       // durée d'affichage sur la carte (avant expiration auto)
+    this.effectDurationSec = 10; // durée de l'effet sur le joueur après ramassage
     this.timerSec = 0;
     this.setMap(mapData);
   }
@@ -37,13 +39,11 @@ export class PowerUpManager {
 
     this.timerSec += dt;
 
-    // Nettoyage des powerups expirés côté monde (durée d'affichage)
+    // Nettoyage des power-ups expirés côté carte (mapLifeSec, distinct de l'effet joueur)
     const now = Date.now();
     const stillAlive = [];
     for (const pu of this.powerUps) {
-      const lifetimeMs = pu.effectDurationSec * 1000;
-      if (now - pu.spawnedAt > lifetimeMs) {
-        // notifier le display de la disparition
+      if (now - pu.spawnedAt > pu.mapLifeSec * 1000) {
         this.displayNamespace.emit('powerup_despawn', { id: pu.id });
       } else {
         stillAlive.push(pu);
@@ -62,17 +62,26 @@ export class PowerUpManager {
   spawnRandomPowerUp() {
     if (!this.freeCells.length) return;
     const cell = this.freeCells[Math.floor(Math.random() * this.freeCells.length)];
-    // Plus de variété de power-ups façon Dead Ops
-    const types = ['speed', 'damage', 'shield', 'multishot', 'ricochet', 'ghost', 'magnet'];
+    // Types avec poids : heal et speed plus fréquents (utiles et fun)
+    const types = [
+      'heal', 'heal',            // Soin : fréquent
+      'speed', 'speed',          // Vitesse : fréquent
+      'damage',                  // Boost dégâts
+      'shield',                  // Bouclier
+      'multishot',               // Tir multiple
+      'ricochet',                // Rafale large
+      'ghost',                   // Intangibilité
+      'magnet'                   // Attraction power-ups
+    ];
     const type = types[Math.floor(Math.random() * types.length)];
-    const effectDurationSec = 10;
     const id = `pu_${this.nextId++}`;
     const pu = {
       id,
       x: cell.x,
       y: cell.y,
       type,
-      effectDurationSec,
+      effectDurationSec: this.effectDurationSec,
+      mapLifeSec: this.mapLifeSec,
       spawnedAt: Date.now()
     };
     this.powerUps.push(pu);
@@ -82,7 +91,8 @@ export class PowerUpManager {
       x: pu.x,
       y: pu.y,
       type: pu.type,
-      effectDurationSec: pu.effectDurationSec
+      effectDurationSec: pu.effectDurationSec,
+      mapLifeSec: pu.mapLifeSec
     });
   }
 

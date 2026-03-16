@@ -26,19 +26,11 @@ export function registerMobileController(mobileNamespace, gameService) {
       gameService.onStreakActivate(socket.id, data);
     });
 
-    socket.on('start_game', () => {
-      gameService.onHostStartGame(socket.id);
-    });
-
     socket.on('force_lobby', () => {
-      // Seul le host mobile peut forcer le retour au lobby
+      // Le host mobile peut quitter la partie en cours (retour lobby)
       if (gameService.hostId === socket.id) {
         gameService.forceBackToLobby(socket.id);
       }
-    });
-
-    socket.on('update_settings', (data) => {
-      gameService.onHostUpdateSettings(socket.id, data);
     });
 
     socket.on('get_context', () => {

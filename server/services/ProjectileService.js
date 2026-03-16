@@ -37,6 +37,7 @@ export class ProjectileService {
   tick(dt, walls, onHit, onSound, options = {}) {
     const { streakTargets = [], onHitStreak } = options;
     const toRemove = new Set(); // Set pour O(1) sur les vérifications
+    const now = Date.now();
 
     // Capture players une seule fois pour tout le tick
     const players = this.playerService.getAll();
@@ -66,6 +67,8 @@ export class ProjectileService {
       // Collision joueurs
       for (const player of players) {
         if (player.id === proj.ownerId || player.isDead || player.team === proj.team) continue;
+        // Ghost : le joueur est intangible aux projectiles adverses
+        if (player.ghostUntil && player.ghostUntil > now) continue;
         if (circleCollision({ x: newX, y: newY, radius: proj.radius }, { x: player.x, y: player.y, radius: player.radius })) {
           toRemove.add(proj);
           if (onHit) onHit(player, proj.damage, proj.ownerId, proj.weaponName || 'Rifle');

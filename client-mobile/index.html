@@ -4,113 +4,190 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="screen-orientation" content="landscape">
-  <meta name="theme-color" content="#0a0a12">
-  <title>Zero Strike - Manette</title>
+  <meta name="theme-color" content="#090912">
+  <title>Zero Strike — Manette</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <div id="app">
+
+    <!-- ══════════════════════════════════════
+         ÉCRAN DE CONNEXION
+    ══════════════════════════════════════ -->
     <div id="join-screen">
-      <h1>ZERO STRIKE</h1>
-      <input type="text" id="name-input" placeholder="Pseudo" maxlength="12">
-      <div id="team-buttons">
-        <button id="team-def" class="team-btn">DÉFENSE</button>
-        <button id="team-att" class="team-btn">ATTAQUE</button>
+      <div class="join-logo">
+        <span class="join-logo-zero">ZERO</span><span class="join-logo-strike">STRIKE</span>
       </div>
-      <button id="join-btn">REJOINDRE</button>
+      <div class="join-tagline">Entrez dans la zone</div>
+
+      <div class="join-form">
+        <div class="join-field">
+          <label for="name-input">PSEUDO</label>
+          <input type="text" id="name-input" placeholder="MAX 12 CARACTÈRES" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
+        </div>
+
+        <div class="join-field">
+          <label>ÉQUIPE</label>
+          <div id="team-buttons">
+            <button id="team-def" class="team-btn team-def">
+              <span class="team-icon">🛡</span>
+              <span class="team-name">DÉFENSE</span>
+            </button>
+            <button id="team-att" class="team-btn team-att">
+              <span class="team-icon">⚔</span>
+              <span class="team-name">ATTAQUE</span>
+            </button>
+          </div>
+        </div>
+
+        <button id="join-btn">
+          <span>REJOINDRE LA PARTIE</span>
+          <span class="btn-arrow">▶</span>
+        </button>
+      </div>
     </div>
+
+    <!-- ══════════════════════════════════════
+         ÉCRAN DE JEU
+    ══════════════════════════════════════ -->
     <div id="game-screen" class="hidden">
+
+      <!-- Shop d'achat (phase d'achat) -->
       <div id="shop-overlay" class="hidden">
-        <h2>PHASE D'ACHAT</h2>
-        <p id="shop-money">$800</p>
+        <div class="shop-header">
+          <div class="shop-title-block">
+            <h2>PHASE D'ACHAT</h2>
+            <p class="shop-timer-hint">Achetez avant le début du round</p>
+          </div>
+          <div class="shop-money-block">
+            <span class="shop-money-label">$</span>
+            <span id="shop-money">800</span>
+          </div>
+        </div>
         <div id="shop-weapons"></div>
         <div id="hero-roster" class="hero-roster">
-          <h3>SÉLECTION DE HÉROS</h3>
+          <h3>◆ SÉLECTION DE HÉROS</h3>
           <div id="hero-grid" class="hero-grid"></div>
         </div>
       </div>
-      <div id="vote-maps">
-        <span id="vote-label">Choisir la map :</span>
-        <button id="vote-dust" class="vote-btn">DUST STRIKE</button>
-        <button id="vote-ascension" class="vote-btn">ASCENSION</button>
-        <button id="vote-random" class="vote-btn">ALÉATOIRE</button>
+
+      <!-- Vote de map (pendant le lobby) -->
+      <div id="vote-maps" class="hidden">
+        <span id="vote-label">VOTE MAP</span>
+        <button id="vote-dust" class="vote-btn vote-dust">DUST STRIKE</button>
+        <button id="vote-ascension" class="vote-btn vote-ascension">ASCENSION</button>
+        <button id="vote-random" class="vote-btn vote-random">?</button>
       </div>
+
+      <!-- Joysticks -->
       <div id="joystick-left"></div>
       <div id="joystick-right"></div>
+
+      <!-- HUD en jeu -->
       <div id="hud">
-        <span id="health">100</span> HP
-        <span id="ammo">30</span> / <span id="ammo-reserve">90</span>
-        <span id="money">$800</span>
-        <span id="status"></span>
+        <div class="hud-health">
+          <div class="hud-health-bar-wrap">
+            <div id="hud-health-bar" class="hud-health-bar"></div>
+          </div>
+          <span id="health">100</span>
+        </div>
+        <div class="hud-ammo">
+          <span id="ammo" class="hud-ammo-cur">30</span>
+          <span class="hud-ammo-sep">/</span>
+          <span id="ammo-reserve" class="hud-ammo-res">90</span>
+        </div>
+        <div class="hud-money">
+          <span class="hud-money-sign">$</span><span id="money">800</span>
+        </div>
+        <span id="status" class="hud-status"></span>
       </div>
+
+      <!-- Toast power-up -->
+      <div id="powerup-toast" class="powerup-toast hidden"></div>
+
+      <!-- Panel killstreaks -->
       <div id="streak-panel" class="streak-panel">
         <span id="killstreak-display">0 / 5</span>
         <div id="streak-buttons">
-          <button id="streak-bombardment" class="streak-btn" data-streak="BOMBARDMENT" title="5 kills">BOMBARDEMENT</button>
-          <button id="streak-dogs" class="streak-btn" data-streak="DOGS" title="7 kills">DRONES</button>
-          <button id="streak-drone" class="streak-btn" data-streak="DRONE" title="10 kills">DRONE TUEUR</button>
+          <button id="streak-bombardment" class="streak-btn" data-streak="BOMBARDMENT">BOMBE</button>
+          <button id="streak-dogs" class="streak-btn" data-streak="DOGS">DRONES</button>
+          <button id="streak-drone" class="streak-btn" data-streak="DRONE">TUEUR</button>
         </div>
         <div id="bombardment-zones" class="bombardment-zones hidden">
           <button class="zone-btn" data-zone="A">Site A</button>
           <button class="zone-btn" data-zone="B">Site B</button>
-          <button class="zone-btn" data-zone="MID">Milieu</button>
-        </div>
-      </div>
-      <div id="buttons">
-        <button id="btn-shoot" class="action-btn">TIR</button>
-        <button id="action-btn" class="action-btn action-btn-big">RELOAD</button>
-        <button id="hero-power-btn" class="action-btn hero-power-btn">POUVOIR A</button>
-        <button id="hero-power-b-btn" class="action-btn hero-power-btn hero-power-b-btn hidden">POUVOIR B</button>
-      </div>
-      <div id="mobile-lobby" class="mobile-lobby hidden">
-        <h2>LOBBY</h2>
-        <div id="mobile-lobby-settings"></div>
-        <div id="mobile-lobby-maps"></div>
-        <div id="mobile-lobby-host-actions">
-          <button id="mobile-start-btn" class="primary-btn">LANCER LA PARTIE</button>
-          <button id="mobile-params-btn" class="secondary-btn">PARAMÈTRES</button>
-        </div>
-      </div>
-      <!-- Panel paramètres (host only) -->
-      <div id="settings-panel" class="settings-panel hidden">
-        <h3>PARAMÈTRES</h3>
-        <div class="settings-row">
-          <label>Mode</label>
-          <select id="s-mode"><option value="SND">Search &amp; Destroy</option><option value="DM">Deathmatch</option></select>
-        </div>
-        <div class="settings-row">
-          <label>Manches pour gagner</label>
-          <input id="s-rounds" type="number" min="1" max="15" value="3">
-        </div>
-        <div class="settings-row">
-          <label>Durée manche (s)</label>
-          <input id="s-round-dur" type="number" min="30" max="300" value="115">
-        </div>
-        <div class="settings-row">
-          <label>Phase d'achat (s)</label>
-          <input id="s-buy" type="number" min="0" max="60" value="15">
-        </div>
-        <div class="settings-row">
-          <label>Argent départ ($)</label>
-          <input id="s-money" type="number" min="0" max="16000" value="2500">
-        </div>
-        <div class="settings-row">
-          <label>Power-ups</label>
-          <select id="s-powerups"><option value="1">Activés</option><option value="0">Désactivés</option></select>
-        </div>
-        <div class="settings-actions">
-          <button id="s-apply" class="primary-btn">APPLIQUER</button>
-          <button id="s-cancel" class="secondary-btn">ANNULER</button>
+          <button class="zone-btn" data-zone="MID">Mid</button>
         </div>
       </div>
 
-      <button id="mobile-quit-btn" class="quit-game-btn hidden">✕ QUITTER</button>
+      <!-- Boutons d'action -->
+      <div id="buttons">
+        <button id="btn-shoot" class="action-btn btn-shoot">TIR</button>
+        <button id="action-btn" class="action-btn btn-action">RELOAD</button>
+        <button id="hero-power-btn" class="action-btn btn-power hidden">A</button>
+        <button id="hero-power-b-btn" class="action-btn btn-power-b hidden">B</button>
+      </div>
+
+      <!-- Lobby (en attente) -->
+      <div id="mobile-lobby" class="mobile-lobby hidden">
+        <div class="lobby-top">
+          <div class="lobby-title-row">
+            <h2 class="lobby-title">LOBBY</h2>
+            <span id="mobile-lobby-player-count" class="lobby-badge"></span>
+          </div>
+          <div id="mobile-lobby-settings" class="lobby-settings-line"></div>
+        </div>
+
+        <!-- Cartes vote de map -->
+        <div class="map-vote-section">
+          <div class="map-vote-label">◆ VOTE DE MAP</div>
+          <div class="map-vote-grid">
+            <button class="map-card map-dust" data-mapid="dust_strike">
+              <div class="map-card-body">
+                <div class="map-card-name">DUST STRIKE</div>
+                <div class="map-card-sub">DÉSERT</div>
+              </div>
+              <div class="map-card-votes" id="vote-count-dust">0</div>
+            </button>
+            <button class="map-card map-ascension" data-mapid="ascension">
+              <div class="map-card-body">
+                <div class="map-card-name">ASCENSION</div>
+                <div class="map-card-sub">URBAIN</div>
+              </div>
+              <div class="map-card-votes" id="vote-count-ascension">0</div>
+            </button>
+            <button class="map-card map-random" data-mapid="random">
+              <span class="map-random-icon">?</span>
+              <div class="map-card-body">
+                <div class="map-card-name">ALÉATOIRE</div>
+              </div>
+              <div class="map-card-votes" id="vote-count-random">0</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Attente lancement -->
+        <div class="lobby-waiting">
+          <span class="waiting-dot"></span>
+          <span>Lancement depuis le grand écran</span>
+        </div>
+      </div>
+
+      <!-- Bouton quitter (host mobile) -->
+      <button id="mobile-quit-btn" class="quit-btn hidden">✕</button>
     </div>
   </div>
+
+  <!-- Overlay rotation forcée -->
   <div id="rotate-overlay" class="rotate-overlay hidden">
-    <p>Tourne ton téléphone en mode paysage pour jouer</p>
+    <div class="rotate-content">
+      <div class="rotate-icon">↻</div>
+      <p>Tourne ton téléphone<br>en mode <strong>paysage</strong></p>
+    </div>
   </div>
+
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>
