@@ -198,18 +198,6 @@ export class GameService {
     emitCountdown(COUNTDOWN_SEC);
   }
 
-  onHostStartGame(socketId) {
-    if (this.roundState !== 'LOBBY') return;
-    if (socketId !== this.hostId) return;
-    this.startGameWithVote();
-  }
-
-  onHostUpdateSettings(socketId, data) {
-    if (this.roundState !== 'LOBBY') return;
-    if (socketId !== this.hostId) return;
-    this.updateSettings(data);
-  }
-
   /**
    * Met à jour les paramètres de gameplay depuis le lobby (display).
    * data peut contenir: roundsToWin, roundDuration, buyPhaseDuration, bombTimer,
@@ -235,9 +223,9 @@ export class GameService {
     if (Number.isFinite(data.startingMoney) && data.startingMoney >= 0 && data.startingMoney <= 16000) {
       s.startingMoney = Math.floor(data.startingMoney);
     }
-    if (Number.isFinite(data.moneyWin)) s.moneyWin = Math.floor(data.moneyWin);
-    if (Number.isFinite(data.moneyLoss)) s.moneyLoss = Math.floor(data.moneyLoss);
-    if (Number.isFinite(data.moneyKill)) s.moneyKill = Math.floor(data.moneyKill);
+    if (Number.isFinite(data.moneyWin)  && data.moneyWin  >= 0 && data.moneyWin  <= 10000) s.moneyWin  = Math.floor(data.moneyWin);
+    if (Number.isFinite(data.moneyLoss) && data.moneyLoss >= 0 && data.moneyLoss <= 10000) s.moneyLoss = Math.floor(data.moneyLoss);
+    if (Number.isFinite(data.moneyKill) && data.moneyKill >= 0 && data.moneyKill <= 1000)  s.moneyKill = Math.floor(data.moneyKill);
     if (typeof data.enablePowerUps === 'boolean') s.enablePowerUps = data.enablePowerUps;
     if (typeof data.mode === 'string' && (data.mode === 'SND' || data.mode === 'DM')) {
       s.mode = data.mode;
@@ -330,10 +318,7 @@ export class GameService {
 
     socket.join('game');
     player.health = player.maxHealth;
-    socket.emit('ui_update', {
-      money: player.money, ammo: player.ammo, ammoReserve: player.ammoReserve, isDead: false, currentWeapon: player.currentWeapon, roundState: this.roundState,
-      killstreak: 0, streakAvailable: this.getStreakAvailable(player), health: player.health, maxHealth: player.maxHealth
-    });
+    this._emitPlayerUpdate(player, { roundState: this.roundState });
     // Envoyer le roster héros actuel au joueur qui vient de rejoindre
     socket.emit('sync_roster', { lockedHeroes: this.lockedHeroes });
   }
@@ -362,17 +347,7 @@ export class GameService {
       player.speed = player.baseSpeed;
     }
 
-    const socket = this.mobileNamespace.sockets.get(socketId);
-    if (socket) {
-      socket.emit('ui_update', {
-        money: player.money,
-        ammo: player.ammo,
-        ammoReserve: player.ammoReserve,
-        isDead: player.isDead,
-        currentWeapon: player.currentWeapon
-      });
-    }
-
+    this._emitPlayerUpdate(player);
     this.syncHeroRoster();
   }
 
@@ -439,7 +414,7 @@ export class GameService {
           }
           player.ammo--;
           this.displayNamespace.emit('sound_event', { type: 'shoot', x: player.x, y: player.y });
-          socket.emit('ui_update', { money: player.money, ammo: player.ammo, ammoReserve: player.ammoReserve, isDead: player.isDead, currentWeapon: player.currentWeapon });
+          this._emitPlayerUpdate(player);
           socket.emit('haptic', { duration: 50 });
         }
         break;
@@ -450,7 +425,7 @@ export class GameService {
           const reload = Math.min(need, player.ammoReserve);
           player.ammo += reload;
           player.ammoReserve -= reload;
-          socket.emit('ui_update', { money: player.money, ammo: player.ammo, ammoReserve: player.ammoReserve, isDead: player.isDead, currentWeapon: player.currentWeapon });
+          this._emitPlayerUpdate(player);
         }
         break;
       case 'PLANT':
@@ -531,9 +506,7 @@ export class GameService {
       player.currentWeapon = pistol.id;
       player.ammo = pistol.magSize;
       player.ammoReserve = pistol.reserveMax;
-      if (socket) {
-        socket.emit('ui_update', { money: player.money, ammo: player.ammo, ammoReserve: player.ammoReserve, currentWeapon: player.currentWeapon });
-      }
+      this._emitPlayerUpdate(player);
       return;
     }
 
@@ -542,9 +515,7 @@ export class GameService {
     player.currentWeapon = weapon.id;
     player.ammo = weapon.magSize;
     player.ammoReserve = Math.min(player.ammoReserve, weapon.reserveMax);
-    if (socket) {
-      socket.emit('ui_update', { money: player.money, ammo: player.ammo, ammoReserve: player.ammoReserve, currentWeapon: player.currentWeapon });
-    }
+    this._emitPlayerUpdate(player);
   }
 
   onPlayerDisconnect(socketId) {
@@ -707,12 +678,7 @@ export class GameService {
       if (killer) {
         killer.killstreak = (killer.killstreak || 0) + 1;
         killer.money += this.settings.moneyKill ?? MONEY_KILL;
-        const killerSocket = this.mobileNamespace.sockets.get(killerId);
-        if (killerSocket) killerSocket.emit('ui_update', {
-          money: killer.money, ammo: killer.ammo, ammoReserve: killer.ammoReserve, isDead: killer.isDead,
-          killstreak: killer.killstreak,
-          streakAvailable: this.getStreakAvailable(killer)
-        });
+        this._emitPlayerUpdate(killer);
       }
       if (this.settings.mode === 'DM' && target.health <= 0) {
         this.scheduleRespawn(target.id);
@@ -722,13 +688,7 @@ export class GameService {
       this.displayNamespace.emit('kill_feed', { killer: killerName, victim: victimName, weapon: weaponName });
       this.displayNamespace.emit('sound_event', { type: 'explosion', x: target.x, y: target.y });
     }
-    const socket = this.mobileNamespace.sockets.get(target.id);
-    if (socket) {
-      socket.emit('ui_update', {
-        money: target.money, ammo: target.ammo, ammoReserve: target.ammoReserve, isDead: target.isDead, killstreak: target.isDead ? 0 : target.killstreak,
-        health: target.health, maxHealth: target.maxHealth
-      });
-    }
+    this._emitPlayerUpdate(target);
   }
 
   onStreakHit(streakId, damage, ownerId, weaponName) {
@@ -763,6 +723,60 @@ export class GameService {
 
   emitSound(type, x, y) {
     this.displayNamespace.emit('sound_event', { type, x, y });
+  }
+
+  /**
+   * Émet un `ui_update` complet au joueur mobile.
+   * Centralise tous les champs usuels ; `extra` permet d'y ajouter des champs
+   * contextuels (roundState, powerUpCollected, etc.).
+   */
+  _emitPlayerUpdate(player, extra = {}) {
+    const socket = this.mobileNamespace.sockets.get(player.id);
+    if (!socket) return;
+    socket.emit('ui_update', {
+      money: player.money,
+      ammo: player.ammo,
+      ammoReserve: player.ammoReserve,
+      isDead: player.isDead,
+      currentWeapon: player.currentWeapon,
+      killstreak: player.isDead ? 0 : player.killstreak,
+      streakAvailable: this.getStreakAvailable(player),
+      health: player.health,
+      maxHealth: player.maxHealth,
+      ...extra
+    });
+  }
+
+  /**
+   * Réinitialise l'état combat d'un joueur (appelé entre chaque round et en lobby).
+   * Ne touche pas à l'argent, à l'arme ni à la position — ces resets sont
+   * gérés par l'appelant selon le contexte (round vs lobby).
+   */
+  _resetPlayerCombatState(player) {
+    player.isDead = false;
+    player.health = player.maxHealth;
+    player.killstreak = 0;
+    player.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
+    player.speedBoostUntil = 0;
+    player.damageBoostUntil = 0;
+    player.shieldUntil = 0;
+    player.shieldHealth = 0;
+    player.multishotUntil = 0;
+    player.ricochetUntil = 0;
+    player.ghostUntil = 0;
+    player.magnetUntil = 0;
+    player.heroId = null;
+    player.heroPowerUsed = false;
+    player.heroPowerBUsed = false;
+    player.frozenUntil = 0;
+    player.stunUntil = 0;
+    player.silencedUntil = 0;
+    player.reversedUntil = 0;
+    player.invincibleUntil = 0;
+    player.giantUntil = 0;
+    player.baseSpeed = 200;
+    player.speed = 200;
+    player.radius = player.baseRadius ?? 16;
   }
 
   getStreakAvailable(player) {
@@ -806,8 +820,7 @@ export class GameService {
         x: target.x, y: target.y, impactInMs: BOMBARDMENT_DELAY_MS
       });
       setTimeout(() => this.applyBombardmentDamage(target.x, target.y), BOMBARDMENT_DELAY_MS);
-      const socket = this.mobileNamespace.sockets.get(socketId);
-      if (socket) socket.emit('ui_update', { killstreak: player.killstreak, streakAvailable: this.getStreakAvailable(player) });
+      this._emitPlayerUpdate(player);
       return;
     }
 
@@ -828,8 +841,7 @@ export class GameService {
         });
       }
       this.displayNamespace.emit('streak_dogs_spawn', { dogs: this.streakDogs.map(d => ({ id: d.id, x: d.x, y: d.y, ownerTeam: d.ownerTeam, health: d.health })) });
-      const socket = this.mobileNamespace.sockets.get(socketId);
-      if (socket) socket.emit('ui_update', { killstreak: player.killstreak, streakAvailable: this.getStreakAvailable(player) });
+      this._emitPlayerUpdate(player);
       return;
     }
 
@@ -849,8 +861,7 @@ export class GameService {
         spawnAt: now
       };
       this.displayNamespace.emit('streak_drone_spawn', { drone: { id: this.streakDrone.id, x: this.streakDrone.x, y: this.streakDrone.y, ownerTeam: this.streakDrone.ownerTeam, health: this.streakDrone.health } });
-      const socket = this.mobileNamespace.sockets.get(socketId);
-      if (socket) socket.emit('ui_update', { killstreak: player.killstreak, streakAvailable: this.getStreakAvailable(player) });
+      this._emitPlayerUpdate(player);
     }
   }
 
@@ -882,8 +893,7 @@ export class GameService {
           if (this.killFeed.length > 5) this.killFeed.pop();
           this.displayNamespace.emit('kill_feed', { killer: 'Bombardement', victim: p.name, weapon: 'Missile' });
         }
-        const socket = this.mobileNamespace.sockets.get(p.id);
-        if (socket) socket.emit('ui_update', { money: p.money, ammo: p.ammo, ammoReserve: p.ammoReserve, isDead: p.isDead, killstreak: 0, health: p.health, maxHealth: p.maxHealth });
+        this._emitPlayerUpdate(p);
       }
     }
     this.broadcastState();
@@ -911,19 +921,7 @@ export class GameService {
       player.y = pt.y;
       player.isDead = false;
       player.health = player.maxHealth;
-      const socket = this.mobileNamespace.sockets.get(player.id);
-      if (socket) {
-        socket.emit('ui_update', {
-          money: player.money,
-          ammo: player.ammo,
-          ammoReserve: player.ammoReserve,
-          isDead: false,
-          currentWeapon: player.currentWeapon,
-          killstreak: player.killstreak,
-          health: player.health,
-          maxHealth: player.maxHealth
-        });
-      }
+      this._emitPlayerUpdate(player);
       this.broadcastState();
     }, delayMs);
     this._respawnTimeouts.add(handle);
@@ -990,20 +988,7 @@ export class GameService {
       default:
         break;
     }
-    const socket = this.mobileNamespace.sockets.get(player.id);
-    if (socket) {
-      socket.emit('ui_update', {
-        money: player.money,
-        ammo: player.ammo,
-        ammoReserve: player.ammoReserve,
-        isDead: player.isDead,
-        killstreak: player.killstreak,
-        health: player.health,
-        maxHealth: player.maxHealth,
-        // Notification du power-up ramassé (pour l'UI mobile)
-        powerUpCollected: powerUp.type
-      });
-    }
+    this._emitPlayerUpdate(player, { powerUpCollected: powerUp.type });
     // Feedback visuel/audio sur le display
     this.displayNamespace.emit('sound_event', {
       type: 'powerup_collect',
@@ -1065,36 +1050,13 @@ export class GameService {
     this.lockedHeroes = {};
     const all = this.playerService.getAll();
     for (const p of all) {
+      this._resetPlayerCombatState(p);
       p.money = this.settings.startingMoney ?? 2500;
       p.currentWeapon = 'PISTOL';
       const w = getWeapon(p.currentWeapon);
       p.ammo = w.magSize;
       p.ammoReserve = w.reserveMax;
-      p.health = p.maxHealth;
-      p.killstreak = 0;
-      p.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
-      p.speedBoostUntil = 0;
-      p.damageBoostUntil = 0;
-      p.shieldUntil = 0;
-      p.shieldHealth = 0;
-      p.multishotUntil = 0;
-      p.ricochetUntil = 0;
-      p.ghostUntil = 0;
-      p.magnetUntil = 0;
-      p.heroId = null;
-      p.heroPowerUsed  = false;
-      p.heroPowerBUsed = false;
-      p.frozenUntil    = 0;
-      p.stunUntil      = 0;
-      p.silencedUntil  = 0;
-      p.reversedUntil  = 0;
-      p.invincibleUntil = 0;
-      p.giantUntil     = 0;
-      p.baseSpeed      = 200;
-      p.speed          = 200;
-      p.radius         = p.baseRadius ?? 16;
-      const socket = this.mobileNamespace.sockets.get(p.id);
-      if (socket) socket.emit('ui_update', { money: p.money, ammo: p.ammo, ammoReserve: p.ammoReserve, isDead: false, currentWeapon: p.currentWeapon, roundState: 'LOBBY', killstreak: 0, streakAvailable: this.getStreakAvailable(p), health: p.health, maxHealth: p.maxHealth });
+      this._emitPlayerUpdate(p, { roundState: 'LOBBY' });
     }
     this.displayNamespace.emit('back_to_lobby');
     this.broadcastState();
@@ -1111,41 +1073,14 @@ export class GameService {
     const spawnCTPoints = this.currentMapData.spawnCTPoints || [this.currentMapData.spawnCT];
     const spawnTPoints = this.currentMapData.spawnTPoints || [this.currentMapData.spawnT];
     for (const player of all) {
-      player.isDead = false;
-      player.health = player.maxHealth;
-      player.killstreak = 0;
-      player.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
-      player.speedBoostUntil = 0;
-      player.damageBoostUntil = 0;
-      player.shieldUntil = 0;
-      player.shieldHealth = 0;
-      player.multishotUntil = 0;
-      player.ricochetUntil = 0;
-      player.ghostUntil = 0;
-      player.magnetUntil    = 0;
-      player.heroId         = null;
-      player.heroPowerUsed  = false;
-      player.heroPowerBUsed = false;
-      player.frozenUntil    = 0;
-      player.stunUntil      = 0;
-      player.silencedUntil  = 0;
-      player.reversedUntil  = 0;
-      player.invincibleUntil = 0;
-      player.giantUntil     = 0;
-      player.baseSpeed      = 200;
-      player.speed          = 200;
-      player.radius         = player.baseRadius ?? 16;
+      this._resetPlayerCombatState(player);
       const points = player.team === 'DEF' ? spawnCTPoints : spawnTPoints;
       const teamPlayers = all.filter(p => p.team === player.team);
       const idx = teamPlayers.indexOf(player);
       const pt = points[idx % points.length];
       player.x = pt.x;
       player.y = pt.y;
-      const socket = this.mobileNamespace.sockets.get(player.id);
-      if (socket) socket.emit('ui_update', {
-        money: player.money, ammo: player.ammo, ammoReserve: player.ammoReserve, isDead: false, currentWeapon: player.currentWeapon,
-        killstreak: 0, streakAvailable: this.getStreakAvailable(player), health: player.health, maxHealth: player.maxHealth
-      });
+      this._emitPlayerUpdate(player);
     }
   }
 
@@ -1211,16 +1146,14 @@ export class GameService {
             if (owner) {
               owner.killstreak = (owner.killstreak || 0) + 1;
               owner.money += this.settings.moneyKill ?? MONEY_KILL;
-              const ownerSocket = this.mobileNamespace.sockets.get(dog.ownerId);
-              if (ownerSocket) ownerSocket.emit('ui_update', { money: owner.money, ammo: owner.ammo, ammoReserve: owner.ammoReserve, isDead: owner.isDead, killstreak: owner.killstreak, streakAvailable: this.getStreakAvailable(owner) });
+              this._emitPlayerUpdate(owner);
             }
             this.killFeed.unshift({ killer: ownerName, victim: nearest.name, weapon: 'Drone' });
             if (this.killFeed.length > 5) this.killFeed.pop();
             this.displayNamespace.emit('kill_feed', { killer: ownerName, victim: nearest.name, weapon: 'Drone' });
             this.displayNamespace.emit('sound_event', { type: 'explosion', x: nearest.x, y: nearest.y });
           }
-          const socket = this.mobileNamespace.sockets.get(nearest.id);
-          if (socket) socket.emit('ui_update', { money: nearest.money, ammo: nearest.ammo, ammoReserve: nearest.ammoReserve, isDead: nearest.isDead, killstreak: nearest.isDead ? 0 : nearest.killstreak, health: nearest.health, maxHealth: nearest.maxHealth });
+          this._emitPlayerUpdate(nearest);
         }
       }
     }
@@ -1279,16 +1212,14 @@ export class GameService {
           if (owner) {
             owner.killstreak = (owner.killstreak || 0) + 1;
             owner.money += this.settings.moneyKill ?? MONEY_KILL;
-            const ownerSocket = this.mobileNamespace.sockets.get(d.ownerId);
-            if (ownerSocket) ownerSocket.emit('ui_update', { money: owner.money, ammo: owner.ammo, ammoReserve: owner.ammoReserve, isDead: owner.isDead, killstreak: owner.killstreak, streakAvailable: this.getStreakAvailable(owner) });
+            this._emitPlayerUpdate(owner);
           }
           this.killFeed.unshift({ killer: ownerName, victim: target.name, weapon: 'Laser' });
           if (this.killFeed.length > 5) this.killFeed.pop();
           this.displayNamespace.emit('kill_feed', { killer: ownerName, victim: target.name, weapon: 'Laser' });
         }
         this.displayNamespace.emit('sound_event', { type: 'shoot', x: d.x, y: d.y });
-        const socket = this.mobileNamespace.sockets.get(target.id);
-        if (socket) socket.emit('ui_update', { money: target.money, ammo: target.ammo, ammoReserve: target.ammoReserve, isDead: target.isDead, killstreak: target.isDead ? 0 : target.killstreak, health: target.health, maxHealth: target.maxHealth });
+        this._emitPlayerUpdate(target);
         if (target.health <= 0) d.targetId = null;
       }
     }

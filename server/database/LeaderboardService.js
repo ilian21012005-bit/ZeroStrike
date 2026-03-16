@@ -92,7 +92,6 @@ export function addDefuse(name) {
 
 /** Round gagné : +1 win ou +1 loss par joueur */
 export function recordRoundResult(winnerTeam, playerNamesByTeam) {
-  const now = new Date().toISOString();
   const att = playerNamesByTeam.ATT || [];
   const def = playerNamesByTeam.DEF || [];
 
@@ -100,18 +99,18 @@ export function recordRoundResult(winnerTeam, playerNamesByTeam) {
     const n = sanitizeName(name);
     run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
     if (winnerTeam === 'ATT') {
-      run('UPDATE player_stats SET wins = wins + 1, rounds_played = rounds_played + 1, rounds_won_att = rounds_won_att + 1, last_played_at = ? WHERE name = ?', [now, n]);
+      run("UPDATE player_stats SET wins = wins + 1, rounds_played = rounds_played + 1, rounds_won_att = rounds_won_att + 1, last_played_at = datetime('now') WHERE name = ?", [n]);
     } else {
-      run('UPDATE player_stats SET losses = losses + 1, rounds_played = rounds_played + 1, last_played_at = ? WHERE name = ?', [now, n]);
+      run("UPDATE player_stats SET losses = losses + 1, rounds_played = rounds_played + 1, last_played_at = datetime('now') WHERE name = ?", [n]);
     }
   }
   for (const name of def) {
     const n = sanitizeName(name);
     run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
     if (winnerTeam === 'DEF') {
-      run('UPDATE player_stats SET wins = wins + 1, rounds_played = rounds_played + 1, rounds_won_def = rounds_won_def + 1, last_played_at = ? WHERE name = ?', [now, n]);
+      run("UPDATE player_stats SET wins = wins + 1, rounds_played = rounds_played + 1, rounds_won_def = rounds_won_def + 1, last_played_at = datetime('now') WHERE name = ?", [n]);
     } else {
-      run('UPDATE player_stats SET losses = losses + 1, rounds_played = rounds_played + 1, last_played_at = ? WHERE name = ?', [now, n]);
+      run("UPDATE player_stats SET losses = losses + 1, rounds_played = rounds_played + 1, last_played_at = datetime('now') WHERE name = ?", [n]);
     }
   }
   save();

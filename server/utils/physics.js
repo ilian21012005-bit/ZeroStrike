@@ -54,9 +54,7 @@ export function pointInRect(px, py, rect) {
  * @returns {number}
  */
 export function normalizeAngle(angle) {
-  while (angle < 0) angle += Math.PI * 2;
-  while (angle >= Math.PI * 2) angle -= Math.PI * 2;
-  return angle;
+  return ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
 }
 
 /**
