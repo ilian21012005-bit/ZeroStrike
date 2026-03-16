@@ -19,13 +19,17 @@ let SQL = null;
 export async function init() {
   if (db) return;
   SQL = await initSqlJs();
-  const dataDir = join(rootDir, 'data');
-  if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
-  if (existsSync(DB_PATH)) {
-    const buf = readFileSync(DB_PATH);
-    db = new SQL.Database(buf);
-  } else {
+  if (IS_IN_MEMORY) {
     db = new SQL.Database();
+  } else {
+    const dataDir = join(rootDir, 'data');
+    if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
+    if (existsSync(DB_PATH)) {
+      const buf = readFileSync(DB_PATH);
+      db = new SQL.Database(buf);
+    } else {
+      db = new SQL.Database();
+    }
   }
   db.run(CREATE_TABLE);
   db.run(INDEX_LAST_PLAYED);
@@ -36,7 +40,10 @@ function getDb() {
   return db;
 }
 
+const IS_IN_MEMORY = DB_PATH === ':memory:';
+
 function save() {
+  if (IS_IN_MEMORY) return; // DB en mémoire pure : pas de persistance disque
   try {
     writeFileSync(DB_PATH, getDb().export());
   } catch (e) {
@@ -140,6 +147,11 @@ export function getLeaderboard(limit = 50, orderBy = 'kills') {
            last_played_at FROM player_stats ORDER BY ${col} DESC, kills DESC LIMIT ${limitNum}`;
   }
   return execToRows(sql);
+}
+
+/** Ferme et efface la connexion — utile pour les tests ou l'arrêt propre du serveur. */
+export function closeDb() {
+  if (db) { try { db.close(); } catch { /* ignore */ } db = null; }
 }
 
 /** Stats d'un joueur */

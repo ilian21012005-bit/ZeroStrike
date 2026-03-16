@@ -15,7 +15,9 @@
     "build:display": "vite build --config client-display/vite.config.js",
     "build:mobile": "vite build --config client-mobile/vite.config.js",
     "spritesheet": "node scripts/make-spritesheet.js",
-    "build": "npm run build:display && npm run build:mobile"
+    "build": "npm run build:display && npm run build:mobile",
+    "test": "node --test tests/**/*.test.js",
+    "test:watch": "node --test --watch tests/**/*.test.js"
   },
   "dependencies": {
     "dotenv": "^17.3.1",

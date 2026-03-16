@@ -12,7 +12,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: MONGO_URL
-        sync: false
-        # À définir dans le Dashboard Render (Secret) : URI MongoDB Atlas
-        # Ex. mongodb+srv://user:pass@cluster.mongodb.net/zerostrike
+      - key: PORT
+        value: 3000
+        # DB_PATH peut être surchargé pour pointer vers un volume persistant Render
+        # - key: DB_PATH
+        #   value: /var/data/leaderboard.db
