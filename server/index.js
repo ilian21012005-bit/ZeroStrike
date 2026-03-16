@@ -1,6 +1,16 @@
 /**
- * Zero Strike - Serveur Authoritative
- * Point d'entrée : HTTP (Express) + Socket.io + classement (SQLite)
+ * Zero Strike — Serveur Authoritative
+ *
+ * Architecture :
+ *   Express (HTTP static) + Socket.io (/display, /mobile)
+ *   → GameService (logique de jeu, 60 TPS via GameLoopService)
+ *   → SQLite (classement)
+ *   Maps : grilles ASCII locales (pas de base de données externe)
+ *
+ * Ordre de démarrage :
+ *   1. main() : classement SQLite + init GameService
+ *   2. startGameLoop() : boucle 60 TPS (après init complète)
+ *   3. httpServer.listen() : écoute les connexions
  */
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -12,17 +22,13 @@ import { GameService } from './services/GameService.js';
 import { registerDisplayController } from './controllers/DisplayController.js';
 import { registerMobileController } from './controllers/MobileController.js';
 import * as LeaderboardService from './database/LeaderboardService.js';
-import { connectMongo } from './database/mongo.js';
-import { ensureDefaultMaps } from './models/Maps.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 async function main(gameService) {
-  await connectMongo();
-  await ensureDefaultMaps();
   await LeaderboardService.init();
-  await gameService.init();
+  gameService.init();
 }
 
 const app = express();
@@ -88,41 +94,18 @@ const gameService = new GameService(displayNamespace, mobileNamespace);
 registerDisplayController(displayNamespace, gameService);
 registerMobileController(mobileNamespace, gameService);
 
-// --- Boucle de jeu 60 TPS ---
-startGameLoop(gameService);
-
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
+// Attend que MongoDB, les maps et le classement soient prêts AVANT de démarrer
 await main(gameService);
-// #region agent log
-fetch('http://127.0.0.1:7537/ingest/1c900405-0250-4c6a-b14d-5e00d02662f4', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    'X-Debug-Session-Id': '862d81'
-  },
-  body: JSON.stringify({
-    sessionId: '862d81',
-    runId: 'initial',
-    hypothesisId: 'H2',
-    location: 'server/index.js:97',
-    message: 'server_main_completed',
-    data: {
-      port: PORT,
-      host: HOST,
-      hasMongoUrl: !!process.env.MONGO_URL,
-      nodeEnv: process.env.NODE_ENV || 'development'
-    },
-    timestamp: Date.now()
-  })
-}).catch(() => {});
-// #endregion
+
+// Boucle de jeu 60 TPS — démarrée après l'init complète
+startGameLoop(gameService);
+
 httpServer.listen(PORT, HOST, () => {
   console.log(`Zero Strike Server running on http://${HOST}:${PORT}`);
   console.log(`  Display: http://localhost:${PORT}/display`);
   console.log(`  Mobile:  http://localhost:${PORT}/mobile`);
   console.log(`  API classement: http://localhost:${PORT}/api/leaderboard`);
 });
-
-export { gameService };

@@ -6,6 +6,8 @@ import { circleCollision, segmentRectCollision } from '../utils/physics.js';
 import { Projectile } from '../models/Projectile.js';
 
 const PELLET_SPREAD_RAD = 0.12; // écart angulaire max par plomb (rad)
+const MAP_W = 1920;
+const MAP_H = 1080;
 
 export class ProjectileService {
   constructor(playerService) {
@@ -14,15 +16,6 @@ export class ProjectileService {
     this.nextId = 0;
   }
 
-  /**
-   * @param {string} ownerId
-   * @param {number} x
-   * @param {number} y
-   * @param {number} angle
-   * @param {string} team
-   * @param {{ damage: number, speed: number, projectileRadius: number, pellets: number, name?: string }} weapon
-   * @returns {Projectile[]}
-   */
   create(ownerId, x, y, angle, team, weapon) {
     const pellets = weapon.pellets ?? 1;
     const weaponName = weapon.name || weapon.id || 'Rifle';
@@ -41,12 +34,12 @@ export class ProjectileService {
     return list;
   }
 
-  /**
-   * @param {{ streakTargets?: Array<{id: string, x: number, y: number, radius: number}>, onHitStreak?: (id: string, damage: number, ownerId: string, weaponName: string) => void }} options
-   */
   tick(dt, walls, onHit, onSound, options = {}) {
     const { streakTargets = [], onHitStreak } = options;
-    const toRemove = [];
+    const toRemove = new Set(); // Set pour O(1) sur les vérifications
+
+    // Capture players une seule fois pour tout le tick
+    const players = this.playerService.getAll();
 
     for (const proj of this.projectiles) {
       const dx = Math.cos(proj.angle) * proj.speed * dt;
@@ -54,32 +47,37 @@ export class ProjectileService {
       const newX = proj.x + dx;
       const newY = proj.y + dy;
 
+      // Hors limites de la map → supprimer silencieusement
+      if (newX < 0 || newX > MAP_W || newY < 0 || newY > MAP_H) {
+        toRemove.add(proj);
+        continue;
+      }
+
+      // Collision murs
       for (const wall of walls) {
         if (segmentRectCollision(proj.x, proj.y, newX, newY, wall)) {
-          toRemove.push(proj);
+          toRemove.add(proj);
           if (onSound) onSound('impact', proj.x, proj.y);
           break;
         }
       }
+      if (toRemove.has(proj)) continue;
 
-      if (toRemove.includes(proj)) continue;
-
-      const players = this.playerService.getAll();
+      // Collision joueurs
       for (const player of players) {
         if (player.id === proj.ownerId || player.isDead || player.team === proj.team) continue;
         if (circleCollision({ x: newX, y: newY, radius: proj.radius }, { x: player.x, y: player.y, radius: player.radius })) {
-          toRemove.push(proj);
-          const weaponName = proj.weaponName || 'Rifle';
-          if (onHit) onHit(player, proj.damage, proj.ownerId, weaponName);
+          toRemove.add(proj);
+          if (onHit) onHit(player, proj.damage, proj.ownerId, proj.weaponName || 'Rifle');
           break;
         }
       }
+      if (toRemove.has(proj)) continue;
 
-      if (toRemove.includes(proj)) continue;
-
+      // Collision cibles streak
       for (const target of streakTargets) {
         if (circleCollision({ x: newX, y: newY, radius: proj.radius }, { x: target.x, y: target.y, radius: target.radius })) {
-          toRemove.push(proj);
+          toRemove.add(proj);
           if (onHitStreak) onHitStreak(target.id, proj.damage, proj.ownerId, proj.weaponName || 'Rifle');
           if (onSound) onSound('impact', newX, newY);
           break;
@@ -90,9 +88,8 @@ export class ProjectileService {
       proj.y = newY;
     }
 
-    for (const proj of toRemove) {
-      const idx = this.projectiles.indexOf(proj);
-      if (idx > -1) this.projectiles.splice(idx, 1);
+    if (toRemove.size > 0) {
+      this.projectiles = this.projectiles.filter(p => !toRemove.has(p));
     }
   }
 

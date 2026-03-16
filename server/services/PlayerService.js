@@ -1,6 +1,11 @@
 /**
- * Service : gestion des joueurs (CRUD, déplacement, collisions murs)
- * Utilise le modèle Player et la physique (utils)
+ * PlayerService — Gestion CRUD des joueurs + physique de déplacement.
+ *
+ * Responsabilités :
+ *   - Ajout / suppression de joueurs (Map socketId → Player)
+ *   - Mise à jour des inputs de mouvement (angle, force)
+ *   - Résolution des collisions AABB joueur ↔ murs (axes X/Y séparés)
+ *   - Requêtes de liste (getAll, getAliveByTeam)
  */
 import { aabbCollision } from '../utils/physics.js';
 import { Player } from '../models/Player.js';
@@ -56,8 +61,9 @@ export class PlayerService {
     const testBoxY = { x: player.x - player.radius, y: newY - player.radius, width: player.radius * 2, height: player.radius * 2 };
 
     for (const wall of walls) {
-      if (aabbCollision(testBoxX, wall)) canMoveX = false;
-      if (aabbCollision(testBoxY, wall)) canMoveY = false;
+      if (canMoveX && aabbCollision(testBoxX, wall)) canMoveX = false;
+      if (canMoveY && aabbCollision(testBoxY, wall)) canMoveY = false;
+      if (!canMoveX && !canMoveY) break; // les deux axes bloqués, inutile de continuer
     }
 
     player.x = canMoveX ? newX : player.x;
@@ -69,6 +75,10 @@ export class PlayerService {
   }
 
   getAliveByTeam(team) {
-    return this.getAll().filter(p => p.team === team && !p.isDead);
+    const result = [];
+    for (const p of this.players.values()) {
+      if (p.team === team && !p.isDead) result.push(p);
+    }
+    return result;
   }
 }

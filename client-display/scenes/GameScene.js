@@ -31,13 +31,20 @@ export default class GameScene extends Phaser.Scene {
     });
 
     const add = (obj) => { this.rootScale.add(obj); return obj; };
-    // Fond détaillé type radar (Dead Ops Arcade)
-    if (this.textures.exists('game_map_dust')) {
-      const bg = add(this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'game_map_dust'));
-      bg.setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
-      bg.setDepth(-10);
+    // ── Fond : dungeon stone tile ou fallback procédural ─────────────────────
+    const floorKey = this.textures.exists('dg_tile') ? 'dg_tile'
+                   : this.textures.exists('floor_tile') ? 'floor_tile' : null;
+    if (floorKey) {
+      const floor = add(this.add.tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, floorKey));
+      floor.setDepth(-10);
+      // Teinte sombre Dead Ops Arcade : pierre noire/bleue
+      if (floorKey === 'dg_tile') floor.setTint(0x1a1a2e);
     } else {
-      add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x050508));
+      add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x05050a)).setDepth(-10);
+    }
+    // Variation de sol : ajoute des tuiles craquelées / décorées de façon aléatoire
+    if (this.textures.exists('dg_tiles_cracked') || this.textures.exists('dg_tiles')) {
+      this._drawFloorVariants(add);
     }
 
     this.socket = getOrCreateDisplaySocket(this.registry);
@@ -53,8 +60,22 @@ export default class GameScene extends Phaser.Scene {
     this.socket.on('streak_drone_ended', (data) => this.onStreakDroneEnded(data));
     this.socket.on('powerup_spawn', (data) => this.spawnPowerUp(data));
     this.socket.on('powerup_despawn', (data) => this.despawnPowerUp(data));
-    this.socket.on('hero_freeze', (data) => this.onHeroFreeze(data));
-    this.socket.on('hero_zone', (data) => this.onHeroZone(data));
+    this.socket.on('hero_freeze',       (data) => this.onHeroFreeze(data));
+    this.socket.on('hero_zone',         (data) => this.onHeroZone(data));
+    this.socket.on('hero_violet',       (data) => this.onHeroViolet(data));
+    this.socket.on('hero_dash',         (data) => this.onHeroDash(data));
+    this.socket.on('hero_warudo_local', (data) => this.onHeroWarudoLocal(data));
+    this.socket.on('hero_dio_knives',   (data) => this.onHeroDioKnives(data));
+    this.socket.on('hero_clones_spawn', (data) => this.onHeroClonesSpawn(data));
+    this.socket.on('hero_rasengan',     (data) => this.onHeroRasengan(data));
+    this.socket.on('hero_flames',       (data) => this.onHeroFlames(data));
+    this.socket.on('hero_tsukuyomi',    (data) => this.onHeroTsukuyomi(data));
+    this.socket.on('hero_laser',        (data) => this.onHeroLaser(data));
+    this.socket.on('hero_teleport',     (data) => this.onHeroTeleport(data));
+    this.socket.on('hero_godspeed',     (data) => this.onHeroGodspeed(data));
+    this.socket.on('hero_palm',         (data) => this.onHeroPalm(data));
+    this.socket.on('hero_emp',          (data) => this.onHeroEmp(data));
+    this.socket.on('hero_gear5',        (data) => this.onHeroGear5(data));
 
     this.bombOverlay = null;
     this.streakBombardmentZone = null;
@@ -63,37 +84,138 @@ export default class GameScene extends Phaser.Scene {
     this.streakDrone = null;
     this.bombTimerText = null;
     this.matchOverlay = null;
-    // Dessine un brouillard de guerre par-dessus les murs pleins pour renforcer l'effet Dead Ops.
+    // Dessine les murs, décorations, sites de bombe et HUD
     this.drawWalls();
+    this.drawDecorations();
     this.drawBombZone();
     this.createHUD();
+    // Crée l'animation d'explosion si les frames sont chargées
+    this._registerExplosionAnim();
   }
 
   drawWalls() {
     const add = (obj) => { this.rootScale.add(obj); return obj; };
     const mapData = this.registry.get('mapData');
     const walls = (mapData && mapData.walls) ? mapData.walls : this.getFallbackWalls();
+
+    // Vérifie si les tuiles Kenney sont disponibles
+    const hasDungeonTiles = this.textures.exists('dg_wall');
+
+    // Variantes de tuiles mur (choisies aléatoirement pour la richesse visuelle)
+    const WALL_VARIANTS = hasDungeonTiles
+      ? ['dg_wall', 'dg_wall', 'dg_wall', 'dg_wall_damaged', 'dg_wall_corner', 'dg_wall_half']
+      : [];
+
     for (const w of walls) {
       const cx = w.x + w.width / 2;
       const cy = w.y + w.height / 2;
       const kind = w.kind || 'mur_plein';
       const rotRad = (w.rotation || 0) * Math.PI / 180;
 
-      // Tuile de mur texturée (full ou edge), légèrement au-dessus du fond radar
-      const tileKey = kind === 'bordure' ? 'wall_edge_tile' : 'wall_full_tile';
-      if (this.textures.exists(tileKey)) {
+      if (hasDungeonTiles) {
+        // ── Rendu Kenney Scribble Dungeons ──────────────────────────────────
+        // Sélection pseudo-aléatoire déterministe basée sur la position
+        const seed = ((cx * 7 + cy * 13) | 0) % WALL_VARIANTS.length;
+        const tileKey = kind === 'bordure' ? WALL_VARIANTS[seed] : 'dg_wall';
         const img = add(this.add.image(cx, cy, tileKey).setDepth(-5));
-        img.setDisplaySize(w.width, w.height);
+        img.setDisplaySize(w.width + 2, w.height + 2); // +2 pour éviter les micro-gaps
         img.setRotation(rotRad);
+        // Teinte : bordure plus lumineuse (pierre visible), plein très sombre
+        img.setTint(kind === 'bordure' ? 0x2a2a40 : 0x101020);
         this.walls.push(img);
-      }
 
-      // Brouillard de guerre uniquement sur les murs pleins (zones inaccessibles)
-      if (kind === 'mur_plein') {
-        const fog = add(this.add.rectangle(cx, cy, w.width, w.height, 0x000000, 0.68)).setDepth(-4);
-        fog.setStrokeStyle(0, 0x000000, 0);
-        this.walls.push(fog);
+        // Ombre supplémentaire sur les murs pleins (brouillard de guerre)
+        if (kind === 'mur_plein') {
+          const fog = add(this.add.rectangle(cx, cy, w.width, w.height, 0x000000, 0.72)).setDepth(-4);
+          this.walls.push(fog);
+        }
+      } else {
+        // ── Fallback procédural ───────────────────────────────────────────────
+        const tileKey = kind === 'bordure' ? 'wall_edge_tile' : 'wall_full_tile';
+        if (this.textures.exists(tileKey)) {
+          const img = add(this.add.image(cx, cy, tileKey).setDepth(-5));
+          img.setDisplaySize(w.width, w.height);
+          img.setRotation(rotRad);
+          this.walls.push(img);
+        }
+        if (kind === 'mur_plein') {
+          const fog = add(this.add.rectangle(cx, cy, w.width, w.height, 0x000000, 0.68)).setDepth(-4);
+          this.walls.push(fog);
+        }
       }
+    }
+  }
+
+  /** Variations de sol aléatoires (tuiles craquelées / décorées) */
+  _drawFloorVariants(add) {
+    const mapData = this.registry.get('mapData');
+    if (!mapData || !mapData.freeCells) return;
+    const CELL = 60;
+    for (const cell of mapData.freeCells) {
+      const col = Math.round((cell.x - CELL / 2) / CELL);
+      const row = Math.round((cell.y - CELL / 2) / CELL);
+      const seed = ((col * 73 + row * 37) | 0) % 100;
+      let key = null;
+      if (seed < 8  && this.textures.exists('dg_tiles_cracked'))    key = 'dg_tiles_cracked';
+      else if (seed < 18 && this.textures.exists('dg_tiles'))        key = 'dg_tiles';
+      else if (seed < 22 && this.textures.exists('dg_tiles_center')) key = 'dg_tiles_center';
+      if (!key) continue;
+      const img = add(this.add.image(cell.x, cell.y, key).setDepth(-9));
+      img.setDisplaySize(CELL, CELL);
+      img.setTint(0x1a1a2e);
+    }
+  }
+
+  /** Décorations dans la map : barils, caisses, sacs de sable, etc. */
+  drawDecorations() {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const mapData = this.registry.get('mapData');
+    if (!mapData || !mapData.freeCells || !mapData.walls) return;
+
+    const CELL = 60;
+    const wallSet = new Set(mapData.walls.map(w => `${(w.x / CELL) | 0},${(w.y / CELL) | 0}`));
+
+    // Clés dispo par priorité visuelle
+    const DECO_SETS = [
+      // Objets Kenney tanks redux (looks clean, cartoon)
+      ['obj_barrel_red', 'obj_barrel_black', 'obj_crate_wood', 'obj_crate_metal', 'obj_sandbag'],
+      // Fallback : items scribble dungeon
+      ['dg_decor_barrel', 'dg_decor_barrels', 'dg_decor_crate', 'dg_decor_chest', 'dg_decor_coffin'],
+    ];
+    const availKeys = DECO_SETS.flat().filter(k => this.textures.exists(k));
+    if (!availKeys.length) return;
+
+    // Sites de bombe : ne pas décorer à proximité
+    const bombSites = mapData.bombSites || [];
+    const spawnCT = mapData.spawnCT || { x: 960, y: 60 };
+    const spawnT  = mapData.spawnT  || { x: 960, y: 960 };
+
+    let count = 0;
+    for (const cell of mapData.freeCells) {
+      if (count >= 60) break;
+      const col = Math.round((cell.x - CELL / 2) / CELL);
+      const row = Math.round((cell.y - CELL / 2) / CELL);
+      const seed = ((col * 73 + row * 37) | 0) % 100;
+      if (seed >= 12) continue; // ~12 % des cellules éligibles
+
+      // Doit être adjacent à un mur
+      const adjacent = [[-1,0],[1,0],[0,-1],[0,1]].some(
+        ([dc, dr]) => wallSet.has(`${col + dc},${row + dr}`)
+      );
+      if (!adjacent) continue;
+
+      // Pas trop proche des spawns ou des sites
+      const tooClose = bombSites.some(s => Math.hypot(s.x - cell.x, s.y - cell.y) < CELL * 2.5)
+        || Math.hypot(spawnCT.x - cell.x, spawnCT.y - cell.y) < CELL * 3
+        || Math.hypot(spawnT.x  - cell.x, spawnT.y  - cell.y) < CELL * 3;
+      if (tooClose) continue;
+
+      const key = availKeys[seed % availKeys.length];
+      const deco = add(this.add.image(cell.x, cell.y, key).setDepth(2));
+      deco.setDisplaySize(CELL * 0.72, CELL * 0.72);
+      // Légère variation d'angle pour un rendu naturel
+      deco.setRotation(((seed % 4) * Math.PI / 2));
+      count++;
     }
   }
 
@@ -160,6 +282,32 @@ export default class GameScene extends Phaser.Scene {
     this.killFeedContainer = add(this.add.container(w - 15, h - 15));
     this.killFeedContainer.setScrollFactor(0);
     this.killFeed = [];
+
+    // Bouton QUITTER visible dans le HUD (coin bas-gauche)
+    const quitBg = add(this.add.rectangle(90, h - 28, 156, 36, 0x1a0000, 0.82).setDepth(100));
+    const quitText = add(this.add.text(90, h - 28, '⏹ QUITTER', {
+      fontSize: '17px',
+      fontFamily: 'monospace',
+      color: '#ff4444'
+    }).setOrigin(0.5, 0.5).setDepth(101));
+    quitBg.setInteractive({ useHandCursor: true });
+    quitBg.on('pointerover', () => quitBg.setFillStyle(0x440000, 0.95));
+    quitBg.on('pointerout', () => quitBg.setFillStyle(0x1a0000, 0.82));
+    // Double-clic nécessaire pour éviter les accidents (un seul handler)
+    let quitClicks = 0;
+    let quitTimer = null;
+    quitBg.on('pointerdown', () => {
+      quitClicks++;
+      if (quitClicks === 1) {
+        quitText.setText('⏹ CONFIRMER ?');
+        quitTimer = setTimeout(() => { quitClicks = 0; quitText.setText('⏹ QUITTER'); }, 3000);
+      } else if (quitClicks >= 2) {
+        clearTimeout(quitTimer);
+        quitClicks = 0;
+        quitText.setText('⏹ RETOUR...');
+        this.socket.emit('force_lobby');
+      }
+    });
   }
 
   getPhaseLabel(state) {
@@ -175,6 +323,67 @@ export default class GameScene extends Phaser.Scene {
     return rs || timeStr;
   }
 
+  /**
+   * Dessine un gun réaliste sur un objet Graphics, orienté vers la droite (rotation=0).
+   * Le pivot est au centre du joueur — l'arme s'étend vers la droite.
+   */
+  _drawGun(g, weaponId, isDef) {
+    g.clear();
+    const teamColor = isDef ? 0x22ddff : 0xff6633;
+    const metalDark  = 0x1a1a2a;
+    const metalMid   = 0x2e2e3e;
+
+    const cfg = {
+      PISTOL:  { barrel: 22, h: 4,  grip: 8,  scope: false, stock: false },
+      SMG:     { barrel: 32, h: 4,  grip: 9,  scope: false, stock: true  },
+      RIFLE:   { barrel: 44, h: 5,  grip: 10, scope: true,  stock: true  },
+      SNIPER:  { barrel: 58, h: 3,  grip: 10, scope: true,  stock: true  },
+      SHOTGUN: { barrel: 28, h: 6,  grip: 8,  scope: false, stock: true  }
+    };
+    const c = cfg[weaponId] || cfg.PISTOL;
+    const startX = 12; // décalage depuis centre joueur (longueur bras)
+    const oy = 0;      // axe horizontal
+
+    // Avant-bras / main
+    g.fillStyle(metalDark, 0.9);
+    g.fillRect(8, oy - 3, startX - 2, 6);
+
+    // Poignée
+    g.fillStyle(0x111118, 0.95);
+    g.fillRect(startX + Math.floor(c.barrel * 0.35), oy - c.h - 2, 8, c.h + 6);
+
+    // Canon principal
+    g.fillStyle(metalMid, 0.95);
+    g.fillRect(startX, oy - Math.ceil(c.h / 2), c.barrel, c.h);
+
+    // Bande équipe (marquage couleur)
+    g.fillStyle(teamColor, 0.75);
+    g.fillRect(startX + Math.floor(c.barrel * 0.15), oy - Math.ceil(c.h / 2), Math.floor(c.barrel * 0.12), c.h);
+
+    // Extrémité canon (ombre)
+    g.fillStyle(metalDark, 0.9);
+    g.fillRect(startX, oy - Math.ceil(c.h / 2), 4, c.h);
+
+    // Bouche du canon (éclat blanc)
+    g.fillStyle(0xffffff, 0.22);
+    g.fillRect(startX + c.barrel - 3, oy - 1, 3, 2);
+
+    // Lunette (RIFLE / SNIPER)
+    if (c.scope) {
+      g.fillStyle(0x333344, 0.92);
+      g.fillRect(startX + Math.floor(c.barrel * 0.28), oy - c.h - 4, Math.floor(c.barrel * 0.28), 4);
+      // Verre lunette (reflet)
+      g.fillStyle(0x4488aa, 0.3);
+      g.fillRect(startX + Math.floor(c.barrel * 0.3), oy - c.h - 3, Math.floor(c.barrel * 0.12), 2);
+    }
+
+    // Crosse (SMG / RIFLE / SNIPER / SHOTGUN)
+    if (c.stock) {
+      g.fillStyle(metalDark, 0.9);
+      g.fillRect(startX + c.barrel - 4, oy - Math.ceil(c.h / 2) + 1, 8, c.h - 2);
+    }
+  }
+
   onStateUpdate(state) {
     this.scoreDef.setText(String(state.scores?.DEF || 0));
     this.scoreAtt.setText(String(state.scores?.ATT || 0));
@@ -183,41 +392,62 @@ export default class GameScene extends Phaser.Scene {
     this.timerText.setVisible(showTimer);
     if (showTimer) this.timerText.setText(`${state.roundTime}s`);
 
-    // Joueurs : héros dédiés (si heroId) ou placeholders néon
+    // Joueurs : héros ou personnage Kenney top-down shooter
     for (const p of state.players) {
       let entry = this.players.get(p.id);
       if (!entry) {
         const isDef = p.team === 'DEF';
-        let sprite;
-        const baseTex = isDef ? 'player_def' : 'player_att';
-        const heroTex = p.heroId === 'gojo' && this.textures.exists('hero_gojo')
-          ? 'hero_gojo'
-          : baseTex;
-        sprite = this.add.image(p.x, p.y, heroTex).setDepth(10);
-        if (p.heroId === 'gojo' && heroTex === 'hero_gojo') {
-          sprite.setScale(0.9);
-        }
-        const glow = this.add.circle(p.x, p.y, 28, isDef ? 0x00ffff : 0xff4500, 0.35).setDepth(9);
+
+        // ── Sélection de la texture personnage ────────────────────────────────
+        const slot = this._charSlot(p.id);
+        const kenneyKey = isDef ? `char_def_${slot}` : `char_att_${slot}`;
+        const procKey   = isDef ? 'player_def' : 'player_att';
+        const heroKey   = p.heroId ? `hero_${p.heroId}` : null;
+        const heroTex   = heroKey && this.textures.exists(heroKey) ? heroKey : null;
+        const texKey    = heroTex
+          || (this.textures.exists(kenneyKey) ? kenneyKey : procKey);
+
+        const usesKenney = texKey === kenneyKey;
+
+        const sprite = this.add.image(p.x, p.y, texKey).setDepth(10);
+        // Taille fixe indépendante de la résolution source
+        if (usesKenney) sprite.setDisplaySize(52, 52);
+        if (heroTex)    sprite.setDisplaySize(64, 64);
+
+        // Ombre au sol
+        const shadow = this.add.ellipse(p.x + 3, p.y + 5, 34, 18, 0x000010, 0.45).setDepth(8);
+        // Halo équipe (anneau coloré)
+        const glow = this.add.circle(p.x, p.y, usesKenney ? 28 : 20,
+          isDef ? 0x00ffff : 0xff4500, 0.18).setDepth(9);
+        // Arme (Graphics) – cachée si on utilise un sprite Kenney (weapon déjà dans le sprite)
         const weaponLine = this.add.graphics().setDepth(10);
-        const healthBar = this.add.graphics().setDepth(10);
+        if (usesKenney) weaponLine.setAlpha(0); // le sprite a déjà l'arme intégrée
+        const healthBar = this.add.graphics().setDepth(11);
+        this.rootScale.add(shadow);
         this.rootScale.add(sprite);
         this.rootScale.add(glow);
         this.rootScale.add(weaponLine);
         this.rootScale.add(healthBar);
         entry = {
           sprite,
+          shadow,
           glow,
           weaponLine,
           healthBar,
+          usesKenney,
           targetX: p.x,
           targetY: p.y,
           targetRot: p.rot,
           lastX: p.x,
           lastY: p.y,
           isDef,
+          slot,
           heroId: p.heroId || null,
-          wobblePhase: 0
+          weapon: p.weapon || 'PISTOL',
+          stepPhase: 0,
+          _poseState: 'gun' // pose initiale
         };
+        this._drawGun(weaponLine, entry.weapon, isDef);
         this.players.set(p.id, entry);
       }
       const maxH = p.maxHealth ?? 100;
@@ -231,31 +461,65 @@ export default class GameScene extends Phaser.Scene {
       entry.healthBar.fillRect(-18, -3, 36 * ratio, 5);
       if (p.isDead) entry.healthBar.setVisible(false);
       else entry.healthBar.setVisible(true);
-      entry.weapon = p.weapon || 'PISTOL';
-      const lineLen = entry.weapon === 'SNIPER' ? 50 : entry.weapon === 'RIFLE' ? 32 : 22;
-      entry.weaponLine.clear();
-      entry.weaponLine.lineStyle(2, entry.isDef ? 0x00ffff : 0xff4500, 0.9);
-      entry.weaponLine.lineBetween(0, 0, lineLen, 0);
+      const newWeapon = p.weapon || 'PISTOL';
+      if (newWeapon !== entry.weapon) {
+        entry.weapon = newWeapon;
+        if (!entry.usesKenney) this._drawGun(entry.weaponLine, entry.weapon, entry.isDef);
+      }
       entry.weaponLine.setPosition(p.x, p.y);
       entry.weaponLine.setRotation(p.rot);
       entry.targetX = p.x;
       entry.targetY = p.y;
       entry.targetRot = p.rot;
+      // Les sprites Kenney pivotent avec la visée (ils font face à droite par défaut = Est)
+      if (entry.usesKenney) {
+        entry.sprite.setRotation(p.rot);
+      }
+      // Détection tir (ammo a baissé) → pose machine 200ms
+      const nowT = this.game.loop.time;
+      if (entry.usesKenney && !entry.heroId) {
+        const prevAmmo = entry._ammo ?? p.ammo ?? 30;
+        if (p.ammo !== undefined && p.ammo < prevAmmo) {
+          entry._shootUntil = nowT + 220;
+          const shootKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_gun`;
+          if (this.textures.exists(shootKey)) {
+            entry._poseState = 'gun';
+            entry.sprite.setTexture(shootKey);
+            entry.sprite.setDisplaySize(52, 52);
+          }
+        }
+        // Détection rechargement (ammo a augmenté) → pose reload 600ms
+        if (p.ammo !== undefined && p.ammo > prevAmmo && (p.ammo - prevAmmo) > 1) {
+          entry._reloadUntil = nowT + 600;
+          const reloadKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_reload`;
+          if (this.textures.exists(reloadKey)) {
+            entry._poseState = 'reload';
+            entry.sprite.setTexture(reloadKey);
+            entry.sprite.setDisplaySize(52, 52);
+          }
+        }
+        entry._ammo = p.ammo ?? prevAmmo;
+      }
       const moved = Math.hypot(p.x - entry.lastX, p.y - entry.lastY) > 0.5;
       entry.lastX = p.x;
       entry.lastY = p.y;
-      // Transition de texture si le joueur vient de débloquer un héros
+      // Transition de texture si le joueur débloque un héros
       if (p.heroId !== entry.heroId) {
         entry.heroId = p.heroId || null;
-        const baseTex = entry.isDef ? 'player_def' : 'player_att';
-        const heroTex = entry.heroId === 'gojo' && this.textures.exists('hero_gojo')
-          ? 'hero_gojo'
-          : baseTex;
-        entry.sprite.setTexture(heroTex);
-        entry.sprite.setScale(heroTex === 'hero_gojo' ? 0.9 : 1);
+        const slot    = this._charSlot(p.id);
+        const kenneyK = entry.isDef ? `char_def_${slot}` : `char_att_${slot}`;
+        const procK   = entry.isDef ? 'player_def' : 'player_att';
+              const hKey    = entry.heroId ? `hero_${entry.heroId}` : null;
+              const heroTex = hKey && this.textures.exists(hKey) ? hKey : null;
+              const newTex  = heroTex || (this.textures.exists(kenneyK) ? kenneyK : procK);
+        entry.sprite.setTexture(newTex);
+        entry.usesKenney = (newTex === kenneyK);
+        if (entry.usesKenney) { entry.sprite.setDisplaySize(52, 52); entry.weaponLine.setAlpha(0); }
+        if (heroTex) { entry.sprite.setDisplaySize(64, 64); entry.weaponLine.setAlpha(0); }
       }
-      entry.sprite.setAlpha(p.isDead ? 0.3 : 1);
-      entry.glow.setAlpha(p.isDead ? 0.12 : 0.35);
+      entry.sprite.setAlpha(p.isDead ? 0.25 : 1);
+      entry.glow.setAlpha(p.isDead ? 0.08 : 0.22);
+      if (entry.shadow) entry.shadow.setAlpha(p.isDead ? 0.1 : 0.35);
       entry.glow.setPosition(entry.sprite.x, entry.sprite.y);
     }
 
@@ -263,6 +527,7 @@ export default class GameScene extends Phaser.Scene {
       if (!state.players.find(p => p.id === id)) {
         const entry = this.players.get(id);
         entry.sprite.destroy();
+        if (entry.shadow) entry.shadow.destroy();
         entry.glow.destroy();
         entry.weaponLine.destroy();
         if (entry.healthBar) entry.healthBar.destroy();
@@ -294,13 +559,18 @@ export default class GameScene extends Phaser.Scene {
     for (const d of dogs) {
       let entry = this.streakDogs.get(d.id);
       if (!entry) {
-        const sprite = this.add.circle(d.x, d.y, 14, d.ownerTeam === 'DEF' ? 0x0066aa : 0xaa3300).setDepth(11);
+        const droneTex = d.ownerTeam === 'DEF' ? 'drone_def' : 'drone_att';
+        const sprite = this.textures.exists(droneTex)
+          ? this.add.image(d.x, d.y, droneTex).setDepth(11).setScale(1.1)
+          : this.add.circle(d.x, d.y, 14, d.ownerTeam === 'DEF' ? 0x0066aa : 0xaa3300).setDepth(11);
         const healthBar = this.add.graphics().setDepth(11);
         this.rootScale.add(sprite);
         this.rootScale.add(healthBar);
         entry = { sprite, healthBar, targetX: d.x, targetY: d.y };
         this.streakDogs.set(d.id, entry);
       }
+      // Les drones tournent pour donner l'illusion de rotation des pales
+      if (entry.sprite.setRotation) entry.sprite.rotation += 0.05;
       entry.targetX = d.x;
       entry.targetY = d.y;
       const maxH = d.maxHealth ?? 40;
@@ -325,12 +595,17 @@ export default class GameScene extends Phaser.Scene {
     const drone = state.streakDrone;
     if (drone) {
       if (!this.streakDrone) {
-        const sprite = this.add.circle(drone.x, drone.y, 16, drone.ownerTeam === 'DEF' ? 0x0088ff : 0xff6600).setDepth(11);
+        const droneTex = drone.ownerTeam === 'DEF' ? 'drone_def' : 'drone_att';
+        const sprite = this.textures.exists(droneTex)
+          ? this.add.image(drone.x, drone.y, droneTex).setDepth(11).setScale(1.5)
+          : this.add.circle(drone.x, drone.y, 16, drone.ownerTeam === 'DEF' ? 0x0088ff : 0xff6600).setDepth(11);
         const healthBar = this.add.graphics().setDepth(11);
         this.rootScale.add(sprite);
         this.rootScale.add(healthBar);
         this.streakDrone = { sprite, healthBar, targetX: drone.x, targetY: drone.y };
       }
+      // Rotation pour simuler les pales
+      if (this.streakDrone.sprite.setRotation) this.streakDrone.sprite.rotation += 0.08;
       this.streakDrone.targetX = drone.x;
       this.streakDrone.targetY = drone.y;
       const maxH = drone.maxHealth ?? 80;
@@ -348,6 +623,39 @@ export default class GameScene extends Phaser.Scene {
         if (this.streakDrone.healthBar) this.streakDrone.healthBar.destroy();
         this.streakDrone = null;
       }
+    }
+
+    // Clones Naruto
+    if (!this.narutoClones) this.narutoClones = new Map();
+    const clones = state.narutoClones || [];
+    for (const c of clones) {
+      if (!this.narutoClones.has(c.id)) {
+        const s = this.add.circle(c.x, c.y, 14, 0xffb74d, 0.85).setDepth(11);
+        s.setStrokeStyle(3, 0xffffff, 0.8);
+        this.rootScale.add(s);
+        this.narutoClones.set(c.id, s);
+      }
+      const cs = this.narutoClones.get(c.id);
+      cs.setPosition(c.x, c.y);
+    }
+    for (const [id, s] of this.narutoClones) {
+      if (!clones.find(c => c.id === id)) { s.destroy(); this.narutoClones.delete(id); }
+    }
+
+    // Traînées Killua
+    if (!this.killuaTrails) this.killuaTrails = new Map();
+    const trails = state.killuaTrails || [];
+    for (const t of trails) {
+      if (!this.killuaTrails.has(t.id)) {
+        const ts = this.add.circle(t.x, t.y, 14, 0x81d4fa, 0.5).setDepth(3);
+        ts.setStrokeStyle(2, 0xffffff, 0.5);
+        this.rootScale.add(ts);
+        this.tweens.add({ targets: ts, alpha: 0, scale: 0.5, duration: 1800 });
+        this.killuaTrails.set(t.id, ts);
+      }
+    }
+    for (const [id, ts] of this.killuaTrails) {
+      if (!trails.find(t => t.id === id)) { if (ts.active) ts.destroy(); this.killuaTrails.delete(id); }
     }
 
     // Bombe + tension (overlay rouge léger, chrono bombe clignotant)
@@ -445,7 +753,10 @@ export default class GameScene extends Phaser.Scene {
 
   onStreakDroneEnded({ id }) {
     const entry = this.streakDrone;
-    if (entry && entry.sprite) { entry.sprite.destroy(); }
+    if (entry) {
+      if (entry.sprite) entry.sprite.destroy();
+      if (entry.healthBar) entry.healthBar.destroy();
+    }
     this.streakDrone = null;
   }
 
@@ -476,10 +787,10 @@ export default class GameScene extends Phaser.Scene {
   }
 
   onHeroZone({ type, x, y, radius, durationMs }) {
-    if (type !== 'sukuna') return;
     const add = (obj) => { this.rootScale.add(obj); return obj; };
-    const circle = add(this.add.circle(x, y, radius, 0xff1744, 0.18).setDepth(1));
-    circle.setStrokeStyle(4, 0xff1744, 0.9);
+    const color = type === 'itachi_flame' ? 0xff2200 : 0xff1744;
+    const circle = add(this.add.circle(x, y, radius, color, 0.18).setDepth(1));
+    circle.setStrokeStyle(4, color, 0.9);
     this.tweens.add({
       targets: circle,
       alpha: { from: 0.3, to: 0.05 },
@@ -489,13 +800,162 @@ export default class GameScene extends Phaser.Scene {
     });
     this.time.delayedCall(durationMs, () => {
       if (!circle.active) return;
-      this.tweens.add({
-        targets: circle,
-        alpha: 0,
-        duration: 250,
-        onComplete: () => circle.destroy()
-      });
+      this.tweens.add({ targets: circle, alpha: 0, duration: 250, onComplete: () => circle.destroy() });
     });
+  }
+
+  // ── Gojo B — Violet Creux ─────────────────────────────────────────────────
+  onHeroViolet({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const orb = add(this.add.circle(x, y, 40, 0xaa00ff, 0.9).setDepth(22));
+    orb.setStrokeStyle(6, 0xff00ff, 1);
+    const trail = add(this.add.particles(x, y, 'projectile', {
+      speed: 0, scale: { start: 1.5, end: 0 }, alpha: { start: 0.6, end: 0 },
+      lifespan: 350, tint: 0xaa00ff, quantity: 3, frequency: 30
+    })).setDepth(21);
+    this.tweens.add({
+      targets: orb,
+      x: x + Math.cos(angle) * 1920, y: y + Math.sin(angle) * 1920,
+      duration: 2800, ease: 'Linear',
+      onUpdate: () => trail.setPosition(orb.x, orb.y),
+      onComplete: () => { orb.destroy(); trail.destroy(); }
+    });
+    this.cameras.main.shake(150, 0.008);
+  }
+
+  // ── Jotaro A — Dash ───────────────────────────────────────────────────────
+  onHeroDash({ x, y, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const flash = add(this.add.circle(x, y, 60, ownerTeam === 'DEF' ? 0x00ffff : 0xff4500, 0.6).setDepth(20));
+    this.tweens.add({ targets: flash, alpha: 0, scale: 3, duration: 350, onComplete: () => flash.destroy() });
+    this.cameras.main.shake(80, 0.005);
+  }
+
+  // ── Jotaro B — Za Warudo Local ────────────────────────────────────────────
+  onHeroWarudoLocal({ x, y, radius, durationMs }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const ring = add(this.add.circle(x, y, radius, 0x90caf9, 0.15).setDepth(19));
+    ring.setStrokeStyle(4, 0x90caf9, 0.8);
+    this.tweens.add({ targets: ring, alpha: { from: 0.4, to: 0.1 }, yoyo: true, repeat: durationMs / 300, duration: 300 });
+    this.time.delayedCall(durationMs, () => { if (ring.active) ring.destroy(); });
+  }
+
+  // ── Dio A — Couteaux ──────────────────────────────────────────────────────
+  onHeroDioKnives({ x, y }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    // Flash doré
+    const flash = add(this.add.circle(x, y, 90, 0xffee58, 0.5).setDepth(20));
+    this.tweens.add({ targets: flash, alpha: 0, scale: 2, duration: 400, onComplete: () => flash.destroy() });
+    // Overlay jaune court
+    const overlay = add(this.add.rectangle(960, 540, 1920, 1080, 0xffee58, 0.12).setDepth(23));
+    this.time.delayedCall(300, () => { this.tweens.add({ targets: overlay, alpha: 0, duration: 400, onComplete: () => overlay.destroy() }); });
+  }
+
+  // ── Naruto A — Clones ─────────────────────────────────────────────────────
+  onHeroClonesSpawn({ x, y, count, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const cx = x + Math.cos(angle) * 40;
+      const cy = y + Math.sin(angle) * 40;
+      const puff = add(this.add.circle(cx, cy, 20, 0xffb74d, 0.8).setDepth(15));
+      this.tweens.add({ targets: puff, alpha: 0, scale: 2.5, duration: 400, onComplete: () => puff.destroy() });
+    }
+  }
+
+  // ── Naruto B — Rasengan ───────────────────────────────────────────────────
+  onHeroRasengan({ x, y }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const spiral = add(this.add.circle(x, y, 35, 0x4fc3f7, 0.7).setDepth(15));
+    spiral.setStrokeStyle(5, 0xffffff, 0.9);
+    this.tweens.add({ targets: spiral, scaleX: 1.3, scaleY: 1.3, alpha: 0, duration: 300, onComplete: () => spiral.destroy() });
+  }
+
+  // ── Itachi A — Flammes ────────────────────────────────────────────────────
+  onHeroFlames({ x, y, angle, count, radius, durationMs }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    for (let i = 0; i < count; i++) {
+      const dist = 80 + i * 120;
+      const fx = x + Math.cos(angle) * dist;
+      const fy = y + Math.sin(angle) * dist;
+      const flame = add(this.add.circle(fx, fy, radius, 0xff2200, 0.25).setDepth(2));
+      flame.setStrokeStyle(3, 0xff6600, 0.9);
+      this.tweens.add({ targets: flame, alpha: { from: 0.35, to: 0.15 }, yoyo: true, repeat: durationMs / 500, duration: 500 });
+      this.time.delayedCall(durationMs, () => { if (flame.active) this.tweens.add({ targets: flame, alpha: 0, duration: 300, onComplete: () => flame.destroy() }); });
+    }
+  }
+
+  // ── Itachi B — Tsukuyomi ─────────────────────────────────────────────────
+  onHeroTsukuyomi({ x, y, radius, durationMs }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const ring = add(this.add.circle(x, y, radius, 0xce93d8, 0.18).setDepth(19));
+    ring.setStrokeStyle(4, 0xce93d8, 0.9);
+    const overlay = add(this.add.rectangle(960, 540, 1920, 1080, 0x330033, 0.2).setDepth(18));
+    this.tweens.add({ targets: overlay, alpha: 0, duration: durationMs, ease: 'Linear', onComplete: () => overlay.destroy() });
+    this.time.delayedCall(durationMs, () => { if (ring.active) ring.destroy(); });
+  }
+
+  // ── Goku A — Kamehameha ───────────────────────────────────────────────────
+  onHeroLaser({ x, y, angle, width, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const len = 1920;
+    const endX = x + Math.cos(angle) * len;
+    const endY = y + Math.sin(angle) * len;
+    const midX = (x + endX) / 2;
+    const midY = (y + endY) / 2;
+    const g = add(this.add.graphics().setDepth(25));
+    g.lineStyle(width * 3, 0xff8a65, 0.8);
+    g.beginPath(); g.moveTo(x, y); g.lineTo(endX, endY); g.strokePath();
+    g.lineStyle(width, 0xffffff, 1);
+    g.beginPath(); g.moveTo(x, y); g.lineTo(endX, endY); g.strokePath();
+    this.tweens.add({ targets: g, alpha: 0, duration: 500, onComplete: () => g.destroy() });
+    this.cameras.main.shake(300, 0.02);
+  }
+
+  // ── Goku B — Téléportation ────────────────────────────────────────────────
+  onHeroTeleport({ x, y, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const ring = add(this.add.circle(x, y, 30, ownerTeam === 'DEF' ? 0x00ffff : 0xff4500, 0.8).setDepth(20));
+    this.tweens.add({ targets: ring, alpha: 0, scaleX: 4, scaleY: 4, duration: 350, onComplete: () => ring.destroy() });
+  }
+
+  // ── Killua A — Godspeed ───────────────────────────────────────────────────
+  onHeroGodspeed({ id, durationMs, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const overlay = add(this.add.rectangle(960, 540, 1920, 1080, 0x81d4fa, 0.0).setDepth(18));
+    this.tweens.add({ targets: overlay, alpha: 0.08, duration: 200, yoyo: true, repeat: (durationMs / 400) - 1 });
+    this.time.delayedCall(durationMs, () => { if (overlay.active) overlay.destroy(); });
+  }
+
+  // ── Killua B — Palm Électrique ────────────────────────────────────────────
+  onHeroPalm({ x, y, radius }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const ring = add(this.add.circle(x, y, radius, 0x81d4fa, 0.3).setDepth(20));
+    ring.setStrokeStyle(4, 0xffffff, 1);
+    this.tweens.add({ targets: ring, alpha: 0, scale: 1.4, duration: 450, onComplete: () => ring.destroy() });
+    this.cameras.main.shake(150, 0.01);
+  }
+
+  // ── Luffy A — Haki Royal (EMP) ────────────────────────────────────────────
+  onHeroEmp({ x, y, radius, durationMs }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const ring = add(this.add.circle(x, y, 10, 0xffab91, 0.8).setDepth(20));
+    ring.setStrokeStyle(6, 0xff5722, 1);
+    this.tweens.add({ targets: ring, scaleX: radius / 10, scaleY: radius / 10, alpha: 0, duration: 600, onComplete: () => ring.destroy() });
+    // Icône silence sur les ennemis touchés (simple text)
+    const txt = add(this.add.text(x, y - 60, '🔇 SILENCE', { fontSize: '22px', color: '#ff5722', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(21));
+    this.time.delayedCall(2000, () => { this.tweens.add({ targets: txt, alpha: 0, duration: 400, onComplete: () => txt.destroy() }); });
+  }
+
+  // ── Luffy B — Gear 5 ─────────────────────────────────────────────────────
+  onHeroGear5({ id, durationMs, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const color = ownerTeam === 'DEF' ? 0x00ffcc : 0xff6600;
+    const txt = add(this.add.text(960, 200, '⚙️ GEAR 5!', {
+      fontSize: '48px', color: '#ffffff', stroke: '#ff6600', strokeThickness: 6, fontFamily: 'monospace'
+    }).setOrigin(0.5).setDepth(25));
+    this.tweens.add({ targets: txt, alpha: { from: 1, to: 0 }, y: txt.y - 60, duration: durationMs, ease: 'Linear', onComplete: () => txt.destroy() });
+    this.cameras.main.shake(200, 0.01);
   }
 
   onSoundEvent(type, x, y) {
@@ -506,14 +966,19 @@ export default class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: flash, alpha: 0, scale: 1.5, duration: 80 });
       this.time.delayedCall(100, () => flash.destroy());
     } else if (type === 'explosion') {
-      this.cameras.main.shake(150, 0.01);
-      const emitter = add(this.add.particles(x, y, 'explosion_particle', {
-        speed: { min: 50, max: 150 },
-        scale: { start: 1, end: 0 },
-        lifespan: 400,
-        quantity: 12
-      }));
-      this.time.delayedCall(450, () => emitter.destroy());
+      this.cameras.main.shake(200, 0.018);
+      if (this.anims.exists('boom')) {
+        const expl = add(this.add.sprite(x, y, 'explosion_frame_1').setDepth(20).setScale(2.5));
+        expl.play('boom');
+        expl.once('animationcomplete', () => expl.destroy());
+      } else {
+        const emitter = add(this.add.particles(x, y, 'explosion_particle', {
+          speed: { min: 50, max: 150 }, scale: { start: 1, end: 0 }, lifespan: 400, quantity: 12
+        }));
+        this.time.delayedCall(450, () => emitter.destroy());
+      }
+      const ring = add(this.add.circle(x, y, 10, 0xff8800, 0.9).setDepth(19));
+      this.tweens.add({ targets: ring, scaleX: 8, scaleY: 8, alpha: 0, duration: 350, onComplete: () => ring.destroy() });
     } else if (type === 'impact') {
       // Impact générique (sur sol / mur) : petit splash
       const baseEmitter = add(this.add.particles(x, y, 'projectile', {
@@ -630,15 +1095,24 @@ export default class GameScene extends Phaser.Scene {
   }
 
   refreshKillFeed() {
-    this.killFeedContainer.removeAll(true);
-    this.killFeed.forEach((entry, i) => {
-      const t = this.add.text(0, -i * 20, `${entry.killer} [${entry.weapon}] ${entry.victim}`, {
-        fontSize: '13px',
-        color: '#fff',
-        stroke: '#000',
-        strokeThickness: 2
-      }).setOrigin(1, 1);
-      this.killFeedContainer.add(t);
+    // Pool de 5 textes pré-créés — évite destruction + allocation à chaque kill
+    if (!this._killFeedPool) {
+      this._killFeedPool = [];
+      for (let i = 0; i < 5; i++) {
+        const t = this.add.text(0, -i * 20, '', {
+          fontSize: '13px',
+          color: '#fff',
+          stroke: '#000',
+          strokeThickness: 2
+        }).setOrigin(1, 1);
+        this.killFeedContainer.add(t);
+        this._killFeedPool.push(t);
+      }
+    }
+    this._killFeedPool.forEach((t, i) => {
+      const entry = this.killFeed[i];
+      t.setText(entry ? `${entry.killer} [${entry.weapon}] ${entry.victim}` : '');
+      t.setY(-i * 20);
     });
   }
 
@@ -651,33 +1125,60 @@ export default class GameScene extends Phaser.Scene {
       sprite.y += (entry.targetY - sprite.y) * LERP_FACTOR;
       sprite.rotation = Phaser.Math.Angle.RotateTo(sprite.rotation, entry.targetRot, 0.12);
       entry.glow.setPosition(sprite.x, sprite.y);
+      if (entry.shadow) entry.shadow.setPosition(sprite.x + 3, sprite.y + 5);
       if (entry.weaponLine) {
         entry.weaponLine.setPosition(sprite.x, sprite.y);
         entry.weaponLine.setRotation(entry.targetRot);
       }
       if (entry.healthBar) entry.healthBar.setPosition(sprite.x, sprite.y - 28);
 
-      const moving = Math.hypot(sprite.x - prevX, sprite.y - prevY) > 0.3;
-      // Wobble léger pendant le mouvement
-      if (moving && !entry.isWobbling) {
-        entry.isWobbling = true;
-        this.tweens.add({
-          targets: sprite,
-          scaleX: 1.02,
-          scaleY: 0.98,
-          duration: 120,
-          yoyo: true,
-          repeat: 2,
-          onComplete: () => {
-            entry.isWobbling = false;
-            if (!entry.heroId || entry.heroId !== 'gojo') {
-              sprite.setScale(1);
+      const speed = Math.hypot(sprite.x - prevX, sprite.y - prevY);
+      const moving = speed > 0.3;
+
+      // ── Animation de pose + bob procédural ─────────────────────────────
+      if (entry.usesKenney && !entry.heroId) {
+        const nowMs = this.game.loop.time;
+        const WALK_MS = 180; // ~5.5 fps, cycle 2 frames
+
+        if (moving) {
+          // Bob vertical : rebond à chaque pas
+          entry.stepPhase += speed * 0.32;
+          const tilt  = Math.sin(entry.stepPhase) * 0.05;       // ±3° de balancement
+          const scaleB = 1 + Math.abs(Math.sin(entry.stepPhase)) * 0.045;
+          sprite.rotation = entry.targetRot + tilt;
+          sprite.setScale(scaleB);
+
+          // Swap texture gun ↔ hold (offset par slot = joueurs désynchronisés)
+          const offset = (entry.slot * 83) % WALK_MS;
+          const walkFrame = Math.floor((nowMs + offset) / WALK_MS) % 2 === 0 ? 'gun' : 'hold';
+          // Ne pas écraser une pose de tir encore active
+          const shootPoseActive = entry._shootUntil && nowMs < entry._shootUntil;
+          if (!shootPoseActive && entry._poseState !== walkFrame) {
+            entry._poseState = walkFrame;
+            const texKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_${walkFrame}`;
+            if (this.textures.exists(texKey)) {
+              sprite.setTexture(texKey);
+              sprite.setDisplaySize(52, 52);
             }
           }
-        });
+        } else {
+          // Idle : pose stand + reset (sauf si tir/reload encore actif)
+          sprite.rotation = entry.targetRot;
+          sprite.setScale(1);
+          const specialActive = (entry._shootUntil && nowMs < entry._shootUntil) ||
+                                (entry._reloadUntil && nowMs < entry._reloadUntil);
+          if (!specialActive && entry._poseState !== 'gun') {
+            entry._poseState = 'gun';
+            const texKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_gun`;
+            if (this.textures.exists(texKey)) {
+              sprite.setTexture(texKey);
+              sprite.setDisplaySize(52, 52);
+            }
+          }
+        }
       }
 
-      // Particules de poussière sous les pieds
+      // ── Particules de poussière sous les pieds ──────────────────────────
       let emitter = this.playerDustEmitters.get(entry);
       if (!emitter) {
         emitter = this.add.particles(sprite.x, sprite.y + 18, 'projectile', {
@@ -694,7 +1195,8 @@ export default class GameScene extends Phaser.Scene {
         this.playerDustEmitters.set(entry, emitter);
       }
       emitter.setPosition(sprite.x, sprite.y + 18);
-      emitter.on = moving;
+      if (moving && !emitter.emitting) emitter.start();
+      else if (!moving && emitter.emitting) emitter.stop();
     }
     for (const [, entry] of this.streakDogs) {
       if (entry.sprite && entry.targetX !== undefined) {
@@ -751,4 +1253,24 @@ export default class GameScene extends Phaser.Scene {
       }
     }
   }
+
+  /** Slot déterministe 0-3 pour choisir le sprite personnage */
+  _charSlot(id) {
+    let h = 0;
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) & 0xffff;
+    return h % 4;
+  }
+
+  /** Crée l'animation d'explosion à partir des frames Kenney */
+  _registerExplosionAnim() {
+    if (!this.textures.exists('explosion_frame_1')) return;
+    if (this.anims.exists('boom')) return;
+    this.anims.create({
+      key: 'boom',
+      frames: [1,2,3,4,5].map(i => ({ key: `explosion_frame_${i}` })),
+      frameRate: 14,
+      repeat: 0
+    });
+  }
 }
+

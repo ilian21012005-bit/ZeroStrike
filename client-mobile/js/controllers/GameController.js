@@ -37,7 +37,8 @@ const shopWeaponsEl = document.getElementById('shop-weapons');
 const actionBtn = document.getElementById('action-btn');
 const heroRosterEl = document.getElementById('hero-roster');
 const heroGridEl = document.getElementById('hero-grid');
-const heroPowerBtn = document.getElementById('hero-power-btn');
+const heroPowerBtn  = document.getElementById('hero-power-btn');
+const heroPowerBBtn = document.getElementById('hero-power-b-btn');
 
 let leftStick = null;
 let rightStick = null;
@@ -63,8 +64,14 @@ const mobileLobbySettingsEl = document.getElementById('mobile-lobby-settings');
 const mobileLobbyMapsEl = document.getElementById('mobile-lobby-maps');
 const mobileStartBtn = document.getElementById('mobile-start-btn');
 const mobileParamsBtn = document.getElementById('mobile-params-btn');
+const mobileQuitBtn = document.getElementById('mobile-quit-btn');
 
 let isHost = false;
+let currentRoundState = 'LOBBY';
+let myHeroId = null; // héros sélectionné par ce joueur
+
+// Héros avec pouvoir B défini
+const HEROES_WITH_B_POWER = new Set(['gojo', 'jotaro', 'itachi', 'goku', 'killua', 'luffy', 'naruto', 'dio']);
 
 function updateUI(data) {
   if (data.health !== undefined && healthEl) healthEl.textContent = Math.max(0, data.health);
@@ -74,6 +81,7 @@ function updateUI(data) {
     currentMoney = data.money;
     if (moneyEl) moneyEl.textContent = `$${data.money}`;
     if (shopMoneyEl) shopMoneyEl.textContent = `$${data.money}`;
+    updateHeroRosterUI(); // recalcule l'abordabilité des héros
   }
   if (data.currentWeapon !== undefined) currentWeapon = data.currentWeapon;
   if (data.killstreak !== undefined) currentKillstreak = data.killstreak;
@@ -102,6 +110,20 @@ function refreshStreakUI() {
     streakDroneBtn.classList.toggle('ready', streakAvailable.DRONE);
   }
   if (bombardmentZonesEl) bombardmentZonesEl.classList.add('hidden');
+}
+
+function refreshHeroPowerButtons() {
+  const hasHero = !!myHeroId;
+  if (heroPowerBtn) heroPowerBtn.classList.toggle('hidden', !hasHero);
+  const hasBPower = hasHero && HEROES_WITH_B_POWER.has(myHeroId);
+  if (heroPowerBBtn) heroPowerBBtn.classList.toggle('hidden', !hasBPower);
+  if (heroPowerBtn && myHeroId) {
+    const heroName = myHeroId.charAt(0).toUpperCase() + myHeroId.slice(1);
+    heroPowerBtn.textContent = `${heroName.toUpperCase()} A`;
+    if (hasBPower) heroPowerBBtn.textContent = `${heroName.toUpperCase()} B`;
+  } else if (heroPowerBtn) {
+    heroPowerBtn.textContent = 'POUVOIR A';
+  }
 }
 
 function refreshShopButtons() {
@@ -146,8 +168,8 @@ function initJoysticks(socket) {
     if (!socket?.connected) return;
     const rawAngle = (data.angle?.radian != null) ? data.angle.radian : 0;
     const angle = -rawAngle;
-    const rawForce = data.distance ?? data.force ?? 0;
-    const force = Math.min(Math.max(0, Number(rawForce)), 1);
+    // data.force est déjà normalisé 0-1 par nipplejs (data.distance est en pixels)
+    const force = Math.min(Math.max(0, Number(data.force ?? 0)), 1);
     socket.emit('input_move', { angle, force });
   });
 
@@ -240,6 +262,9 @@ function updateHeroRosterUI() {
     const hero = HEROES_ROSTER.find((h) => h.id === heroId);
     const isLocked = !!lockedHeroes[heroId];
     const tooExpensive = hero && hero.cost > currentMoney;
+    // .locked = héros pris par quelqu'un (affiche "PRIS")
+    card.classList.toggle('locked', isLocked);
+    // .disabled = grisé (trop cher ou pris) mais sans texte "PRIS"
     card.classList.toggle('disabled', isLocked || tooExpensive);
   });
 }
@@ -277,6 +302,11 @@ function initButtons(socket) {
   heroPowerBtn?.addEventListener('pointerdown', (e) => {
     e?.preventDefault();
     socket?.emit('input_action', { type: 'HERO_POWER', data: {} });
+  }, { passive: false });
+
+  heroPowerBBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    socket?.emit('input_action', { type: 'HERO_POWER_B', data: {} });
   }, { passive: false });
 
   buildShopWeapons(socket);
@@ -339,12 +369,25 @@ function setupSocketListeners(socket) {
   });
   socket.on('sync_roster', (payload) => {
     lockedHeroes = payload?.lockedHeroes || {};
+    // Déduire notre héros en cherchant notre socket.id dans lockedHeroes
+    myHeroId = null;
+    for (const [hId, pId] of Object.entries(lockedHeroes)) {
+      if (pId === socket.id) { myHeroId = hId; break; }
+    }
     updateHeroRosterUI();
+    refreshHeroPowerButtons();
   });
   socket.on('lobby_state', (state) => {
     if (!state) return;
     const { roundState, maps, voteCounts, hostId, settings } = state;
-    isHost = hostId && hostId === socket.id;
+    isHost = !!(hostId && hostId === socket.id);
+    currentRoundState = roundState;
+
+    // Bouton quitter : visible hors lobby (host seulement)
+    if (mobileQuitBtn) {
+      const inGame = roundState !== 'LOBBY' && roundState !== 'MATCH_OVER';
+      mobileQuitBtn.classList.toggle('hidden', !(inGame && isHost));
+    }
 
     if (roundState === 'LOBBY') {
       mobileLobbyEl?.classList.remove('hidden');
@@ -357,8 +400,15 @@ function setupSocketListeners(socket) {
       mobileLobbySettingsEl.textContent =
         `Mode: ${settings.mode || 'SND'} | BO${settings.roundsToWin} | ` +
         `Manche: ${settings.roundDuration}s | Achat: ${settings.buyPhaseDuration}s | ` +
-        `Bombe: ${settings.bombTimer}s | $Start: ${settings.startingMoney}` +
-        (settings.enablePowerUps ? ' | Power-ups ON' : ' | Power-ups OFF');
+        `$Start: ${settings.startingMoney}` +
+        (settings.enablePowerUps ? ' | Power-ups ON' : '');
+      // Synchroniser le panel paramètres avec les valeurs actuelles
+      if (sMode)     sMode.value     = settings.mode || 'SND';
+      if (sRounds)   sRounds.value   = settings.roundsToWin ?? 3;
+      if (sRoundDur) sRoundDur.value = settings.roundDuration ?? 115;
+      if (sBuy)      sBuy.value      = settings.buyPhaseDuration ?? 15;
+      if (sMoney)    sMoney.value    = settings.startingMoney ?? 800;
+      if (sPowerups) sPowerups.value = settings.enablePowerUps ? '1' : '0';
     }
 
     if (mobileLobbyMapsEl && Array.isArray(maps)) {
@@ -408,12 +458,59 @@ export function initGameController(socket, initialUI) {
     socket.emit('start_game');
   }, { passive: false });
 
+  const settingsPanel = document.getElementById('settings-panel');
+  const sApply   = document.getElementById('s-apply');
+  const sCancel  = document.getElementById('s-cancel');
+  const sMode    = document.getElementById('s-mode');
+  const sRounds  = document.getElementById('s-rounds');
+  const sRoundDur = document.getElementById('s-round-dur');
+  const sBuy     = document.getElementById('s-buy');
+  const sMoney   = document.getElementById('s-money');
+  const sPowerups = document.getElementById('s-powerups');
+
   mobileParamsBtn?.addEventListener('pointerdown', (e) => {
     e?.preventDefault();
     if (!isHost) return;
-    const mode = prompt('Mode: SND ou DM ?', 'DM');
-    if (!mode) return;
-    const upper = mode.toUpperCase();
-    socket.emit('update_settings', { mode: upper === 'DM' ? 'DM' : 'SND' });
+    settingsPanel?.classList.remove('hidden');
+  }, { passive: false });
+
+  sCancel?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    settingsPanel?.classList.add('hidden');
+  }, { passive: false });
+
+  sApply?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    const data = {
+      mode:            sMode?.value || 'SND',
+      roundsToWin:     parseInt(sRounds?.value) || 3,
+      roundDuration:   parseInt(sRoundDur?.value) || 115,
+      buyPhaseDuration: parseInt(sBuy?.value) || 15,
+      startingMoney:   parseInt(sMoney?.value) || 800,
+      enablePowerUps:  sPowerups?.value === '1'
+    };
+    socket.emit('update_settings', data);
+    settingsPanel?.classList.add('hidden');
+  }, { passive: false });
+
+  // Bouton QUITTER LA PARTIE (host mobile uniquement)
+  let quitTaps = 0;
+  let quitTimer = null;
+  mobileQuitBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    if (!isHost || currentRoundState === 'LOBBY') return;
+    quitTaps++;
+    if (quitTaps === 1) {
+      mobileQuitBtn.textContent = 'CONFIRMER?';
+      quitTimer = setTimeout(() => {
+        quitTaps = 0;
+        mobileQuitBtn.textContent = '✕ QUITTER';
+      }, 3000);
+    } else if (quitTaps >= 2) {
+      clearTimeout(quitTimer);
+      quitTaps = 0;
+      mobileQuitBtn.textContent = '✕ RETOUR...';
+      socket.emit('force_lobby');
+    }
   }, { passive: false });
 }

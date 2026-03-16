@@ -1,6 +1,18 @@
 /**
- * Service : logique de partie (rounds, bombe, scores, kill feed, broadcast état)
- * Orchestre PlayerService et ProjectileService + stats (classement SQLite)
+ * GameService — Noyau de logique de partie.
+ *
+ * Responsabilités :
+ *   - Cycle de vie de la partie (LOBBY → BUY_PHASE → ACTION_PHASE → ROUND_END → MATCH_OVER)
+ *   - Gestion des rounds, de la bombe, des scores et du kill feed
+ *   - Orchestration de PlayerService, ProjectileService, PowerUpManager
+ *   - Killstreaks (bombardement, mini-drones, drone tueur)
+ *   - Système de héros (sélection, verrouillage, pouvoirs actifs)
+ *   - Persistance des stats via LeaderboardService (SQLite)
+ *
+ * Convention :
+ *   - Méthodes préfixées `on` → handlers d'événements Socket.io
+ *   - Méthodes préfixées `tick` → appelées à 60 TPS par GameLoopService
+ *   - Méthodes préfixées `_` → utilitaires internes
  */
 import { PlayerService } from './PlayerService.js';
 import { ProjectileService } from './ProjectileService.js';
@@ -16,12 +28,23 @@ import {
   STREAK_DOGS_COUNT, STREAK_DOGS_SPEED, STREAK_DOGS_DAMAGE, STREAK_DOGS_BITE_COOLDOWN_MS, STREAK_DOGS_LIFETIME_SEC,
   STREAK_MINI_DRONE_HP, STREAK_DRONE_SPEED, STREAK_DRONE_DAMAGE, STREAK_DRONE_FIRE_COOLDOWN_MS, STREAK_DRONE_LIFETIME_SEC, STREAK_DRONE_RADIUS, STREAK_DRONE_HP,
   PLAYER_MAX_HEALTH,
-  GOJO_FREEZE_DURATION_MS,
-  SUKUNA_ZONE_RADIUS,
-  SUKUNA_ZONE_DURATION_SEC,
-  SUKUNA_ZONE_DPS
+  GOJO_FREEZE_DURATION_MS, GOJO_VIOLET_DAMAGE, GOJO_VIOLET_RADIUS, GOJO_VIOLET_SPEED,
+  SUKUNA_ZONE_RADIUS, SUKUNA_ZONE_DURATION_SEC, SUKUNA_ZONE_DPS,
+  TOJI_SPEED_MULT,
+  JOTARO_DASH_DIST, JOTARO_STUN_RADIUS, JOTARO_STUN_DURATION_MS,
+  JOTARO_WARUDO_RADIUS, JOTARO_WARUDO_DURATION_MS,
+  DIO_WARUDO_DURATION_MS, DIO_KNIFE_COUNT,
+  NARUTO_CLONE_COUNT, NARUTO_CLONE_SPEED, NARUTO_CLONE_LIFETIME_SEC,
+  NARUTO_CLONE_EXPLODE_RADIUS, NARUTO_CLONE_EXPLODE_DAMAGE,
+  NARUTO_RASENGAN_DAMAGE, NARUTO_RASENGAN_SPEED, NARUTO_RASENGAN_RADIUS,
+  ITACHI_FLAME_COUNT, ITACHI_FLAME_RADIUS, ITACHI_FLAME_DURATION_SEC, ITACHI_FLAME_DPS,
+  ITACHI_REVERSE_RADIUS, ITACHI_REVERSE_DURATION_MS,
+  GOKU_LASER_DAMAGE, GOKU_LASER_WIDTH,
+  KILLUA_GODSPEED_DURATION_MS, KILLUA_TRAIL_RADIUS, KILLUA_TRAIL_DAMAGE, KILLUA_TRAIL_LIFETIME_MS,
+  KILLUA_PALM_RADIUS, KILLUA_PALM_DAMAGE, KILLUA_PALM_STUN_MS,
+  LUFFY_EMP_RADIUS, LUFFY_EMP_DURATION_MS,
+  LUFFY_GEAR5_DURATION_MS, LUFFY_GEAR5_RADIUS_MULT
 } from '../config/constants.js';
-import { circleCollision } from '../utils/physics.js';
 import * as LeaderboardService from '../database/LeaderboardService.js';
 
 const COUNTDOWN_SEC = 5;
@@ -61,7 +84,7 @@ export class GameService {
       roundDuration: ROUND_DURATION,
       buyPhaseDuration: BUY_PHASE_DURATION,
       bombTimer: BOMB_TIMER,
-      startingMoney: 800,
+      startingMoney: 2500,
       moneyWin: MONEY_WIN,
       moneyLoss: MONEY_LOSS,
       moneyKill: MONEY_KILL,
@@ -75,36 +98,20 @@ export class GameService {
     this.lockedHeroes = {};
     /** Zones de héros (ex. Sukuna) actives : DoT de zone */
     this.heroZones = [];
+    this._autoResetTimeout = null;
+    /** Handles des setTimeout de respawn — pour annulation sur forceBackToLobby */
+    this._respawnTimeouts = new Set();
+    /** Entités héros IA */
+    this.narutoClones  = []; // { id, x, y, ownerId, ownerTeam, spawnAt, health }
+    this.killuaTrails  = []; // { id, x, y, expiresAt, ownerId, ownerTeam }
+    this._heroEntityId = 0;
   }
 
-  async init() {
-    this.currentMapData = await getMapData(this.currentMapId);
+  init() {
+    this.currentMapData = getMapData(this.currentMapId);
     this.walls = this.currentMapData.walls || [];
     this.powerUpManager = new PowerUpManager(this.displayNamespace, this.currentMapData);
     this.roundKills = { ATT: 0, DEF: 0 };
-    // #region agent log
-    fetch('http://127.0.0.1:7537/ingest/1c900405-0250-4c6a-b14d-5e00d02662f4', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Debug-Session-Id': '862d81'
-      },
-      body: JSON.stringify({
-        sessionId: '862d81',
-        runId: 'initial',
-        hypothesisId: 'H3',
-        location: 'server/services/GameService.js:71-76',
-        message: 'game_init',
-        data: {
-          currentMapId: this.currentMapId,
-          hasMapData: !!this.currentMapData,
-          wallsCount: this.walls.length,
-          hasPowerUpManager: !!this.powerUpManager
-        },
-        timestamp: Date.now()
-      })
-    }).catch(() => {});
-    // #endregion
   }
 
   onDisplayConnect(socket) {
@@ -152,7 +159,7 @@ export class GameService {
         }
 
         this.currentMapId = chosenId;
-        this.currentMapData = await getMapData(chosenId);
+        this.currentMapData = getMapData(chosenId);
         this.walls = this.currentMapData.walls || [];
         if (this.powerUpManager) {
           this.powerUpManager.setMap(this.currentMapData);
@@ -237,6 +244,46 @@ export class GameService {
     this.displayConnected = false;
   }
 
+  /**
+   * Force le retour immédiat au lobby (host display ou host mobile).
+   * Utilisé via le bouton "QUITTER LA PARTIE".
+   */
+  forceBackToLobby(requesterId = null) {
+    if (this.roundState === 'LOBBY') return;
+    console.log(`[GameService] Force retour lobby demandé par: ${requesterId || 'système'}`);
+    // Annuler tous les timeouts en cours (compte à rebours + respawns)
+    if (this._countdownTimeout) { clearTimeout(this._countdownTimeout); this._countdownTimeout = null; }
+    for (const h of this._respawnTimeouts) clearTimeout(h);
+    this._respawnTimeouts.clear();
+    this.streakDogs = [];
+    this.streakDrone = null;
+    this.pendingBombardment = null;
+    this.heroZones = [];
+    this.narutoClones = [];
+    this.killuaTrails = [];
+    this.projectileService.clear();
+    this.backToLobby();
+  }
+
+  /**
+   * Vérifie si la partie doit être auto-annulée (0 joueurs pendant la partie).
+   * Appelé à chaque déconnexion de joueur.
+   */
+  _checkAutoReset() {
+    if (this.roundState === 'LOBBY' || this.roundState === 'MATCH_OVER') return;
+    const players = this.playerService.getAll();
+    if (players.length === 0) {
+      console.log('[GameService] Tous les joueurs ont quitté – retour automatique au lobby dans 5s');
+      if (this._autoResetTimeout) clearTimeout(this._autoResetTimeout);
+      this._autoResetTimeout = setTimeout(() => {
+        if (this.playerService.getAll().length === 0 && this.roundState !== 'LOBBY') {
+          this.forceBackToLobby('auto-reset');
+        }
+        this._autoResetTimeout = null;
+      }, 5000);
+    }
+  }
+
   onPlayerJoin(socket, { name, team }) {
     const validTeam = team === 'ATT' ? 'ATT' : 'DEF';
     const player = this.playerService.add(socket.id, name || 'Joueur', validTeam);
@@ -267,6 +314,8 @@ export class GameService {
       money: player.money, ammo: player.ammo, ammoReserve: player.ammoReserve, isDead: false, currentWeapon: player.currentWeapon, roundState: this.roundState,
       killstreak: 0, streakAvailable: this.getStreakAvailable(player), health: player.health, maxHealth: player.maxHealth
     });
+    // Envoyer le roster héros actuel au joueur qui vient de rejoindre
+    socket.emit('sync_roster', { lockedHeroes: this.lockedHeroes });
   }
 
   onHeroSelect(socketId, { heroId }) {
@@ -283,8 +332,15 @@ export class GameService {
 
     player.money -= hero.cost;
     player.heroId = hero.id;
-    player.heroPowerUsed = false;
+    player.heroPowerUsed  = false;
+    player.heroPowerBUsed = false;
     this.lockedHeroes[hero.id] = player.id;
+
+    // Toji : passif permanent — vitesse double dès la sélection
+    if (hero.id === 'toji') {
+      player.baseSpeed = 200 * TOJI_SPEED_MULT;
+      player.speed = player.baseSpeed;
+    }
 
     const socket = this.mobileNamespace.sockets.get(socketId);
     if (socket) {
@@ -301,19 +357,29 @@ export class GameService {
   }
 
   onInputMove(socketId, data) {
-    if (this.roundState !== 'ACTION_PHASE') return; // joueurs figés en BUY_PHASE / ROUND_END
+    if (this.roundState !== 'ACTION_PHASE') return;
     if (!data || typeof data !== 'object') return;
     const player = this.playerService.get(socketId);
     const now = Date.now();
-    if (player && player.frozenUntil && player.frozenUntil > now) return;
-    const angle = Number(data.angle);
+    if (!player) return;
+    if (player.frozenUntil > now) return;
+    if (player.stunUntil > now) {
+      this.playerService.updateInputMove(socketId, { angle: 0, force: 0 });
+      return;
+    }
+    let angle = Number(data.angle);
     const force = Math.max(0, Math.min(1, Number(data.force) || 0));
+    // Itachi Tsukuyomi — contrôles inversés
+    if (player.reversedUntil > now) angle = angle + Math.PI;
     this.playerService.updateInputMove(socketId, { angle: isNaN(angle) ? 0 : angle, force });
   }
 
   onInputAim(socketId, { angle }) {
     const player = this.playerService.get(socketId);
-    if (player && !player.isDead) player.rot = angle;
+    if (!player || player.isDead) return;
+    const now = Date.now();
+    if (player.frozenUntil && player.frozenUntil > now) return;
+    player.rot = angle;
   }
 
   onInputAction(socketId, { type, data }) {
@@ -321,7 +387,7 @@ export class GameService {
     if (!player || player.isDead) return;
     if (type !== 'RELOAD' && this.roundState !== 'ACTION_PHASE') return; // PLANT/DEFUSE/SHOOT uniquement en ACTION_PHASE
     const now = Date.now();
-    if (player.frozenUntil && player.frozenUntil > now) return;
+    if (player.frozenUntil > now) return;
 
     const socket = this.mobileNamespace.sockets.get(socketId);
     if (!socket) return;
@@ -330,6 +396,8 @@ export class GameService {
 
     switch (type) {
       case 'SHOOT': {
+        // Silence (Luffy A) — impossible de tirer
+        if (player.silencedUntil > now) break;
         if (now - (player.lastShotAt || 0) < weapon.fireCooldownMs) break;
         player.lastShotAt = now;
 
@@ -387,7 +455,10 @@ export class GameService {
         }
         break;
       case 'HERO_POWER':
-        this.activateHeroPower(player);
+        this.activateHeroPower(player, 'A');
+        break;
+      case 'HERO_POWER_B':
+        this.activateHeroPower(player, 'B');
         break;
       default:
         break;
@@ -462,7 +533,10 @@ export class GameService {
     if (wasHost) {
       const remaining = this.playerService.getAll();
       this.hostId = remaining.length ? remaining[0].id : null;
+      // Notifier les mobiles du nouvel hôte
+      if (this.hostId) this.broadcastState();
     }
+    this._checkAutoReset();
   }
 
   tick(dt) {
@@ -496,11 +570,15 @@ export class GameService {
       } else {
         this.endRound('DEF');
       }
+      return; // Empêche l'évaluation des autres conditions dans le même tick
     }
 
     if (this.bomb?.planted) {
       this.bomb.timer -= dt;
-      if (this.bomb.timer <= 0) this.endRound('ATT');
+      if (this.bomb.timer <= 0) {
+        this.endRound('ATT');
+        return;
+      }
     }
 
     const allPlayers = this.playerService.getAll();
@@ -537,20 +615,24 @@ export class GameService {
       this.handlePowerUpPickups();
     }
     this.tickHeroZones(dt);
+    this.tickNarutoClones(dt);
+    this.tickKilluaTrails();
+    this.tickGiantExpiry();
     this.tickStreakDogs(dt);
     this.tickStreakDrone(dt);
 
-    const playersList = allPlayers;
-    if (this.settings.mode !== 'DM' && playersList.length > 0) {
+    if (this.settings.mode !== 'DM' && allPlayers.length > 0) {
       const defAlive = this.playerService.getAliveByTeam('DEF').length;
       const attAlive = this.playerService.getAliveByTeam('ATT').length;
-      if (defAlive === 0) this.endRound('ATT');
-      if (attAlive === 0 && !this.bomb?.planted) this.endRound('DEF');
+      if (defAlive === 0) { this.endRound('ATT'); return; }
+      if (attAlive === 0 && !this.bomb?.planted) { this.endRound('DEF'); return; }
     }
   }
 
   onProjectileHit(target, damage, killerId, weaponName = 'Rifle') {
     const now = Date.now();
+    // Killua Godspeed — invincible
+    if (target.invincibleUntil > now) return;
     const killer = this.playerService.get(killerId);
     let finalDamage = damage;
     // Boost de dégâts
@@ -775,7 +857,8 @@ export class GameService {
   }
 
   scheduleRespawn(playerId, delayMs = 2000) {
-    setTimeout(() => {
+    const handle = setTimeout(() => {
+      this._respawnTimeouts.delete(handle);
       if (this.roundState !== 'ACTION_PHASE' || !this.currentMapData) return;
       const player = this.playerService.get(playerId);
       if (!player || !player.isDead) return;
@@ -803,6 +886,7 @@ export class GameService {
       }
       this.broadcastState();
     }, delayMs);
+    this._respawnTimeouts.add(handle);
   }
 
   handlePowerUpPickups() {
@@ -810,10 +894,12 @@ export class GameService {
     const players = this.playerService.getAll().filter((p) => !p.isDead);
     if (!players.length) return;
     const now = Date.now();
+    // Snapshot de la liste avant modifications (évite spread à chaque joueur)
+    const powerUps = this.powerUpManager.powerUps.slice();
     for (const player of players) {
       const hasMagnet = player.magnetUntil && player.magnetUntil > now;
       const radiusSq = hasMagnet ? 90 * 90 : 40 * 40;
-      for (const pu of [...this.powerUpManager.powerUps]) {
+      for (const pu of powerUps) {
         const dx = pu.x - player.x;
         const dy = pu.y - player.y;
         const d2 = dx * dx + dy * dy;
@@ -902,7 +988,7 @@ export class GameService {
     const roundsToWin = this.settings.roundsToWin ?? ROUNDS_TO_WIN;
     if (this.scores.ATT === roundsToWin || this.scores.DEF === roundsToWin) {
       this.roundState = 'MATCH_OVER';
-      this.displayNamespace.emit('match_end', { winner: this.scores.ATT === ROUNDS_TO_WIN ? 'ATT' : 'DEF', scores: this.scores });
+      this.displayNamespace.emit('match_end', { winner: this.scores.ATT === roundsToWin ? 'ATT' : 'DEF', scores: this.scores });
       this.broadcastState();
       setTimeout(() => this.backToLobby(), MATCH_OVER_DELAY_MS);
       return;
@@ -912,7 +998,11 @@ export class GameService {
     this.roundKills = { ATT: 0, DEF: 0 };
     this.phaseTime = ROUND_END_DURATION;
     this.lockedHeroes = {};
+    this.heroZones = [];
+    this.narutoClones = [];
+    this.killuaTrails = [];
     this.respawnAllPlayers();
+    this.syncHeroRoster();
     this.emitGamePhaseToMobiles();
     this.broadcastState();
   }
@@ -926,7 +1016,7 @@ export class GameService {
     this.lockedHeroes = {};
     const all = this.playerService.getAll();
     for (const p of all) {
-      p.money = this.settings.startingMoney ?? 800;
+      p.money = this.settings.startingMoney ?? 2500;
       p.currentWeapon = 'PISTOL';
       const w = getWeapon(p.currentWeapon);
       p.ammo = w.magSize;
@@ -943,6 +1033,17 @@ export class GameService {
       p.ghostUntil = 0;
       p.magnetUntil = 0;
       p.heroId = null;
+      p.heroPowerUsed  = false;
+      p.heroPowerBUsed = false;
+      p.frozenUntil    = 0;
+      p.stunUntil      = 0;
+      p.silencedUntil  = 0;
+      p.reversedUntil  = 0;
+      p.invincibleUntil = 0;
+      p.giantUntil     = 0;
+      p.baseSpeed      = 200;
+      p.speed          = 200;
+      p.radius         = p.baseRadius ?? 16;
       const socket = this.mobileNamespace.sockets.get(p.id);
       if (socket) socket.emit('ui_update', { money: p.money, ammo: p.ammo, ammoReserve: p.ammoReserve, isDead: false, currentWeapon: p.currentWeapon, roundState: 'LOBBY', killstreak: 0, streakAvailable: this.getStreakAvailable(p), health: p.health, maxHealth: p.maxHealth });
     }
@@ -972,7 +1073,19 @@ export class GameService {
       player.multishotUntil = 0;
       player.ricochetUntil = 0;
       player.ghostUntil = 0;
-      player.magnetUntil = 0;
+      player.magnetUntil    = 0;
+      player.heroId         = null;
+      player.heroPowerUsed  = false;
+      player.heroPowerBUsed = false;
+      player.frozenUntil    = 0;
+      player.stunUntil      = 0;
+      player.silencedUntil  = 0;
+      player.reversedUntil  = 0;
+      player.invincibleUntil = 0;
+      player.giantUntil     = 0;
+      player.baseSpeed      = 200;
+      player.speed          = 200;
+      player.radius         = player.baseRadius ?? 16;
       const points = player.team === 'DEF' ? spawnCTPoints : spawnTPoints;
       const teamPlayers = all.filter(p => p.team === player.team);
       const idx = teamPlayers.indexOf(player);
@@ -997,8 +1110,13 @@ export class GameService {
     this.phaseTime = this.settings.buyPhaseDuration ?? BUY_PHASE_DURATION;
     this.bomb = null;
     this.lockedHeroes = {};
+    this.heroZones = [];
+    this.narutoClones = [];
+    this.killuaTrails = [];
     this.respawnAllPlayers();
     this.emitGamePhaseToMobiles();
+    // Notifier tous les mobiles que le roster est réinitialisé
+    this.syncHeroRoster();
   }
 
   tickStreakDogs(dt) {
@@ -1057,7 +1175,10 @@ export class GameService {
         }
       }
     }
-    for (const dog of toRemove) this.streakDogs.splice(this.streakDogs.indexOf(dog), 1);
+    if (toRemove.length > 0) {
+      const removeSet = new Set(toRemove);
+      this.streakDogs = this.streakDogs.filter(d => !removeSet.has(d));
+    }
   }
 
   tickStreakDrone(dt) {
@@ -1151,7 +1272,9 @@ export class GameService {
       scores: this.scores,
       streakDogs: this.streakDogs.map(d => ({ id: d.id, x: d.x, y: d.y, ownerTeam: d.ownerTeam, health: d.health, maxHealth: STREAK_MINI_DRONE_HP })),
       streakDrone: this.streakDrone ? { id: this.streakDrone.id, x: this.streakDrone.x, y: this.streakDrone.y, ownerTeam: this.streakDrone.ownerTeam, health: this.streakDrone.health, maxHealth: STREAK_DRONE_HP } : null,
-      pendingBombardment: this.pendingBombardment ? { x: this.pendingBombardment.x, y: this.pendingBombardment.y } : null
+      pendingBombardment: this.pendingBombardment ? { x: this.pendingBombardment.x, y: this.pendingBombardment.y } : null,
+      narutoClones: this.narutoClones.map(c => ({ id: c.id, x: c.x, y: c.y, ownerTeam: c.ownerTeam, health: c.health })),
+      killuaTrails: this.killuaTrails.map(t => ({ id: t.id, x: t.x, y: t.y }))
     };
     if (this.roundState === 'LOBBY') {
       state.voteCounts = this.getVoteCounts();
@@ -1185,45 +1308,345 @@ export class GameService {
       lockedHeroes: this.lockedHeroes
     };
     this.mobileNamespace.emit('lobby_state', lobbyPayload);
-    this.syncHeroRoster();
   }
 
   syncHeroRoster() {
     this.mobileNamespace.emit('sync_roster', { lockedHeroes: this.lockedHeroes });
   }
 
-  activateHeroPower(player) {
-    if (!player || player.isDead || !player.heroId || player.heroPowerUsed) return;
+  activateHeroPower(player, variant = 'A') {
+    if (!player || player.isDead || !player.heroId) return;
     const now = Date.now();
-    if (player.heroId === 'gojo') {
-      player.heroPowerUsed = true;
-      const enemies = this.playerService.getAliveByTeam(player.team === 'DEF' ? 'ATT' : 'DEF');
-      for (const e of enemies) {
-        e.frozenUntil = Math.max(e.frozenUntil || 0, now + GOJO_FREEZE_DURATION_MS);
+    const enemyTeam = player.team === 'DEF' ? 'ATT' : 'DEF';
+    const enemies = this.playerService.getAliveByTeam(enemyTeam);
+
+    // ── Garde : pouvoir déjà utilisé ? ─────────────────────────────────────
+    if (variant === 'A' && player.heroPowerUsed) return;
+    if (variant === 'B' && player.heroPowerBUsed) return;
+
+    switch (player.heroId) {
+
+      // ── GOJO ─────────────────────────────────────────────────────────────
+      case 'gojo': {
+        if (variant === 'A') {
+          player.heroPowerUsed = true;
+          for (const e of enemies) e.frozenUntil = Math.max(e.frozenUntil, now + GOJO_FREEZE_DURATION_MS);
+          this.displayNamespace.emit('hero_freeze', { durationMs: GOJO_FREEZE_DURATION_MS });
+          this.displayNamespace.emit('sound_event', { type: 'powerup_collect', x: player.x, y: player.y });
+        } else {
+          // Violet Creux — orbe one-shot perçant
+          player.heroPowerBUsed = true;
+          const fakeWeapon = {
+            damage: GOJO_VIOLET_DAMAGE,
+            speed: GOJO_VIOLET_SPEED,
+            projectileRadius: GOJO_VIOLET_RADIUS,
+            pellets: 1,
+            name: 'VioletCreux'
+          };
+          this.projectileService.create(player.id, player.x, player.y, player.rot, player.team, fakeWeapon);
+          this.displayNamespace.emit('hero_violet', { x: player.x, y: player.y, angle: player.rot });
+          this.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+        }
+        break;
       }
-      this.displayNamespace.emit('hero_freeze', { durationMs: GOJO_FREEZE_DURATION_MS });
-      this.displayNamespace.emit('sound_event', { type: 'powerup_collect', x: player.x, y: player.y });
-    } else if (player.heroId === 'sukuna') {
-      player.heroPowerUsed = true;
-      const id = `sukuna_${Date.now()}`;
-      const durationMs = SUKUNA_ZONE_DURATION_SEC * 1000;
-      this.heroZones.push({
-        id,
-        ownerId: player.id,
-        team: player.team,
-        x: player.x,
-        y: player.y,
-        radius: SUKUNA_ZONE_RADIUS,
-        expiresAt: now + durationMs
-      });
-      this.displayNamespace.emit('hero_zone', {
-        type: 'sukuna',
-        x: player.x,
-        y: player.y,
-        radius: SUKUNA_ZONE_RADIUS,
-        durationMs
-      });
-      this.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+
+      // ── SUKUNA ───────────────────────────────────────────────────────────
+      case 'sukuna': {
+        if (variant !== 'A') break;
+        player.heroPowerUsed = true;
+        const durationMs = SUKUNA_ZONE_DURATION_SEC * 1000;
+        this.heroZones.push({
+          id: `sukuna_${++this._heroEntityId}`,
+          ownerId: player.id, team: player.team,
+          x: player.x, y: player.y,
+          radius: SUKUNA_ZONE_RADIUS,
+          expiresAt: now + durationMs,
+          type: 'sukuna'
+        });
+        this.displayNamespace.emit('hero_zone', { type: 'sukuna', x: player.x, y: player.y, radius: SUKUNA_ZONE_RADIUS, durationMs });
+        this.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+        break;
+      }
+
+      // ── TOJI — passif, pas de pouvoir actif (A inutile) ──────────────────
+      case 'toji':
+        break;
+
+      // ── JOTARO ───────────────────────────────────────────────────────────
+      case 'jotaro': {
+        if (variant === 'A') {
+          player.heroPowerUsed = true;
+          // Dash vers l'avant
+          const newX = player.x + Math.cos(player.rot) * JOTARO_DASH_DIST;
+          const newY = player.y + Math.sin(player.rot) * JOTARO_DASH_DIST;
+          player.x = Math.max(0, Math.min(1920, newX));
+          player.y = Math.max(0, Math.min(1080, newY));
+          // Stun des ennemis proches à la destination
+          for (const e of enemies) {
+            if (Math.hypot(e.x - player.x, e.y - player.y) < JOTARO_STUN_RADIUS) {
+              e.stunUntil = Math.max(e.stunUntil, now + JOTARO_STUN_DURATION_MS);
+            }
+          }
+          this.displayNamespace.emit('hero_dash', { x: player.x, y: player.y, ownerTeam: player.team });
+        } else {
+          // Za Warudo local — gel des ennemis dans un rayon
+          player.heroPowerBUsed = true;
+          for (const e of enemies) {
+            if (Math.hypot(e.x - player.x, e.y - player.y) < JOTARO_WARUDO_RADIUS) {
+              e.frozenUntil = Math.max(e.frozenUntil, now + JOTARO_WARUDO_DURATION_MS);
+            }
+          }
+          this.displayNamespace.emit('hero_warudo_local', { x: player.x, y: player.y, radius: JOTARO_WARUDO_RADIUS, durationMs: JOTARO_WARUDO_DURATION_MS });
+        }
+        break;
+      }
+
+      // ── DIO ───────────────────────────────────────────────────────────────
+      case 'dio': {
+        if (variant !== 'A') break;
+        player.heroPowerUsed = true;
+        // Gel global
+        for (const e of enemies) e.frozenUntil = Math.max(e.frozenUntil, now + DIO_WARUDO_DURATION_MS);
+        this.displayNamespace.emit('hero_freeze', { durationMs: DIO_WARUDO_DURATION_MS, color: 0xffee58 });
+        // 15 couteaux en arc 120°
+        const arcSpread = (2 * Math.PI) / 3; // 120°
+        for (let i = 0; i < DIO_KNIFE_COUNT; i++) {
+          const t = DIO_KNIFE_COUNT === 1 ? 0 : (i / (DIO_KNIFE_COUNT - 1) - 0.5);
+          const a = player.rot + t * arcSpread;
+          this.projectileService.create(player.id, player.x, player.y, a, player.team, {
+            damage: 40, speed: 700, projectileRadius: 8, pellets: 1, name: 'Couteau'
+          });
+        }
+        this.displayNamespace.emit('hero_dio_knives', { x: player.x, y: player.y, angle: player.rot });
+        break;
+      }
+
+      // ── NARUTO ────────────────────────────────────────────────────────────
+      case 'naruto': {
+        if (variant === 'A') {
+          player.heroPowerUsed = true;
+          // 2 clones IA
+          for (let i = 0; i < NARUTO_CLONE_COUNT; i++) {
+            const offAngle = player.rot + (i === 0 ? -0.5 : 0.5);
+            this.narutoClones.push({
+              id: `clone_${++this._heroEntityId}`,
+              x: player.x + Math.cos(offAngle) * 30,
+              y: player.y + Math.sin(offAngle) * 30,
+              ownerId: player.id, ownerTeam: player.team,
+              spawnAt: now, health: 50, exploded: false
+            });
+          }
+          this.displayNamespace.emit('hero_clones_spawn', { x: player.x, y: player.y, count: NARUTO_CLONE_COUNT, ownerTeam: player.team });
+        } else {
+          // Rasengan — projectile lent knockback
+          player.heroPowerBUsed = true;
+          this.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
+            damage: NARUTO_RASENGAN_DAMAGE, speed: NARUTO_RASENGAN_SPEED,
+            projectileRadius: NARUTO_RASENGAN_RADIUS, pellets: 1, name: 'Rasengan'
+          });
+          this.displayNamespace.emit('hero_rasengan', { x: player.x, y: player.y, angle: player.rot });
+        }
+        break;
+      }
+
+      // ── ITACHI ────────────────────────────────────────────────────────────
+      case 'itachi': {
+        if (variant === 'A') {
+          player.heroPowerUsed = true;
+          const durationMs = ITACHI_FLAME_DURATION_SEC * 1000;
+          // 3 zones en ligne
+          for (let i = 0; i < ITACHI_FLAME_COUNT; i++) {
+            const dist = 80 + i * 120;
+            this.heroZones.push({
+              id: `flame_${++this._heroEntityId}`,
+              ownerId: player.id, team: player.team,
+              x: player.x + Math.cos(player.rot) * dist,
+              y: player.y + Math.sin(player.rot) * dist,
+              radius: ITACHI_FLAME_RADIUS,
+              expiresAt: now + durationMs,
+              type: 'itachi_flame'
+            });
+          }
+          this.displayNamespace.emit('hero_flames', {
+            x: player.x, y: player.y, angle: player.rot,
+            count: ITACHI_FLAME_COUNT, radius: ITACHI_FLAME_RADIUS, durationMs
+          });
+        } else {
+          // Tsukuyomi — contrôles inversés
+          player.heroPowerBUsed = true;
+          for (const e of enemies) {
+            if (Math.hypot(e.x - player.x, e.y - player.y) < ITACHI_REVERSE_RADIUS) {
+              e.reversedUntil = Math.max(e.reversedUntil, now + ITACHI_REVERSE_DURATION_MS);
+            }
+          }
+          this.displayNamespace.emit('hero_tsukuyomi', { x: player.x, y: player.y, radius: ITACHI_REVERSE_RADIUS, durationMs: ITACHI_REVERSE_DURATION_MS });
+        }
+        break;
+      }
+
+      // ── GOKU ──────────────────────────────────────────────────────────────
+      case 'goku': {
+        if (variant === 'A') {
+          player.heroPowerUsed = true;
+          // Kamehameha — rayon qui touche tous les ennemis sur la trajectoire
+          const dir = { x: Math.cos(player.rot), y: Math.sin(player.rot) };
+          const hit = [];
+          for (const e of enemies) {
+            const ex = e.x - player.x;
+            const ey = e.y - player.y;
+            const proj = ex * dir.x + ey * dir.y;
+            if (proj < 0) continue;
+            const perpDist = Math.abs(ex * dir.y - ey * dir.x);
+            if (perpDist < GOKU_LASER_WIDTH) hit.push(e);
+          }
+          for (const e of hit) this.onProjectileHit(e, GOKU_LASER_DAMAGE, player.id, 'Kamehameha');
+          this.displayNamespace.emit('hero_laser', { x: player.x, y: player.y, angle: player.rot, width: GOKU_LASER_WIDTH, ownerTeam: player.team });
+          this.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+        } else {
+          // Téléportation instantanée
+          player.heroPowerBUsed = true;
+          let nearest = null, nearestDist = Infinity;
+          for (const e of enemies) {
+            const d = Math.hypot(e.x - player.x, e.y - player.y);
+            if (d < nearestDist) { nearestDist = d; nearest = e; }
+          }
+          if (nearest) {
+            const offsetAngle = Math.random() * Math.PI * 2;
+            player.x = nearest.x + Math.cos(offsetAngle) * 50;
+            player.y = nearest.y + Math.sin(offsetAngle) * 50;
+          }
+          this.displayNamespace.emit('hero_teleport', { x: player.x, y: player.y, ownerTeam: player.team });
+        }
+        break;
+      }
+
+      // ── KILLUA ────────────────────────────────────────────────────────────
+      case 'killua': {
+        if (variant === 'A') {
+          player.heroPowerUsed = true;
+          player.invincibleUntil = now + KILLUA_GODSPEED_DURATION_MS;
+          this.displayNamespace.emit('hero_godspeed', { id: player.id, durationMs: KILLUA_GODSPEED_DURATION_MS, ownerTeam: player.team });
+        } else {
+          // Palm Électrique — AoE stun
+          player.heroPowerBUsed = true;
+          for (const e of enemies) {
+            if (Math.hypot(e.x - player.x, e.y - player.y) < KILLUA_PALM_RADIUS) {
+              this.onProjectileHit(e, KILLUA_PALM_DAMAGE, player.id, 'ElectricPalm');
+              e.stunUntil = Math.max(e.stunUntil, now + KILLUA_PALM_STUN_MS);
+            }
+          }
+          this.displayNamespace.emit('hero_palm', { x: player.x, y: player.y, radius: KILLUA_PALM_RADIUS });
+          this.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+        }
+        break;
+      }
+
+      // ── LUFFY ─────────────────────────────────────────────────────────────
+      case 'luffy': {
+        if (variant === 'A') {
+          player.heroPowerUsed = true;
+          for (const e of enemies) {
+            if (Math.hypot(e.x - player.x, e.y - player.y) < LUFFY_EMP_RADIUS) {
+              e.silencedUntil = Math.max(e.silencedUntil, now + LUFFY_EMP_DURATION_MS);
+            }
+          }
+          this.displayNamespace.emit('hero_emp', { x: player.x, y: player.y, radius: LUFFY_EMP_RADIUS, durationMs: LUFFY_EMP_DURATION_MS });
+        } else {
+          // Gear 5 — rayon élargi pendant 6s
+          player.heroPowerBUsed = true;
+          player.giantUntil = now + LUFFY_GEAR5_DURATION_MS;
+          player.radius = (player.baseRadius ?? 16) * LUFFY_GEAR5_RADIUS_MULT;
+          this.displayNamespace.emit('hero_gear5', { id: player.id, durationMs: LUFFY_GEAR5_DURATION_MS, ownerTeam: player.team });
+        }
+        break;
+      }
+
+      default: break;
+    }
+  }
+
+  /** Expiration Gear 5 (Luffy B) */
+  tickGiantExpiry() {
+    const now = Date.now();
+    for (const p of this.playerService.getAll()) {
+      if (p.giantUntil > 0 && p.giantUntil <= now) {
+        p.giantUntil = 0;
+        p.radius = p.baseRadius ?? 16;
+      }
+    }
+  }
+
+  /** Tick IA des clones Naruto */
+  tickNarutoClones(dt) {
+    if (!this.narutoClones.length) return;
+    const now = Date.now();
+    const toRemove = [];
+    for (const clone of this.narutoClones) {
+      if (now - clone.spawnAt > NARUTO_CLONE_LIFETIME_SEC * 1000 || clone.exploded) {
+        toRemove.push(clone);
+        continue;
+      }
+      const enemies = this.playerService.getAliveByTeam(clone.ownerTeam === 'DEF' ? 'ATT' : 'DEF');
+      let nearest = null, nearestDist = Infinity;
+      for (const e of enemies) {
+        const d = Math.hypot(e.x - clone.x, e.y - clone.y);
+        if (d < nearestDist) { nearestDist = d; nearest = e; }
+      }
+      if (nearest) {
+        const dx = nearest.x - clone.x;
+        const dy = nearest.y - clone.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const move = Math.min(NARUTO_CLONE_SPEED * dt, dist);
+        clone.x += (dx / dist) * move;
+        clone.y += (dy / dist) * move;
+        if (nearestDist < NARUTO_CLONE_EXPLODE_RADIUS) {
+          // Explosion au contact
+          clone.exploded = true;
+          const owner = this.playerService.get(clone.ownerId);
+          if (owner) this.onProjectileHit(nearest, NARUTO_CLONE_EXPLODE_DAMAGE, clone.ownerId, 'CloneExplosion');
+          this.displayNamespace.emit('sound_event', { type: 'explosion', x: clone.x, y: clone.y });
+          toRemove.push(clone);
+        }
+      }
+    }
+    if (toRemove.length) {
+      const removeSet = new Set(toRemove);
+      this.narutoClones = this.narutoClones.filter(c => !removeSet.has(c));
+    }
+  }
+
+  /** Tick traînées électriques Killua */
+  tickKilluaTrails() {
+    const now = Date.now();
+    // Placer une nouvelle trace si le joueur est en Godspeed
+    for (const p of this.playerService.getAll()) {
+      if (p.invincibleUntil > now && (p.vx !== 0 || p.vy !== 0)) {
+        if (!p._lastTrailAt || now - p._lastTrailAt > 200) {
+          p._lastTrailAt = now;
+          this.killuaTrails.push({
+            id: `trail_${++this._heroEntityId}`,
+            x: p.x, y: p.y,
+            ownerId: p.id, ownerTeam: p.team,
+            expiresAt: now + KILLUA_TRAIL_LIFETIME_MS
+          });
+        }
+      }
+    }
+    // Dégâts des trails sur ennemis qui marchent dessus
+    const alive = this.playerService.getAll().filter(p => !p.isDead);
+    const expiredTrails = [];
+    for (const trail of this.killuaTrails) {
+      if (now >= trail.expiresAt) { expiredTrails.push(trail); continue; }
+      for (const p of alive) {
+        if (p.team === trail.ownerTeam) continue;
+        if (Math.hypot(p.x - trail.x, p.y - trail.y) < KILLUA_TRAIL_RADIUS + p.radius) {
+          this.onProjectileHit(p, KILLUA_TRAIL_DAMAGE, trail.ownerId, 'ElectricTrail');
+        }
+      }
+    }
+    if (expiredTrails.length) {
+      const rm = new Set(expiredTrails);
+      this.killuaTrails = this.killuaTrails.filter(t => !rm.has(t));
     }
   }
 
@@ -1234,15 +1657,14 @@ export class GameService {
     for (const zone of this.heroZones) {
       if (now >= zone.expiresAt) continue;
       const owner = this.playerService.get(zone.ownerId);
-      if (!owner) continue;
+      if (!owner) { stillActive.push(zone); continue; }
       const enemies = this.playerService.getAliveByTeam(zone.team === 'DEF' ? 'ATT' : 'DEF');
-      const damage = SUKUNA_ZONE_DPS * dt;
+      const dps = zone.type === 'itachi_flame' ? ITACHI_FLAME_DPS : SUKUNA_ZONE_DPS;
+      const weaponName = zone.type === 'itachi_flame' ? 'Amaterasu' : 'SukunaZone';
+      const damage = dps * dt;
       for (const target of enemies) {
-        const dx = target.x - zone.x;
-        const dy = target.y - zone.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= zone.radius) {
-          this.onProjectileHit(target, damage, owner.id, 'SukunaZone');
+        if (Math.hypot(target.x - zone.x, target.y - zone.y) <= zone.radius) {
+          this.onProjectileHit(target, damage, owner.id, weaponName);
         }
       }
       stillActive.push(zone);

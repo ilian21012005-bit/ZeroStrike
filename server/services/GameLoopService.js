@@ -28,6 +28,11 @@ export function startGameLoop(gameService) {
       accumulator -= TICK_MS;
       ticksExecuted++;
     }
+    if (ticksExecuted >= 3 && accumulator >= TICK_MS) {
+      // Serveur sous charge : on abandonne le surplus plutôt que d'accumuler
+      accumulator = 0;
+      console.warn(`[GameLoop] Surcharge serveur détectée (delta: ${delta}ms) – ticks abandonnés`);
+    }
 
     if (now - lastStateUpdate >= STATE_UPDATE_INTERVAL) {
       lastStateUpdate = now;

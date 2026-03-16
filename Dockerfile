@@ -1,18 +1,14 @@
-# Zero Strike - Dockerfile (node:18-alpine)
+# Zero Strike — Dockerfile (node:20-alpine)
 FROM node:20-alpine
 
 WORKDIR /app
 
-# Copier les fichiers de dépendances
+# Dépendances
 COPY package*.json ./
-
-# Installer toutes les dépendances (incl. dev pour le build)
 RUN npm ci
 
-# Copier le code source
+# Code source + build des clients (display → dist, mobile → dist)
 COPY . .
-
-# Build des clients (display -> client-display/dist, mobile -> client-mobile/dist)
 RUN npm run build
 
 EXPOSE 3000

@@ -60,7 +60,8 @@
       <div id="buttons">
         <button id="btn-shoot" class="action-btn">TIR</button>
         <button id="action-btn" class="action-btn action-btn-big">RELOAD</button>
-        <button id="hero-power-btn" class="action-btn hero-power-btn">HÉRO</button>
+        <button id="hero-power-btn" class="action-btn hero-power-btn">POUVOIR A</button>
+        <button id="hero-power-b-btn" class="action-btn hero-power-btn hero-power-b-btn hidden">POUVOIR B</button>
       </div>
       <div id="mobile-lobby" class="mobile-lobby hidden">
         <h2>LOBBY</h2>
@@ -71,6 +72,40 @@
           <button id="mobile-params-btn" class="secondary-btn">PARAMÈTRES</button>
         </div>
       </div>
+      <!-- Panel paramètres (host only) -->
+      <div id="settings-panel" class="settings-panel hidden">
+        <h3>PARAMÈTRES</h3>
+        <div class="settings-row">
+          <label>Mode</label>
+          <select id="s-mode"><option value="SND">Search &amp; Destroy</option><option value="DM">Deathmatch</option></select>
+        </div>
+        <div class="settings-row">
+          <label>Manches pour gagner</label>
+          <input id="s-rounds" type="number" min="1" max="15" value="3">
+        </div>
+        <div class="settings-row">
+          <label>Durée manche (s)</label>
+          <input id="s-round-dur" type="number" min="30" max="300" value="115">
+        </div>
+        <div class="settings-row">
+          <label>Phase d'achat (s)</label>
+          <input id="s-buy" type="number" min="0" max="60" value="15">
+        </div>
+        <div class="settings-row">
+          <label>Argent départ ($)</label>
+          <input id="s-money" type="number" min="0" max="16000" value="2500">
+        </div>
+        <div class="settings-row">
+          <label>Power-ups</label>
+          <select id="s-powerups"><option value="1">Activés</option><option value="0">Désactivés</option></select>
+        </div>
+        <div class="settings-actions">
+          <button id="s-apply" class="primary-btn">APPLIQUER</button>
+          <button id="s-cancel" class="secondary-btn">ANNULER</button>
+        </div>
+      </div>
+
+      <button id="mobile-quit-btn" class="quit-game-btn hidden">✕ QUITTER</button>
     </div>
   </div>
   <div id="rotate-overlay" class="rotate-overlay hidden">

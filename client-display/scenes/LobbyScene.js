@@ -16,13 +16,13 @@ const MAP_IDS = [
 ];
 
 const BO2 = {
-  text: '#dddddd',
-  white: '#dddddd',
-  gray: '#dddddd',
-  orange: '#FF6600',
-  orangeHex: 0xFF6600,
+  text:       '#dddddd',
+  white:      '#ffffff',
+  gray:       '#aaaaaa',
+  orange:     '#FF6600',
+  orangeHex:  0xFF6600,
   panelAlpha: 0.7,
-  font: 'Teko'
+  font:       'Teko'
 };
 
 function applyShadow(obj) {
@@ -83,6 +83,9 @@ export default class LobbyScene extends Phaser.Scene {
       this.lobbyState = state;
       if (this.playerListTitle) this.updatePlayerList();
       if (this.mapBlocks.length && state.voteCounts) this.updateMapVoteCounts(state.voteCounts);
+      if (this.voteCountdownText && state.voteTimeLeft != null) {
+        this.voteCountdownText.setText(`TEMPS RESTANT: ${Math.max(0, Math.ceil(state.voteTimeLeft))}`);
+      }
       if (this.settingsOverlay && state.roundState !== 'LOBBY') {
         this.closeSettings();
       }
@@ -431,7 +434,7 @@ export default class LobbyScene extends Phaser.Scene {
 
       const p = players[i];
       if (p) {
-        const isHost = i === 0;
+        const isHost = state.hostId ? p.id === state.hostId : i === 0;
         const nameColor = isHost ? BO2.orange : BO2.white;
         const label = (p.team === 'ATT' ? 'ATT' : (p.team === 'DEF' ? 'DEF' : ''));
         const name = (p.name || 'Joueur').toUpperCase();

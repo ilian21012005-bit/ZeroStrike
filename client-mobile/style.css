@@ -254,10 +254,16 @@ html, body {
 .hero-power-btn {
   width: 70px;
   height: 70px;
-  font-size: 0.7rem;
+  font-size: 0.6rem;
   border-color: #ffdd55;
   color: #ffdd55;
   box-shadow: 0 0 15px rgba(255, 221, 85, 0.6);
+}
+
+.hero-power-b-btn {
+  border-color: #aa00ff;
+  color: #cc88ff;
+  box-shadow: 0 0 15px rgba(170, 0, 255, 0.6);
 }
 
 .streak-panel {
@@ -509,12 +515,13 @@ html, body {
 }
 
 .hero-card.disabled {
-  opacity: 0.4;
-  filter: grayscale(0.8);
+  opacity: 0.35;
+  filter: grayscale(0.9);
   cursor: not-allowed;
 }
 
-.hero-card.disabled::after {
+/* "PRIS" uniquement pour les héros réellement verrouillés par un autre joueur */
+.hero-card.locked::after {
   content: 'PRIS';
   position: absolute;
   inset: 0;
@@ -527,4 +534,82 @@ html, body {
   color: #ff5555;
   text-shadow: 0 0 10px #ff0000;
   background: radial-gradient(circle at center, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.9));
+}
+
+/* Panel paramètres */
+.settings-panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 900;
+  background: rgba(5, 5, 20, 0.97);
+  border: 2px solid #00ffcc;
+  border-radius: 10px;
+  padding: 14px 18px;
+  min-width: 280px;
+  box-shadow: 0 0 30px rgba(0, 255, 200, 0.3);
+}
+.settings-panel h3 {
+  text-align: center;
+  font-size: 1rem;
+  color: #00ffcc;
+  margin: 0 0 12px;
+  letter-spacing: 2px;
+}
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+.settings-row label {
+  font-size: 0.72rem;
+  color: #aaa;
+  flex: 1;
+}
+.settings-row input,
+.settings-row select {
+  background: #0a0a20;
+  border: 1px solid #334;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 0.8rem;
+  padding: 3px 6px;
+  width: 100px;
+  text-align: right;
+}
+.settings-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.settings-actions button {
+  flex: 1;
+  padding: 8px;
+  font-size: 0.75rem;
+}
+
+/* Bouton QUITTER LA PARTIE (host only, visible en cours de partie) */
+.quit-game-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 500;
+  background: rgba(100, 0, 0, 0.75);
+  border: 1px solid #ff3333;
+  color: #ff5555;
+  font-family: 'Courier New', monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s;
+}
+.quit-game-btn:active {
+  background: rgba(200, 0, 0, 0.9);
 }

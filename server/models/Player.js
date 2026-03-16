@@ -44,8 +44,19 @@ export class Player {
     this.magnetUntil = 0;
     /** Héros actuellement incarné (Battlefront-style) */
     this.heroId = null;
-    this.heroPowerUsed = false;
-    this.frozenUntil = 0;
+    this.heroPowerUsed  = false; // pouvoir A utilisé ce round
+    this.heroPowerBUsed = false; // pouvoir B utilisé ce round
+
+    /** États de contrôle altérés */
+    this.frozenUntil   = 0; // gelé (ne peut ni bouger ni tirer)
+    this.stunUntil     = 0; // stun (ne peut pas bouger)
+    this.silencedUntil = 0; // silence (ne peut pas tirer)
+    this.reversedUntil = 0; // contrôles inversés
+    this.invincibleUntil = 0; // invincible (pas de dégâts)
+
+    /** Luffy Gear 5 — rayon élargi */
+    this.giantUntil  = 0;
+    this.baseRadius  = 16;
   }
 
   get color() {

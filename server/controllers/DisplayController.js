@@ -16,6 +16,10 @@ export function registerDisplayController(displayNamespace, gameService) {
       gameService.updateSettings(data);
     });
 
+    socket.on('force_lobby', () => {
+      gameService.forceBackToLobby(socket.id);
+    });
+
     socket.on('get_leaderboard', (data, cb) => {
       try {
         const limit = Math.min(parseInt(data?.limit, 10) || 50, 100);
