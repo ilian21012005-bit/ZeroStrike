@@ -12,6 +12,7 @@
  *   2. startGameLoop() : boucle 60 TPS (après init complète)
  *   3. httpServer.listen() : écoute les connexions
  */
+import 'dotenv/config';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import express from 'express';
@@ -97,7 +98,7 @@ registerMobileController(mobileNamespace, gameService);
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
-// Attend que MongoDB, les maps et le classement soient prêts AVANT de démarrer
+// Attend que SQLite et le GameService soient prêts AVANT de démarrer
 await main(gameService);
 
 // Boucle de jeu 60 TPS — démarrée après l'init complète

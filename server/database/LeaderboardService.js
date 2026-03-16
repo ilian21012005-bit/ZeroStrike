@@ -121,7 +121,6 @@ export function recordRoundResult(winnerTeam, playerNamesByTeam) {
 export function getLeaderboard(limit = 50, orderBy = 'kills') {
   const allowed = ['kills', 'deaths', 'wins', 'losses', 'plants', 'defuses', 'rounds_played', 'last_played_at', 'kd_ratio', 'win_rate'];
   const col = allowed.includes(orderBy) ? orderBy : 'kills';
-  const conn = getDb();
   const limitNum = Math.min(limit, 100);
 
   let sql;
@@ -147,12 +146,15 @@ export function getLeaderboard(limit = 50, orderBy = 'kills') {
 /** Stats d'un joueur */
 export function getPlayerStats(name) {
   const n = sanitizeName(name);
-  const conn = getDb();
-  const result = conn.exec(`SELECT *, CASE WHEN deaths > 0 THEN ROUND(1.0 * kills / deaths, 2) ELSE kills END AS kd_ratio,
-    CASE WHEN rounds_played > 0 THEN ROUND(100.0 * wins / rounds_played, 1) ELSE 0 END AS win_rate
-    FROM player_stats WHERE name = '${n.replace(/'/g, "''")}'`);
-  if (!result.length || !result[0].values.length) return null;
-  const obj = {};
-  result[0].columns.forEach((c, i) => obj[c] = result[0].values[0][i]);
+  const stmt = getDb().prepare(
+    `SELECT *,
+      CASE WHEN deaths > 0 THEN ROUND(1.0 * kills / deaths, 2) ELSE kills END AS kd_ratio,
+      CASE WHEN rounds_played > 0 THEN ROUND(100.0 * wins / rounds_played, 1) ELSE 0 END AS win_rate
+     FROM player_stats WHERE name = ?`
+  );
+  stmt.bind([n]);
+  if (!stmt.step()) { stmt.free(); return null; }
+  const obj = stmt.getAsObject();
+  stmt.free();
   return obj;
 }

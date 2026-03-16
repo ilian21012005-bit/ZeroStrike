@@ -296,7 +296,12 @@ export class GameService {
 
   onPlayerJoin(socket, { name, team }) {
     const validTeam = team === 'ATT' ? 'ATT' : 'DEF';
-    const player = this.playerService.add(socket.id, name || 'Joueur', validTeam);
+    // Sanitisation anti-XSS : suppression des caractères HTML, limite 24 caractères
+    const safeName = (typeof name === 'string' ? name : '')
+      .replace(/[<>"'&]/g, '')
+      .trim()
+      .slice(0, 24) || 'Joueur';
+    const player = this.playerService.add(socket.id, safeName, validTeam);
 
     if (!player) {
       socket.emit('ui_update', { error: 'Serveur plein' });

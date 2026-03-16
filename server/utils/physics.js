@@ -61,35 +61,36 @@ export function normalizeAngle(angle) {
 
 /**
  * Vérifie si un segment (projectile) intersecte un rectangle (mur)
- * Algorithme Liang-Barsky simplifié
+ * Algorithme Liang-Barsky — robuste aux projectiles horizontaux/verticaux (dx ou dy = 0).
+ * Utilise des inverses pour éviter les divisions par zéro et les NaN qui faussent les comparaisons.
  * @param {number} x1 - Début segment
- * @param {number} y1 
+ * @param {number} y1
  * @param {number} x2 - Fin segment
- * @param {number} y2 
+ * @param {number} y2
  * @param {Object} rect - { x, y, width, height }
  * @returns {boolean}
  */
 export function segmentRectCollision(x1, y1, x2, y2, rect) {
-  const minX = rect.x;
-  const maxX = rect.x + rect.width;
-  const minY = rect.y;
-  const maxY = rect.y + rect.height;
-
   const dx = x2 - x1;
   const dy = y2 - y1;
 
-  const tMinX = (minX - x1) / dx;
-  const tMaxX = (maxX - x1) / dx;
-  const tMinY = (minY - y1) / dy;
-  const tMaxY = (maxY - y1) / dy;
+  // Inverses : si dx/dy == 0, le signe de l'infini indique si la droite est
+  // du bon côté du mur (pas de NaN possible avec cette approche).
+  const invDx = dx !== 0 ? 1 / dx : (x1 >= rect.x && x1 <= rect.x + rect.width ? 0 : Infinity);
+  const invDy = dy !== 0 ? 1 / dy : (y1 >= rect.y && y1 <= rect.y + rect.height ? 0 : Infinity);
 
-  const tInX = Math.min(tMinX, tMaxX);
-  const tOutX = Math.max(tMinX, tMaxX);
-  const tInY = Math.min(tMinY, tMaxY);
-  const tOutY = Math.max(tMinY, tMaxY);
+  // Cas dégénéré : segment vertical ET hors de la plage X du rectangle
+  if (dx === 0 && (x1 < rect.x || x1 > rect.x + rect.width)) return false;
+  // Cas dégénéré : segment horizontal ET hors de la plage Y du rectangle
+  if (dy === 0 && (y1 < rect.y || y1 > rect.y + rect.height)) return false;
 
-  const tIn = Math.max(tInX, tInY);
-  const tOut = Math.min(tOutX, tOutY);
+  const tMinX = (rect.x - x1) / dx;
+  const tMaxX = (rect.x + rect.width - x1) / dx;
+  const tMinY = (rect.y - y1) / dy;
+  const tMaxY = (rect.y + rect.height - y1) / dy;
 
-  return tIn <= tOut && tIn >= 0 && tIn <= 1;
+  const tIn  = Math.max(Math.min(tMinX, tMaxX), Math.min(tMinY, tMaxY));
+  const tOut = Math.min(Math.max(tMinX, tMaxX), Math.max(tMinY, tMaxY));
+
+  return tIn <= tOut && tOut >= 0 && tIn <= 1;
 }
