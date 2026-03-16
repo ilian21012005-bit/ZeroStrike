@@ -14,17 +14,24 @@ export class PlayerService {
   constructor() {
     this.players = new Map(); // socketId -> Player
     this.maxPlayers = 40;
+    // Cache de Array.from(players.values()) — invalidé uniquement sur add/remove.
+    // Évite ~1200 allocations/seconde à 60 TPS avec getAll() appelé 20× par tick.
+    this._cache = [];
+    this._cacheDirty = true;
   }
 
   add(socketId, name, team) {
     if (this.players.size >= this.maxPlayers) return null;
     const player = new Player(socketId, name, team);
     this.players.set(socketId, player);
+    this._cacheDirty = true;
     return player;
   }
 
   remove(socketId) {
-    return this.players.delete(socketId);
+    const deleted = this.players.delete(socketId);
+    if (deleted) this._cacheDirty = true;
+    return deleted;
   }
 
   get(socketId) {
@@ -70,8 +77,16 @@ export class PlayerService {
     player.y = canMoveY ? newY : player.y;
   }
 
+  /**
+   * Retourne le tableau des joueurs. Le même tableau est réutilisé tant que
+   * add/remove n'ont pas été appelés — les appelants ne doivent PAS le muter.
+   */
   getAll() {
-    return Array.from(this.players.values());
+    if (this._cacheDirty) {
+      this._cache = Array.from(this.players.values());
+      this._cacheDirty = false;
+    }
+    return this._cache;
   }
 
   getAliveByTeam(team) {

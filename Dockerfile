@@ -1,15 +1,39 @@
-# Zero Strike — Dockerfile (node:20-alpine)
-FROM node:20-alpine
+# ─────────────────────────────────────────────────────────────────────────────
+# Étape 1 : BUILD — installe TOUTES les dépendances (dev + prod) et compile
+# les clients Vite (client-display/dist, client-mobile/dist).
+# Cette image intermédiaire n'est jamais publiée.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Dépendances
 COPY package*.json ./
 RUN npm ci
 
-# Code source + build des clients (display → dist, mobile → dist)
 COPY . .
 RUN npm run build
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Étape 2 : PRODUCTION — image finale sans devDependencies ni code source brut.
+# Contient uniquement : serveur Node, dist/ des clients, assets statiques.
+# Gain estimé : ~150 MB (Phaser + Vite + Sharp éliminés).
+# ─────────────────────────────────────────────────────────────────────────────
+FROM node:20-alpine AS production
+
+WORKDIR /app
+
+# Dépendances de production uniquement
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+# Artefacts de build des clients
+COPY --from=builder /app/client-display/dist ./client-display/dist
+COPY --from=builder /app/client-mobile/dist  ./client-mobile/dist
+
+# Serveur et assets statiques
+COPY server ./server
+COPY public ./public
+COPY map    ./map
 
 EXPOSE 3000
 

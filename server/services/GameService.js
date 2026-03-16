@@ -107,6 +107,8 @@ export class GameService {
     this.narutoClones  = []; // { id, x, y, ownerId, ownerTeam, spawnAt, health }
     this.killuaTrails  = []; // { id, x, y, expiresAt, ownerId, ownerTeam }
     this._heroEntityId = 0;
+    /** Flag dirty : positionné par les event handlers, consommé par la game loop */
+    this._stateDirty = false;
   }
 
   init() {
@@ -141,7 +143,7 @@ export class GameService {
     const valid = MAP_LIST.some(m => m.id === mapId) || mapId === 'random';
     if (valid) {
       this.votes.set(socketId, mapId);
-      this.broadcastState();
+      this.markDirty();
     }
   }
 
@@ -184,7 +186,7 @@ export class GameService {
           player.x = pt.x;
           player.y = pt.y;
         }
-        this.broadcastState();
+        this.markDirty();
 
         this.displayNamespace.emit('map_chosen', { mapId: chosenId, voteCounts: counts });
         this.displayNamespace.emit('map_data', { walls: this.walls, bombSites: this.currentMapData.bombSites || [] });
@@ -231,7 +233,7 @@ export class GameService {
       s.mode = data.mode;
     }
 
-    this.broadcastState();
+    this.markDirty();
   }
 
   onDisplayDisconnect(socket) {
@@ -543,8 +545,7 @@ export class GameService {
       }
     }
 
-    // Toujours notifier tous les clients : le joueur doit disparaître immédiatement
-    this.broadcastState();
+    this.markDirty();
     if (heroReleased) this.syncHeroRoster();
 
     this._checkAutoReset();
@@ -870,7 +871,7 @@ export class GameService {
     if (this.roundState !== 'ACTION_PHASE') return;
     this.displayNamespace.emit('streak_bombardment_impact', { x, y });
     this.displayNamespace.emit('sound_event', { type: 'explosion', x, y });
-    const players = this.playerService.getAll();
+    const players = this.playerService.getAll().slice(); // snapshot pour éviter mutation du cache
     const now = Date.now();
     for (const p of players) {
       if (p.isDead) continue;
@@ -896,7 +897,7 @@ export class GameService {
         this._emitPlayerUpdate(p);
       }
     }
-    this.broadcastState();
+    this.markDirty();
   }
 
   defuseBomb(player) {
@@ -922,7 +923,7 @@ export class GameService {
       player.isDead = false;
       player.health = player.maxHealth;
       this._emitPlayerUpdate(player);
-      this.broadcastState();
+      this.markDirty();
     }, delayMs);
     this._respawnTimeouts.add(handle);
   }
@@ -1023,7 +1024,7 @@ export class GameService {
     if (this.scores.ATT === roundsToWin || this.scores.DEF === roundsToWin) {
       this.roundState = 'MATCH_OVER';
       this.displayNamespace.emit('match_end', { winner: this.scores.ATT === roundsToWin ? 'ATT' : 'DEF', scores: this.scores });
-      this.broadcastState();
+      this.markDirty();
       setTimeout(() => this.backToLobby(), MATCH_OVER_DELAY_MS);
       return;
     }
@@ -1038,7 +1039,7 @@ export class GameService {
     this.respawnAllPlayers();
     this.syncHeroRoster();
     this.emitGamePhaseToMobiles();
-    this.broadcastState();
+    this.markDirty();
   }
 
   backToLobby() {
@@ -1059,7 +1060,7 @@ export class GameService {
       this._emitPlayerUpdate(p, { roundState: 'LOBBY' });
     }
     this.displayNamespace.emit('back_to_lobby');
-    this.broadcastState();
+    this.markDirty();
   }
 
   respawnAllPlayers() {
@@ -1273,7 +1274,30 @@ export class GameService {
     return state;
   }
 
+  /**
+   * Marque l'état comme modifié. Appelé par les event handlers pour signaler
+   * qu'une diffusion est nécessaire sans la déclencher immédiatement.
+   * La game loop (GameLoopService) consomme ce flag via broadcastIfDirty().
+   */
+  markDirty() {
+    this._stateDirty = true;
+  }
+
+  /**
+   * Envoie l'état uniquement si markDirty() a été appelé depuis la dernière émission.
+   * Appelé à 60 Hz par la game loop pour un flush rapide (< 16 ms après l'événement).
+   */
+  broadcastIfDirty() {
+    if (!this._stateDirty) return;
+    this.broadcastState();
+  }
+
+  /**
+   * Sérialise et diffuse l'état complet à tous les clients.
+   * Appelé à 30 Hz par la game loop (sync garantie) et via broadcastIfDirty().
+   */
   broadcastState() {
+    this._stateDirty = false;
     const fullState = this.buildState();
     if (this.displayConnected) {
       this.displayNamespace.emit('state_update', fullState);
