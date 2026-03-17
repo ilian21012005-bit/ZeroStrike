@@ -73,7 +73,7 @@ export class HeroService {
       case 'gojo': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'gojo', line1: '0.2 DOMAIN', line2: 'EXPANSION', color: 0x4fc3f7 });
+          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'gojo', line1: '0.2', line2: 'UNLIMITED VOID', color: 0x4fc3f7 });
           for (const e of enemies) e.frozenUntil = Math.max(e.frozenUntil, now + GOJO_FREEZE_DURATION_MS);
           this.gs.displayNamespace.emit('hero_freeze', { durationMs: GOJO_FREEZE_DURATION_MS });
           this.gs.displayNamespace.emit('sound_event', { type: 'powerup_collect', x: player.x, y: player.y });
@@ -92,7 +92,7 @@ export class HeroService {
       case 'sukuna': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'sukuna', line1: 'DOMAIN', line2: 'EXPANSION', color: 0xf06292 });
+          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'sukuna', line1: 'MALEVOLENT', line2: 'SHRINE', color: 0xf06292 });
           const durationMs = SUKUNA_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `sukuna_${++this._entityId}`, ownerId: player.id, team: player.team,
@@ -293,7 +293,7 @@ export class HeroService {
       case 'megumi': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'megumi', line1: 'DOMAIN', line2: 'EXPANSION', color: 0x5c6bc0 });
+          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'megumi', line1: 'CHIMERA SHADOW', line2: 'GARDEN', color: 0x5c6bc0 });
           const durationMs = MEGUMI_SHADOW_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `megumi_${++this._entityId}`, ownerId: player.id, team: player.team,
@@ -317,7 +317,7 @@ export class HeroService {
       case 'mahito': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'mahito', line1: 'DOMAIN', line2: 'EXPANSION', color: 0x8d6e63 });
+          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'mahito', line1: 'SELF-EMBODIMENT', line2: 'OF PERFECTION', color: 0x8d6e63 });
           const durationMs = MAHITO_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `mahito_${++this._entityId}`, ownerId: player.id, team: player.team,
@@ -341,7 +341,7 @@ export class HeroService {
       case 'jogo': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'jogo', line1: 'DOMAIN', line2: 'EXPANSION', color: 0xff9800 });
+          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'jogo', line1: 'COFFIN OF THE', line2: 'IRON MOUNTAIN', color: 0xff9800 });
           const durationMs = JOGO_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `jogo_${++this._entityId}`, ownerId: player.id, team: player.team,
@@ -365,7 +365,7 @@ export class HeroService {
       case 'hakari': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'hakari', line1: 'DOMAIN', line2: 'EXPANSION', color: 0xfdd835 });
+          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'hakari', line1: 'IDLE DEATH', line2: 'GAMBLE', color: 0xfdd835 });
           const durationMs = HAKARI_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `hakari_${++this._entityId}`, ownerId: player.id, team: player.team,
@@ -385,7 +385,7 @@ export class HeroService {
       case 'higuruma': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'higuruma', line1: 'DOMAIN', line2: 'EXPANSION', color: 0x795548 });
+          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'higuruma', line1: 'DEADLY', line2: 'SENTENCING', color: 0x795548 });
           const durationMs = HIGURUMA_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `higuruma_${++this._entityId}`, ownerId: player.id, team: player.team,
@@ -409,7 +409,7 @@ export class HeroService {
       case 'yuta': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'yuta', line1: 'DOMAIN', line2: 'EXPANSION', color: 0x9e9e9e });
+          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'yuta', line1: 'AUTHENTIC MUTUAL', line2: 'LOVE', color: 0x9e9e9e });
           const durationMs = YUTA_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `yuta_${++this._entityId}`, ownerId: player.id, team: player.team,

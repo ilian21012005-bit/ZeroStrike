@@ -220,13 +220,14 @@ function initJoysticks(socket) {
     position: { left: '50%', top: '50%' },
     color: '#00ffff',
     size: 120,
-    threshold: 0.1
+    threshold: 0.05,
+    lockX: false,
+    lockY: false
   });
 
-  const DEADZONE_PX = 8;
-  const MAX_DIST_PX = 60; // size=120 → rayon ~60
+  const DEADZONE_PX = 6;
+  const MAX_DIST_PX = 55; // zone 150px → rayon ~75, on vise ~55 pour force max
 
-  // Important : ne jamais bouger \"par défaut\" au simple touch
   leftStick.on('start', () => {
     if (socket?.connected) socket.emit('input_move', { angle: 0, force: 0 });
   });
@@ -238,13 +239,10 @@ function initJoysticks(socket) {
       socket.emit('input_move', { angle: 0, force: 0 });
       return;
     }
-
-    // Utiliser le vecteur (plus fiable que angle au premier contact)
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
     const angle = Math.atan2(vy, vx);
     const force = Math.max(0, Math.min(1, dist / MAX_DIST_PX));
-
     socket.emit('input_move', { angle: Number.isFinite(angle) ? angle : 0, force });
   });
 
@@ -258,13 +256,19 @@ function initJoysticks(socket) {
     position: { left: '50%', top: '50%' },
     color: '#ff4500',
     size: 120,
-    threshold: 0.1
+    threshold: 0.05,
+    lockX: false,
+    lockY: false
   });
 
+  // Visée : vecteur (comme left stick) — angle.radian peut être instable
   rightStick.on('move', (evt, data) => {
     if (!socket?.connected) return;
-    const rawAngle = (data.angle?.radian != null) ? data.angle.radian : 0;
-    socket.emit('input_aim', { angle: -rawAngle });
+    const vx = Number(data?.vector?.x ?? 0);
+    const vy = Number(data?.vector?.y ?? 0);
+    if (Math.abs(vx) < 0.01 && Math.abs(vy) < 0.01) return;
+    const angle = Math.atan2(vy, vx);
+    socket.emit('input_aim', { angle: Number.isFinite(angle) ? angle : 0 });
   });
 }
 
