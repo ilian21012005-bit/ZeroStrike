@@ -2,7 +2,7 @@
  * GameScene - Partie en cours (Vue)
  * Dead Ops Arcade : tracer rounds, particules, HUD. État reçu via SocketService.
  */
-import { getOrCreateDisplaySocket } from '../services/SocketService.js';
+import { getOrCreateDisplaySocket, getServerUrl } from '../services/SocketService.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants.js';
 import * as AudioManager from '../utils/AudioManager.js';
 
@@ -1313,6 +1313,37 @@ export default class GameScene extends Phaser.Scene {
     if (this.killFeed.length > 5) this.killFeed.pop();
     this.refreshKillFeed();
     this.cameras.main.shake(80, 0.006);
+    this.fetchKillFeedGif(weapon);
+  }
+
+  /** Affiche un GIF Giphy éphémère dans le kill feed (si API configurée) */
+  fetchKillFeedGif(weapon) {
+    const q = (weapon || 'headshot').replace(/[^a-zA-Z0-9]/g, ' ').trim().slice(0, 20) || 'headshot';
+    fetch(`${getServerUrl()}/api/giphy/${encodeURIComponent(q)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data?.url || !this.scene) return;
+        if (this._killFeedGifDom) {
+          this._killFeedGifDom.destroy();
+          this._killFeedGifDom = null;
+        }
+        const img = document.createElement('img');
+        img.src = data.url;
+        img.style.width = '80px';
+        img.style.height = '80px';
+        img.style.objectFit = 'cover';
+        img.style.borderRadius = '4px';
+        img.style.border = '2px solid #ff6600';
+        const el = this.add.dom(GAME_WIDTH - 100, GAME_HEIGHT - 120, img).setDepth(95);
+        this._killFeedGifDom = el;
+        this.time.delayedCall(3500, () => {
+          if (this._killFeedGifDom === el) {
+            el.destroy();
+            this._killFeedGifDom = null;
+          }
+        });
+      })
+      .catch(() => {});
   }
 
   /**

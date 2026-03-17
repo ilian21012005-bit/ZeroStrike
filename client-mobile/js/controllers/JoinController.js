@@ -2,7 +2,7 @@
  * Contrôleur : écran de connexion (pseudo, équipe, bouton Rejoindre)
  * Au join réussi, affiche l'écran jeu et initialise GameController
  */
-import { createMobileSocket } from '../services/SocketService.js';
+import { createMobileSocket, getServerUrl } from '../services/SocketService.js';
 import { initGameController } from './GameController.js';
 
 const joinScreen = document.getElementById('join-screen');
@@ -28,8 +28,17 @@ export function initJoinController() {
   });
   teamDef?.classList.add('selected');
 
-  joinBtn?.addEventListener('click', () => {
-    const name = nameInput?.value?.trim() || 'Joueur';
+  joinBtn?.addEventListener('click', async () => {
+    let name = nameInput?.value?.trim();
+    if (!name) {
+      try {
+        const r = await fetch(`${getServerUrl()}/api/randomuser`);
+        const data = await r.json();
+        name = data?.name || 'Joueur';
+      } catch {
+        name = 'Joueur';
+      }
+    }
     const socket = createMobileSocket();
 
     socket.on('connect', () => {

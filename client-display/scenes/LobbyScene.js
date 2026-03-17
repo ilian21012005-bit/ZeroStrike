@@ -178,10 +178,42 @@ export default class LobbyScene extends Phaser.Scene {
       return;
     }
 
-    this.fallbackLobbyBackground(width, height);
+    this.tryPexelsBackground(width, height);
+  }
+
+  /** Tente de charger un fond Pexels (tactical) via l'API proxy serveur */
+  tryPexelsBackground(width, height) {
+    fetch(`${getServerUrl()}/api/pexels/tactical`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data?.url || !this.scene) {
+          this.fallbackLobbyBackground(width, height);
+          return;
+        }
+        this.load.once('complete', () => {
+          if (this._lobbyBgShown) return;
+          if (this.textures.exists('pexels_bg')) {
+            const bg = this.add.image(width / 2, height / 2, 'pexels_bg').setDepth(-1);
+            const scale = Math.max(width / bg.width, height / bg.height);
+            bg.setScale(scale);
+            this._lobbyBgShown = true;
+          }
+        });
+        this.load.once('loaderror', () => {
+          if (!this._lobbyBgShown) this.fallbackLobbyBackground(width, height);
+        });
+        this.load.image('pexels_bg', data.url);
+        this.load.start();
+      })
+      .catch(() => this.fallbackLobbyBackground(width, height));
+    this.time.delayedCall(3000, () => {
+      if (!this._lobbyBgShown) this.fallbackLobbyBackground(width, height);
+    });
   }
 
   fallbackLobbyBackground(width, height) {
+    if (this._lobbyBgShown) return;
+    this._lobbyBgShown = true;
     if (this.textures.exists('lobby_bg')) {
       const bg = this.add.image(width / 2, height / 2, 'lobby_bg').setDepth(-1);
       const scaleX = width / bg.width;

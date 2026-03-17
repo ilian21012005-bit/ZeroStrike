@@ -88,6 +88,54 @@ app.get('/api/leaderboard/player/:name', (req, res) => {
   }
 });
 
+// --- Proxy APIs externes (clés côté serveur uniquement) ---
+app.get('/api/giphy/:query', async (req, res) => {
+  const key = process.env.GIPHY_API_KEY;
+  if (!key) return res.status(503).json({ error: 'Giphy non configuré' });
+  const query = encodeURIComponent((req.params.query || 'headshot').slice(0, 50));
+  try {
+    const r = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=${key}&q=${query}&limit=1&rating=g`);
+    const data = await r.json();
+    const url = data?.data?.[0]?.images?.fixed_height_small?.url || data?.data?.[0]?.images?.downsized?.url;
+    if (!url) return res.status(404).json({ error: 'Aucun GIF trouvé' });
+    res.json({ url });
+  } catch (err) {
+    console.error('[API] giphy', err);
+    res.status(500).json({ error: 'Erreur Giphy' });
+  }
+});
+
+app.get('/api/pexels/:query?', async (req, res) => {
+  const key = process.env.PEXELS_API_KEY;
+  if (!key) return res.status(503).json({ error: 'Pexels non configuré' });
+  const query = encodeURIComponent((req.params.query || 'tactical military').slice(0, 50));
+  try {
+    const r = await fetch(`https://api.pexels.com/v1/search?query=${query}&per_page=1`, {
+      headers: { Authorization: key }
+    });
+    const data = await r.json();
+    const url = data?.photos?.[0]?.src?.large2x || data?.photos?.[0]?.src?.large || data?.photos?.[0]?.src?.original;
+    if (!url) return res.status(404).json({ error: 'Aucune photo trouvée' });
+    res.json({ url });
+  } catch (err) {
+    console.error('[API] pexels', err);
+    res.status(500).json({ error: 'Erreur Pexels' });
+  }
+});
+
+app.get('/api/randomuser', async (req, res) => {
+  try {
+    const r = await fetch('https://randomuser.me/api/?results=1&inc=name');
+    const data = await r.json();
+    const u = data?.results?.[0]?.name;
+    const name = u ? `${u.first} ${u.last}`.trim() : 'Joueur';
+    res.json({ name });
+  } catch (err) {
+    console.error('[API] randomuser', err);
+    res.status(500).json({ name: 'Joueur' });
+  }
+});
+
 // --- Namespaces Socket.io ---
 const displayNamespace = io.of('/display');
 const mobileNamespace = io.of('/mobile');
