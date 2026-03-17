@@ -82,6 +82,10 @@ export function registerMobileController(mobileNamespace, gameService) {
       gameService.onInputAction(socket.id, data);
     }, 50));
 
+    socket.on('player_comment', throttle((data) => {
+      gameService.onPlayerComment(socket.id, data);
+    }, 500));
+
     socket.on('ping', () => {
       socket.emit('pong', Date.now());
     });

@@ -323,6 +323,31 @@ function buildShopWeapons(socket) {
   refreshShopButtons();
 }
 
+function initCommentBar(socket) {
+  const input = document.getElementById('comment-input');
+  const sendBtn = document.getElementById('comment-send');
+  if (!input || !sendBtn) return;
+
+  const send = () => {
+    const text = (input.value || '').trim();
+    if (!text || !socket?.connected) return;
+    socket.emit('player_comment', { text: text.slice(0, 60) });
+    input.value = '';
+  };
+
+  sendBtn.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    send();
+  }, { passive: false });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      send();
+    }
+  });
+}
+
 function buildHeroRoster(socket) {
   if (!heroGridEl) return;
   heroGridEl.innerHTML = '';
@@ -562,6 +587,7 @@ export function initGameController(socket, initialUI) {
   setupSocketListeners(socket);
   initJoysticks(socket);
   initButtons(socket);
+  initCommentBar(socket);
   buildHeroRoster(socket);
   updateActionButton();
 

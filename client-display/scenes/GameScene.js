@@ -54,6 +54,7 @@ export default class GameScene extends Phaser.Scene {
     this.socket.on('state_update', (state) => this.onStateUpdate(state));
     this.socket.on('sound_event', ({ type, x, y }) => this.onSoundEvent(type, x, y));
     this.socket.on('kill_feed', ({ killer, victim, weapon }) => this.onKillFeed(killer, victim, weapon));
+    this.socket.on('player_comment', ({ name, text }) => this.onPlayerComment(name, text));
     this.socket.on('match_end', (data) => this.onMatchEnd(data));
     this.socket.on('back_to_lobby', () => this.scene.start('LobbyScene'));
     this.socket.on('streak_bombardment_start', (data) => this.onStreakBombardmentStart(data));
@@ -302,6 +303,7 @@ export default class GameScene extends Phaser.Scene {
     this.killFeedContainer = add(this.add.container(w - 15, h - 15));
     this.killFeedContainer.setScrollFactor(0);
     this.killFeed = [];
+    this.commentFeed = [];
 
     // Bouton QUITTER visible dans le HUD (coin bas-gauche)
     const quitBg = add(this.add.rectangle(90, h - 28, 156, 36, 0x1a0000, 0.82).setDepth(100));
@@ -1314,6 +1316,33 @@ export default class GameScene extends Phaser.Scene {
     this.refreshKillFeed();
     this.cameras.main.shake(80, 0.006);
     this.fetchKillFeedGif(weapon);
+  }
+
+  onPlayerComment(name, text) {
+    this.commentFeed.unshift({ name, text });
+    if (this.commentFeed.length > 3) this.commentFeed.pop();
+    this.refreshCommentFeed();
+  }
+
+  refreshCommentFeed() {
+    if (!this._commentFeedPool) {
+      this._commentFeedPool = [];
+      for (let i = 0; i < 3; i++) {
+        const t = this.add.text(0, -100 - i * 22, '', {
+          fontSize: '12px',
+          color: '#aaddff',
+          stroke: '#000',
+          strokeThickness: 2
+        }).setOrigin(1, 1);
+        this.killFeedContainer.add(t);
+        this._commentFeedPool.push(t);
+      }
+    }
+    this._commentFeedPool.forEach((t, i) => {
+      const entry = this.commentFeed[i];
+      t.setText(entry ? `${entry.name}: ${entry.text}` : '');
+      t.setY(-100 - i * 22);
+    });
   }
 
   /** Affiche un GIF Giphy éphémère dans le kill feed (si API configurée) */

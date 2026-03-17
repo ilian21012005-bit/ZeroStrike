@@ -15,7 +15,8 @@ export default class BootScene extends Phaser.Scene {
   preload() {
     const baseUrl = getLobbyBaseUrl();
     this.load.image('lobby_bg', baseUrl + 'LobbyImage.png');
-    this.load.video('lobby_video', baseUrl + 'lobby_bg.mp4', true);
+    // loadAsBlob: false = streaming (évite de charger 25 Mo en mémoire → moins de lag)
+    this.load.video('lobby_video', baseUrl + '5921369-hd_1920_1080_30fps.mp4', false);
     this.load.image('game_map_dust', '/map/dust2_game_radar_1b998342f2.webp');
     this.load.image('map_thumb_dust', '/map/dust2_game_radar_1b998342f2.webp');
     this.load.image('map_thumb_ascension', '/map/original-5e4687f48d9b78a3dbf3b596b27d0767.webp');
@@ -75,7 +76,7 @@ export default class BootScene extends Phaser.Scene {
   }
 
   create() {
-    this.registry.set('lobbyVideoUrl', getLobbyBaseUrl() + 'lobby_bg.mp4');
+    this.registry.set('lobbyVideoUrl', getLobbyBaseUrl() + '5921369-hd_1920_1080_30fps.mp4');
     if (this.cache.video.exists('lobby_video')) {
       this.registry.set('lobbyVideoKey', 'lobby_video');
     }

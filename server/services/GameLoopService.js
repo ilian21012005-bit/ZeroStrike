@@ -12,12 +12,14 @@ const TICK_RATE = 60;
 const TICK_MS = 1000 / TICK_RATE;          // ~16.67 ms
 const STATE_UPDATE_INTERVAL = 1000 / 30;   // ~33.33 ms
 const MAX_DELTA_MS = 100;                  // plafond anti-death-spiral
+const STARTUP_GRACE_MS = 5000;             // pas de warning les 5 premières secondes
 
 /**
  * @param {import('./GameService.js').GameService} gameService
  */
 export function startGameLoop(gameService) {
   let lastTick = Date.now();
+  const startTime = lastTick;
   let accumulator = 0;
   let lastStateUpdate = 0;
 
@@ -39,7 +41,9 @@ export function startGameLoop(gameService) {
     }
     if (ticksExecuted >= 3 && accumulator >= TICK_MS) {
       accumulator = 0;
-      console.warn(`[GameLoop] Surcharge serveur détectée (delta: ${delta}ms) – ticks abandonnés`);
+      if (Date.now() - startTime > STARTUP_GRACE_MS) {
+        console.warn(`[GameLoop] Surcharge serveur détectée (delta: ${delta}ms) – ticks abandonnés`);
+      }
     }
 
     // Flush immédiat des événements marqués dirty (join, disconnect, shop...)

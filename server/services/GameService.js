@@ -530,6 +530,15 @@ export class GameService {
     this._emitPlayerUpdate(player);
   }
 
+  /** Relaie un commentaire mobile vers le display (kill feed) */
+  onPlayerComment(socketId, { text }) {
+    const player = this.playerService.get(socketId);
+    if (!player || !text || typeof text !== 'string') return;
+    const safe = String(text).slice(0, 60).replace(/[<>]/g, '');
+    if (!safe.trim()) return;
+    this.displayNamespace.emit('player_comment', { name: player.name, text: safe.trim() });
+  }
+
   onPlayerDisconnect(socketId) {
     const wasHost = this.hostId === socketId;
 
