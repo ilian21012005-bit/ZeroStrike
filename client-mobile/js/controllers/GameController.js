@@ -241,7 +241,7 @@ function initJoysticks(socket) {
     }
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
-    const angle = Math.atan2(vy, vx) + Math.PI; // inversion joystick (haut↔bas, gauche↔droite)
+    const angle = Math.atan2(vy, vx);
     const force = Math.max(0, Math.min(1, dist / MAX_DIST_PX));
     socket.emit('input_move', { angle: Number.isFinite(angle) ? angle : 0, force });
   });
@@ -261,13 +261,13 @@ function initJoysticks(socket) {
     lockY: false
   });
 
-  // Visée : vecteur (comme left stick) — inversion joystick (haut↔bas, gauche↔droite)
+  // Visée : vecteur (comme left stick)
   rightStick.on('move', (evt, data) => {
     if (!socket?.connected) return;
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
     if (Math.abs(vx) < 0.01 && Math.abs(vy) < 0.01) return;
-    const angle = Math.atan2(vy, vx) + Math.PI;
+    const angle = Math.atan2(vy, vx);
     socket.emit('input_aim', { angle: Number.isFinite(angle) ? angle : 0 });
   });
 }
