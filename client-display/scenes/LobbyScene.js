@@ -99,7 +99,7 @@ export default class LobbyScene extends Phaser.Scene {
         Object.assign(this.settingsState, state.settings);
       }
       if (this.playerListTitle) this.updatePlayerList();
-      if (this.mapBlocks.length && state.voteCounts) this.updateMapVoteCounts(state.voteCounts);
+      if (this.mapBlocks.length) this.updateMapVoteCounts(state.voteCounts || {});
       if (this.voteCountdownText && state.voteTimeLeft != null) {
         this.voteCountdownText.setText(`TEMPS RESTANT: ${Math.max(0, Math.ceil(state.voteTimeLeft))}`);
       }
@@ -575,9 +575,12 @@ export default class LobbyScene extends Phaser.Scene {
     this.add.rectangle(x + 14, barY, barMaxW, 5, 0x111111, 0.9).setOrigin(0, 0.5).setDepth(52);
     const barFill = this.add.rectangle(x + 14, barY, 2, 5, def.accent, 1).setOrigin(0, 0.5).setDepth(53);
 
+    // Graphics séparé pour la bordure "en tête" — évite accumulation de strokes
+    const leadingBorder = this.add.graphics().setDepth(51);
+
     this.mapBlocks.push({
       mapId: def.id, bg: g, nameText, voteText, barFill, barMaxW,
-      accentColor: def.accent, accentHex: def.accentS, badgeBg, x, y, w, h, isRandom: false
+      accentColor: def.accent, accentHex: def.accentS, badgeBg, leadingBorder, x, y, w, h, isRandom: false
     });
   }
 
@@ -606,14 +609,15 @@ export default class LobbyScene extends Phaser.Scene {
 
     this.mapBlocks.push({
       mapId: 'random', bg: g, nameText, voteText, barFill: null, barMaxW: 0,
-      accentColor: 0x444444, accentHex: '#888888', badgeBg: null, x, y, w, h, isRandom: true
+      accentColor: 0x444444, accentHex: '#888888', badgeBg: null, leadingBorder: null, x, y, w, h, isRandom: true
     });
   }
 
   updateMapVoteCounts(voteCounts) {
-    const total = Math.max(1, Object.values(voteCounts).reduce((s, v) => s + (v || 0), 0));
+    const counts = voteCounts || {};
+    const total = Math.max(1, Object.values(counts).reduce((s, v) => s + (v || 0), 0));
     this.mapBlocks.forEach(block => {
-      const n = voteCounts[block.mapId] ?? 0;
+      const n = counts[block.mapId] ?? 0;
       block.voteText.setText(String(n));
       // Mise à jour barre de progression
       if (block.barFill && block.barMaxW > 0) {
@@ -648,10 +652,13 @@ export default class LobbyScene extends Phaser.Scene {
       // Opacité du fond : pleine si en tête, légèrement atténuée sinon
       if (block.bg) block.bg.setAlpha(isLeading ? 1 : 0.78);
 
-      // Bordure orangée sur la carte en tête
-      if (block.bg && !block.isRandom) {
-        block.bg.lineStyle(isLeading ? 2 : 1, block.accentColor, isLeading ? 0.8 : 0.2);
-        block.bg.strokeRect(block.x, block.y, block.w, block.h);
+      // Bordure "en tête" : Graphics séparé (évite accumulation de strokes à 30 Hz)
+      if (block.leadingBorder && !block.isRandom) {
+        block.leadingBorder.clear();
+        if (isLeading) {
+          block.leadingBorder.lineStyle(2, block.accentColor, 0.8);
+          block.leadingBorder.strokeRect(block.x, block.y, block.w, block.h);
+        }
       }
     });
   }

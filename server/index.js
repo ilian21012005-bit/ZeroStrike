@@ -34,8 +34,12 @@ async function main(gameService) {
 
 const app = express();
 const httpServer = createServer(app);
+const corsOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map(s => s.trim()).filter(Boolean)
+  : (process.env.NODE_ENV === 'production' ? ['https://zerostrike.onrender.com'] : '*');
+
 const io = new Server(httpServer, {
-  cors: { origin: '*' },
+  cors: { origin: corsOrigins },
   pingInterval: 5000,
   pingTimeout: 2000
 });

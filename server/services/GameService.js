@@ -527,23 +527,33 @@ export class GameService {
     if (this.roundState === 'LOBBY' || this.roundState === 'MATCH_OVER') return;
 
     if (this.roundState === 'BUY_PHASE') {
-      this.phaseTime -= dt;
-      if (this.phaseTime <= 0) {
-        this.roundState = transitionTo(this.roundState, RoundState.ACTION_PHASE);
-        this.roundTime = this.settings.roundDuration ?? ROUND_DURATION;
-        this.emitGamePhaseToMobiles();
-      }
+      this._tickBuyPhase(dt);
       return;
     }
-
     if (this.roundState === 'ROUND_END') {
-      this.phaseTime -= dt;
-      if (this.phaseTime <= 0) this.startRound();
+      this._tickRoundEnd(dt);
       return;
     }
+    if (this.roundState === 'ACTION_PHASE') {
+      this._tickActionPhase(dt);
+    }
+  }
 
-    if (this.roundState !== 'ACTION_PHASE') return;
+  _tickBuyPhase(dt) {
+    this.phaseTime -= dt;
+    if (this.phaseTime <= 0) {
+      this.roundState = transitionTo(this.roundState, RoundState.ACTION_PHASE);
+      this.roundTime = this.settings.roundDuration ?? ROUND_DURATION;
+      this.emitGamePhaseToMobiles();
+    }
+  }
 
+  _tickRoundEnd(dt) {
+    this.phaseTime -= dt;
+    if (this.phaseTime <= 0) this.startRound();
+  }
+
+  _tickActionPhase(dt) {
     this.roundTime -= dt;
     if (this.roundTime <= 0) {
       if (this.settings.mode === 'DM') {
@@ -554,7 +564,7 @@ export class GameService {
       } else {
         this.endRound('DEF');
       }
-      return; // Empêche l'évaluation des autres conditions dans le même tick
+      return;
     }
 
     if (this.bomb?.planted) {
@@ -568,13 +578,11 @@ export class GameService {
     const allPlayers = this.playerService.getAll();
     const now = Date.now();
     for (const player of allPlayers) {
-      // Power-up vitesse : ajuste la speed utilisée par la physique
       if (player.speedBoostUntil && player.speedBoostUntil > now) {
         player.speed = player.baseSpeed * 1.5;
       } else {
         player.speed = player.baseSpeed;
       }
-      // Expiration du bouclier dans le temps
       if (player.shieldUntil && player.shieldUntil <= now) {
         player.shieldHealth = 0;
       }
@@ -594,7 +602,6 @@ export class GameService {
       { streakTargets, onHitStreak: (id, damage, ownerId, weaponName) => ks.onStreakHit(id, damage, ownerId, weaponName) }
     );
 
-    // Gestion des power-ups (apparition / disparition + ramassage)
     if (this.powerUpManager && this.settings.enablePowerUps) {
       this.powerUpManager.tick(dt);
       this.handlePowerUpPickups();

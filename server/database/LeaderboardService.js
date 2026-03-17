@@ -42,13 +42,22 @@ function getDb() {
 
 const IS_IN_MEMORY = DB_PATH === ':memory:';
 
+let _saveScheduled = false;
+
+/** Sauvegarde débouncée : coalesce les écritures rapprochées pour éviter les blocages I/O. */
 function save() {
-  if (IS_IN_MEMORY) return; // DB en mémoire pure : pas de persistance disque
-  try {
-    writeFileSync(DB_PATH, getDb().export());
-  } catch (e) {
-    console.error('[Leaderboard] save failed', e.message);
-  }
+  if (IS_IN_MEMORY) return;
+  if (_saveScheduled) return;
+  _saveScheduled = true;
+  setImmediate(() => {
+    try {
+      writeFileSync(DB_PATH, getDb().export());
+    } catch (e) {
+      console.error('[Leaderboard] save failed', e.message);
+    } finally {
+      _saveScheduled = false;
+    }
+  });
 }
 
 function sanitizeName(name) {

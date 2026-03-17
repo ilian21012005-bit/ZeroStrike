@@ -19,6 +19,7 @@ export function registerDisplayController(displayNamespace, gameService) {
     });
 
     socket.on('force_lobby', () => {
+      if (socket.id !== gameService.displayHostId) return;
       gameService.forceBackToLobby(socket.id);
     });
 

@@ -2,10 +2,11 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="screen-orientation" content="landscape">
+  <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" content="#090912">
   <title>Zero Strike — Manette</title>
   <link rel="stylesheet" href="./style.css">
@@ -45,6 +46,10 @@
         <button id="join-btn">
           <span>REJOINDRE LA PARTIE</span>
           <span class="btn-arrow">▶</span>
+        </button>
+
+        <button id="fullscreen-btn-join" class="fullscreen-btn-join" type="button" title="Plein écran">
+          <span>⛶</span> Plein écran
         </button>
       </div>
     </div>
@@ -174,6 +179,11 @@
           <span>Lancement depuis le grand écran</span>
         </div>
       </div>
+
+      <!-- Bouton plein écran -->
+      <button id="fullscreen-btn" class="fullscreen-btn" type="button" title="Plein écran" aria-label="Plein écran">
+        <span class="fullscreen-icon">⛶</span>
+      </button>
 
       <!-- Bouton quitter (host mobile) -->
       <button id="mobile-quit-btn" class="quit-btn hidden">✕</button>

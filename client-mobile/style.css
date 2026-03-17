@@ -11,9 +11,21 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
+/* Plein écran : hauteur dynamique (mobile), safe-area (encoche), anti-zoom double-tap */
+html {
   width: 100%;
-  height: 100%;
+  min-height: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: #090912;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+body {
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   overflow: hidden;
   background: #090912;
   font-family: 'Courier New', Courier, monospace;
@@ -22,13 +34,20 @@ html, body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  /* Safe-area pour encoche / barre de statut */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 #app {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  min-width: 100%;
+  min-height: 100%;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
+  background: #090912;
 }
 
 .hidden {
@@ -181,10 +200,13 @@ html, body {
    ═══════════════════════════════════════════════ */
 #game-screen {
   position: relative;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  min-width: 100%;
+  height: 100%;
+  min-height: 100%;
+  min-height: 100dvh;
   overflow: hidden;
-  touch-action: none;
+  touch-action: manipulation; /* empêche zoom double-tap, garde les touches pour joysticks */
 }
 
 /* ═══════════════════════════════════════════════
@@ -876,6 +898,67 @@ html, body {
   line-height: 1.6;
 }
 .rotate-content strong { color: #ff6600; }
+
+/* ═══════════════════════════════════════════════
+   BOUTON PLEIN ÉCRAN
+   ═══════════════════════════════════════════════ */
+.fullscreen-btn {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 500;
+  width: 34px;
+  height: 34px;
+  background: rgba(0,80,120,0.6);
+  border: 1px solid rgba(0,180,255,0.4);
+  color: #00b4ff;
+  border-radius: 50%;
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.fullscreen-btn:active { background: rgba(0,120,180,0.9); }
+.fullscreen-btn.is-fullscreen {
+  background: rgba(0,150,80,0.6);
+  border-color: rgba(0,255,120,0.5);
+  color: #00ff88;
+}
+.fullscreen-icon { line-height: 1; }
+
+.fullscreen-btn-join {
+  margin-top: 0.8rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.75rem;
+  font-family: 'Courier New', monospace;
+  letter-spacing: 1px;
+  background: rgba(0,80,120,0.6);
+  border: 1px solid rgba(0,180,255,0.4);
+  color: #00b4ff;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 320px;
+  transition: background 0.15s;
+}
+.fullscreen-btn-join:active { background: rgba(0,120,180,0.9); }
+
+/* ═══════════════════════════════════════════════
+   PAYSAGE : écran de connexion pleine largeur
+   ═══════════════════════════════════════════════ */
+@media (orientation: landscape) {
+  #join-screen {
+    max-width: 90%;
+    max-width: min(90vw, 600px);
+  }
+}
 
 /* ═══════════════════════════════════════════════
    PORTRAIT : autoriser l'écran de connexion
