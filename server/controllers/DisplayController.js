@@ -13,6 +13,13 @@ export function registerDisplayController(displayNamespace, gameService) {
       if (gameService.roundState === 'LOBBY') gameService.startGameWithVote();
     });
 
+    socket.on('vote_map', (data) => {
+      const mapId = data?.mapId;
+      if (mapId && gameService.roundState === 'LOBBY') {
+        gameService.onVoteMap(socket.id, mapId);
+      }
+    });
+
     socket.on('update_settings', (data) => {
       if (socket.id !== gameService.displayHostId) return;
       gameService.updateSettings(data);

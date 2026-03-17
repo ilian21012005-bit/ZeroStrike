@@ -51,6 +51,7 @@ export default class LobbyScene extends Phaser.Scene {
     const { width, height } = this.cameras.main;
     this.lobbyState = { players: [], roundState: 'LOBBY', voteCounts: {}, maps: [] };
     this.mapBlocks = [];
+    this.myDisplayVote = null; // vote émis depuis le display (hôte)
     this.countdownText = null;
     this.chosenMapId = null;
     this.settingsOverlay = null;
@@ -517,7 +518,7 @@ export default class LobbyScene extends Phaser.Scene {
   drawMapVoteBlocks(width, height) {
     // ══════════════════════════════════════════════════
     //  Style Call of Duty BO2 : 2 grandes cartes + 1 aléatoire
-    //  Positionnement : bas-gauche de l'écran
+    //  Images Pexels (desert, urban) pour les previews
     // ══════════════════════════════════════════════════
     const CARD_W   = 250;
     const CARD_H   = 178;
@@ -538,18 +539,37 @@ export default class LobbyScene extends Phaser.Scene {
       fontSize: '16px', fontFamily: BO2.font, color: BO2.orange
     }).setOrigin(1, 0.5).setDepth(50);
 
-    // — 2 grandes cartes —
-    VOTE_MAP_DEFS.forEach((def, i) => {
-      const cx = sx + i * (CARD_W + GAP);
-      this._drawMapCard(def, cx, sy, CARD_W, CARD_H);
-    });
+    const drawCards = () => {
+      VOTE_MAP_DEFS.forEach((def, i) => {
+        const cx = sx + i * (CARD_W + GAP);
+        this._drawMapCard(def, cx, sy, CARD_W, CARD_H);
+      });
+      const rx = sx + 2 * (CARD_W + GAP);
+      this._drawRandomCard(rx, sy, RAND_W, CARD_H);
+      this.updateMapVoteCounts(this.lobbyState.voteCounts || {});
+      this.refreshMapBlockSelection();
+    };
 
-    // — Carte aléatoire (petite) —
-    const rx = sx + 2 * (CARD_W + GAP);
-    this._drawRandomCard(rx, sy, RAND_W, CARD_H);
-
-    this.updateMapVoteCounts(this.lobbyState.voteCounts || {});
-    this.refreshMapBlockSelection();
+    // Charger images Pexels pour les cartes (fallback : textures BootScene)
+    let cardsDrawn = false;
+    const ensureDraw = () => {
+      if (cardsDrawn) return;
+      cardsDrawn = true;
+      drawCards();
+    };
+    fetch(`${getServerUrl()}/api/pexels/maps`)
+      .then((r) => r.json())
+      .then((data) => {
+        const toLoad = [];
+        if (data?.dust_strike) toLoad.push({ key: 'map_thumb_dust', url: data.dust_strike });
+        if (data?.ascension) toLoad.push({ key: 'map_thumb_ascension', url: data.ascension });
+        if (toLoad.length === 0) return ensureDraw();
+        this.load.once('complete', ensureDraw);
+        this.load.once('loaderror', ensureDraw);
+        toLoad.forEach(({ key, url }) => this.load.image(key, url));
+        this.load.start();
+      })
+      .catch(ensureDraw);
   }
 
   _drawMapCard(def, x, y, w, h) {
@@ -618,6 +638,18 @@ export default class LobbyScene extends Phaser.Scene {
     // Graphics séparé pour la bordure "en tête" — évite accumulation de strokes
     const leadingBorder = this.add.graphics().setDepth(51);
 
+    // Zone cliquable pour voter (choix de carte depuis le display)
+    const hitZone = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x000000, 0)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(54);
+    hitZone.on('pointerdown', () => {
+      if (this.socket?.connected) {
+        this.socket.emit('vote_map', { mapId: def.id });
+        this.myDisplayVote = def.id;
+        this.refreshMapBlockSelection();
+      }
+    });
+
     this.mapBlocks.push({
       mapId: def.id, bg: g, nameText, voteText, barFill, barMaxW,
       accentColor: def.accent, accentHex: def.accentS, badgeBg, leadingBorder, x, y, w, h, isRandom: false
@@ -646,6 +678,18 @@ export default class LobbyScene extends Phaser.Scene {
       fontSize: '20px', fontFamily: BO2.font, color: BO2.orange
     }).setOrigin(0.5, 0.5).setDepth(52);
     applyShadow(voteText);
+
+    // Zone cliquable pour voter aléatoire
+    const hitZone = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x000000, 0)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(54);
+    hitZone.on('pointerdown', () => {
+      if (this.socket?.connected) {
+        this.socket.emit('vote_map', { mapId: 'random' });
+        this.myDisplayVote = 'random';
+        this.refreshMapBlockSelection();
+      }
+    });
 
     this.mapBlocks.push({
       mapId: 'random', bg: g, nameText, voteText, barFill: null, barMaxW: 0,
@@ -684,9 +728,10 @@ export default class LobbyScene extends Phaser.Scene {
     this.mapBlocks.forEach(block => {
       const isChosen   = block.mapId === this.chosenMapId;
       const isLeading  = block.mapId === leadingId && maxVotes > 0;
+      const isMyVote   = block.mapId === this.myDisplayVote;
 
-      // Nom de la carte : orange si choisi, blanc si en tête, gris sinon
-      const col = isChosen ? BO2.orange : (isLeading ? '#ffffff' : BO2.text);
+      // Nom de la carte : orange si choisi, blanc si en tête, jaune si mon vote, gris sinon
+      const col = isChosen ? BO2.orange : (isLeading ? '#ffffff' : (isMyVote ? '#ffcc00' : BO2.text));
       block.nameText.setColor(col);
 
       // Opacité du fond : pleine si en tête, légèrement atténuée sinon

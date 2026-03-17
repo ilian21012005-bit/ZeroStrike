@@ -3,6 +3,7 @@
  * Reçoit game_phase, ui_update, context_update et envoie input_move, input_aim, input_action, shop_buy
  */
 import nipplejs from 'nipplejs';
+import { getServerUrl } from '../services/SocketService.js';
 
 const SHOP_WEAPONS = [
   { id: 'PISTOL', name: 'Pistolet', price: 0 },
@@ -88,6 +89,7 @@ let isHost = false;
 let currentRoundState = 'LOBBY';
 let myHeroId = null;
 let myMapVote = null; // mapId pour lequel ce joueur a voté
+let mapImagesLoaded = false; // images Pexels chargées une fois par session
 
 // Héros avec pouvoir B défini
 const HEROES_WITH_B_POWER = new Set(['gojo', 'jotaro', 'itachi', 'goku', 'killua', 'luffy', 'naruto', 'dio', 'sukuna', 'toji', 'megumi', 'mahito', 'jogo', 'hakari', 'higuruma', 'yuta', 'tanjiro', 'zoro', 'ichigo']);
@@ -270,6 +272,20 @@ function initJoysticks(socket) {
     const angle = Math.atan2(vy, vx);
     socket.emit('input_aim', { angle: Number.isFinite(angle) ? angle : 0 });
   });
+}
+
+/** Charge les images Pexels pour les cartes map (une fois par session) */
+function loadMapImagesFromApi() {
+  mapImagesLoaded = true;
+  fetch(`${getServerUrl()}/api/pexels/maps`)
+    .then((r) => r.json())
+    .then((data) => {
+      const dustImg = document.querySelector('.map-card.map-dust .map-card-img');
+      const ascImg = document.querySelector('.map-card.map-ascension .map-card-img');
+      if (dustImg && data?.dust_strike) dustImg.src = data.dust_strike;
+      if (ascImg && data?.ascension) ascImg.src = data.ascension;
+    })
+    .catch(() => { mapImagesLoaded = false; });
 }
 
 /** Met à jour les cartes de vote du lobby (vote actif, en tête, compteurs) */
@@ -543,6 +559,7 @@ function setupSocketListeners(socket) {
 
     if (roundState === 'LOBBY') {
       mobileLobbyEl?.classList.remove('hidden');
+      if (!mapImagesLoaded) loadMapImagesFromApi();
     } else {
       mobileLobbyEl?.classList.add('hidden');
       return;

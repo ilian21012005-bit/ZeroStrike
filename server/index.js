@@ -105,10 +105,38 @@ app.get('/api/giphy/:query', async (req, res) => {
   }
 });
 
+// Query Pexels par map (pour vote de carte)
+const PEXELS_MAP_QUERIES = {
+  dust_strike: 'desert tactical military',
+  ascension: 'urban city vertical'
+};
+
+/** Retourne les URLs d'images pour les cartes (dust_strike, ascension) */
+app.get('/api/pexels/maps', async (req, res) => {
+  const key = process.env.PEXELS_API_KEY;
+  if (!key) return res.status(503).json({ error: 'Pexels non configuré' });
+  try {
+    const [dust, asc] = await Promise.all([
+      fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(PEXELS_MAP_QUERIES.dust_strike)}&per_page=1`, { headers: { Authorization: key } }),
+      fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(PEXELS_MAP_QUERIES.ascension)}&per_page=1`, { headers: { Authorization: key } })
+    ]);
+    const dustData = await dust.json();
+    const ascData = await asc.json();
+    const dustUrl = dustData?.photos?.[0]?.src?.large2x || dustData?.photos?.[0]?.src?.large;
+    const ascUrl = ascData?.photos?.[0]?.src?.large2x || ascData?.photos?.[0]?.src?.large;
+    res.json({ dust_strike: dustUrl || null, ascension: ascUrl || null });
+  } catch (err) {
+    console.error('[API] pexels maps', err);
+    res.status(500).json({ dust_strike: null, ascension: null });
+  }
+});
+
 app.get('/api/pexels/:query?', async (req, res) => {
   const key = process.env.PEXELS_API_KEY;
   if (!key) return res.status(503).json({ error: 'Pexels non configuré' });
-  const query = encodeURIComponent((req.params.query || 'tactical military').slice(0, 50));
+  let query = req.params.query || 'tactical military';
+  if (PEXELS_MAP_QUERIES[query]) query = PEXELS_MAP_QUERIES[query];
+  query = encodeURIComponent(String(query).slice(0, 50));
   try {
     const r = await fetch(`https://api.pexels.com/v1/search?query=${query}&per_page=1`, {
       headers: { Authorization: key }
