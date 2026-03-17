@@ -77,7 +77,26 @@ export default class GameScene extends Phaser.Scene {
     this.socket.on('hero_palm',         (data) => this.onHeroPalm(data));
     this.socket.on('hero_emp',          (data) => this.onHeroEmp(data));
     this.socket.on('hero_gear5',        (data) => this.onHeroGear5(data));
+    this.socket.on('hero_dismantle',    (data) => this.onHeroDismantle(data));
+    this.socket.on('hero_toji_burst',  (data) => this.onHeroTojiBurst(data));
+    this.socket.on('hero_toji_weapon', (data) => this.onHeroTojiWeapon(data));
+    this.socket.on('hero_roadroller',   (data) => this.onHeroRoadroller(data));
+    this.socket.on('hero_ability_display', (data) => this.onHeroAbilityDisplay(data));
+    this.socket.on('hero_megumi_dog', (data) => this.onHeroMegumiDog(data));
+    this.socket.on('hero_mahito_touch', (data) => this.onHeroMahitoTouch(data));
+    this.socket.on('hero_jogo_meteor', (data) => this.onHeroJogoMeteor(data));
+    this.socket.on('hero_hakari_jackpot', (data) => this.onHeroHakariJackpot(data));
+    this.socket.on('hero_higuruma_exec', (data) => this.onHeroHigurumaExec(data));
+    this.socket.on('hero_yuta_rika', (data) => this.onHeroYutaRika(data));
+    this.socket.on('hero_tanjiro_sun', (data) => this.onHeroTanjiroSun(data));
+    this.socket.on('hero_tanjiro_water', (data) => this.onHeroTanjiroWater(data));
+    this.socket.on('hero_zoro_dash', (data) => this.onHeroZoroDash(data));
+    this.socket.on('hero_zoro_oni', (data) => this.onHeroZoroOni(data));
+    this.socket.on('hero_ichigo_getsuga', (data) => this.onHeroIchigoGetsuga(data));
+    this.socket.on('hero_ichigo_bankai', (data) => this.onHeroIchigoBankai(data));
 
+    this.abilityDisplayBatch = [];
+    this.abilityDisplayCollectTimer = null;
     this.bombOverlay = null;
     this.streakBombardmentZone = null;
     this.streakPlane = null;
@@ -766,6 +785,66 @@ export default class GameScene extends Phaser.Scene {
     this.streakDrone = null;
   }
 
+  /** Display Roblox-style pour activation compétence A — clash : tous ensemble si plusieurs en même temps */
+  onHeroAbilityDisplay({ heroId, line1, line2, color = 0xffffff }) {
+    this.abilityDisplayBatch.push({ heroId, line1, line2, color });
+    if (!this.abilityDisplayCollectTimer) {
+      this.abilityDisplayCollectTimer = this.time.delayedCall(280, () => {
+        this.abilityDisplayCollectTimer = null;
+        this._showAbilityDisplayClash(this.abilityDisplayBatch);
+        this.abilityDisplayBatch = [];
+      });
+    }
+  }
+
+  _showAbilityDisplayClash(items) {
+    if (!items.length) return;
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const count = items.length;
+    // Scale : 1=1, 2=0.85, 3=0.7, 4+=0.55 — rapetissi si plusieurs pour le clash
+    const scale = count === 1 ? 1 : count === 2 ? 0.85 : count === 3 ? 0.7 : 0.55;
+    const slotH = 150 * scale; // hauteur par slot (2 barres par display, espacement)
+    const totalH = (count - 1) * slotH;
+    const startY = -totalH / 2;
+    const masterContainer = add(this.add.container(GAME_WIDTH / 2, GAME_HEIGHT / 2)).setDepth(100);
+    for (let i = 0; i < items.length; i++) {
+      const { heroId, line1, line2, color } = items[i];
+      const heroName = heroId ? heroId.charAt(0).toUpperCase() + heroId.slice(1) : '';
+      const text1 = line1 || heroName;
+      const text2 = line2 || '';
+      const y = startY + i * slotH;
+      const barW = (GAME_WIDTH + 100) * scale;
+      const barH = 70 * scale;
+      const fontSize = Math.round(42 * scale);
+      // Barre noire haut (line1)
+      const bar1 = add(this.add.rectangle(0, y - barH - 10, barW, barH, 0x000000, 0.95)).setOrigin(0.5);
+      const txt1 = add(this.add.text(0, y - barH - 10, text1, {
+        fontSize: `${fontSize}px`, color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold'
+      }).setOrigin(0.5));
+      masterContainer.add([bar1, txt1]);
+      // Barre noire bas (line2)
+      if (text2) {
+        const bar2 = add(this.add.rectangle(0, y - 10, barW, barH, 0x000000, 0.95)).setOrigin(0.5);
+        const txt2 = add(this.add.text(0, y - 10, text2, {
+          fontSize: `${fontSize}px`, color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold'
+        }).setOrigin(0.5));
+        masterContainer.add([bar2, txt2]);
+      }
+    }
+    // Aura mixte (première couleur)
+    const aura = add(this.add.rectangle(0, 0, GAME_WIDTH * 1.5, GAME_HEIGHT * 1.5, items[0].color, 0.06)).setOrigin(0.5);
+    masterContainer.add(aura);
+    this.tweens.add({ targets: masterContainer, alpha: { from: 0, to: 1 }, duration: 150 });
+    this.time.delayedCall(2200, () => {
+      this.tweens.add({
+        targets: masterContainer,
+        alpha: 0,
+        duration: 300,
+        onComplete: () => masterContainer.destroy()
+      });
+    });
+  }
+
   onHeroFreeze({ durationMs }) {
     const add = (obj) => { this.rootScale.add(obj); return obj; };
     if (this.freezeOverlay) {
@@ -794,7 +873,8 @@ export default class GameScene extends Phaser.Scene {
 
   onHeroZone({ type, x, y, radius, durationMs }) {
     const add = (obj) => { this.rootScale.add(obj); return obj; };
-    const color = type === 'itachi_flame' ? 0xff2200 : 0xff1744;
+    const colors = { itachi_flame: 0xff2200, sukuna: 0xff1744, megumi_shadow: 0x5c6bc0, mahito_zone: 0x8d6e63, jogo_zone: 0xff9800, hakari_zone: 0xfdd835, higuruma_zone: 0x795548, yuta_zone: 0x9e9e9e };
+    const color = colors[type] ?? 0xff1744;
     const circle = add(this.add.circle(x, y, radius, color, 0.18).setDepth(1));
     circle.setStrokeStyle(4, color, 0.9);
     this.tweens.add({
@@ -951,6 +1031,187 @@ export default class GameScene extends Phaser.Scene {
     // Icône silence sur les ennemis touchés (simple text)
     const txt = add(this.add.text(x, y - 60, '🔇 SILENCE', { fontSize: '22px', color: '#ff5722', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(21));
     this.time.delayedCall(2000, () => { this.tweens.add({ targets: txt, alpha: 0, duration: 400, onComplete: () => txt.destroy() }); });
+  }
+
+  // ── Sukuna B — Dismantle ─────────────────────────────────────────────────
+  onHeroDismantle({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const spread = 0.6;
+    for (let i = 0; i < 5; i++) {
+      const t = (i / 4) - 0.5;
+      const a = angle + t * spread;
+      const g = add(this.add.graphics().setDepth(22));
+      g.lineStyle(8, 0xff1744, 0.9);
+      g.beginPath(); g.moveTo(x, y);
+      g.lineTo(x + Math.cos(a) * 200, y + Math.sin(a) * 200);
+      g.strokePath();
+      this.tweens.add({ targets: g, alpha: 0, duration: 250, onComplete: () => g.destroy() });
+    }
+    this.cameras.main.shake(120, 0.01);
+  }
+
+  // ── Toji A — Restriction Céleste ─────────────────────────────────────────
+  onHeroTojiBurst({ id, durationMs, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const overlay = add(this.add.rectangle(960, 540, 1920, 1080, 0xa5d6a7, 0.0).setDepth(18));
+    this.tweens.add({ targets: overlay, alpha: 0.06, duration: 200, yoyo: true, repeat: (durationMs / 400) - 1 });
+    this.time.delayedCall(durationMs, () => { if (overlay.active) overlay.destroy(); });
+  }
+
+  // ── Toji B — Nuage Enjoué ─────────────────────────────────────────────────
+  onHeroTojiWeapon({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const orb = add(this.add.circle(x, y, 28, 0xa5d6a7, 0.8).setDepth(15));
+    orb.setStrokeStyle(4, 0x66bb6a, 1);
+    this.tweens.add({
+      targets: orb,
+      x: x + Math.cos(angle) * 800, y: y + Math.sin(angle) * 800,
+      duration: 1400, ease: 'Linear',
+      onComplete: () => orb.destroy()
+    });
+    this.cameras.main.shake(80, 0.006);
+  }
+
+  // ── Megumi B — Divine Dog ─────────────────────────────────────────────────
+  onHeroMegumiDog({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const orb = add(this.add.circle(x, y, 20, 0x5c6bc0, 0.8).setDepth(15));
+    orb.setStrokeStyle(4, 0x7986cb, 1);
+    this.tweens.add({
+      targets: orb,
+      x: x + Math.cos(angle) * 600, y: y + Math.sin(angle) * 600,
+      duration: 1100, ease: 'Linear', onComplete: () => orb.destroy()
+    });
+  }
+
+  // ── Mahito B — Idle Transfiguration ────────────────────────────────────────
+  onHeroMahitoTouch({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const orb = add(this.add.circle(x, y, 24, 0x8d6e63, 0.7).setDepth(15));
+    orb.setStrokeStyle(4, 0xa1887f, 1);
+    this.tweens.add({
+      targets: orb,
+      x: x + Math.cos(angle) * 500, y: y + Math.sin(angle) * 500,
+      duration: 1000, ease: 'Linear', onComplete: () => orb.destroy()
+    });
+  }
+
+  // ── Jogo B — Meteor ───────────────────────────────────────────────────────
+  onHeroJogoMeteor({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const orb = add(this.add.circle(x, y, 32, 0xff9800, 0.9).setDepth(15));
+    orb.setStrokeStyle(5, 0xff5722, 1);
+    this.tweens.add({
+      targets: orb,
+      x: x + Math.cos(angle) * 700, y: y + Math.sin(angle) * 700,
+      duration: 1450, ease: 'Linear', onComplete: () => orb.destroy()
+    });
+    this.cameras.main.shake(100, 0.008);
+  }
+
+  // ── Hakari B — Jackpot ────────────────────────────────────────────────────
+  onHeroHakariJackpot({ id, durationMs, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const overlay = add(this.add.rectangle(960, 540, 1920, 1080, 0xfdd835, 0.0).setDepth(18));
+    this.tweens.add({ targets: overlay, alpha: 0.06, duration: 200, yoyo: true, repeat: (durationMs / 400) - 1 });
+    this.time.delayedCall(durationMs, () => { if (overlay.active) overlay.destroy(); });
+  }
+
+  // ── Higuruma B — Judgeman Execution ───────────────────────────────────────
+  onHeroHigurumaExec({ x, y, radius }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const ring = add(this.add.circle(x, y, radius, 0x795548, 0.35).setDepth(20));
+    ring.setStrokeStyle(6, 0x5d4037, 1);
+    this.tweens.add({ targets: ring, alpha: 0, scale: 1.3, duration: 500, onComplete: () => ring.destroy() });
+    this.cameras.main.shake(200, 0.015);
+  }
+
+  // ── Yuta B — Rika ─────────────────────────────────────────────────────────
+  onHeroYutaRika({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const orb = add(this.add.circle(x, y, 30, 0x9e9e9e, 0.8).setDepth(15));
+    orb.setStrokeStyle(4, 0x757575, 1);
+    this.tweens.add({
+      targets: orb,
+      x: x + Math.cos(angle) * 700, y: y + Math.sin(angle) * 700,
+      duration: 1170, ease: 'Linear', onComplete: () => orb.destroy()
+    });
+  }
+
+  // ── Tanjiro A — Sun Breathing ─────────────────────────────────────────────
+  onHeroTanjiroSun({ x, y, angle, width, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const len = 1920;
+    const endX = x + Math.cos(angle) * len;
+    const endY = y + Math.sin(angle) * len;
+    const g = add(this.add.graphics().setDepth(25));
+    g.lineStyle(width * 3, 0xff6f00, 0.8);
+    g.beginPath(); g.moveTo(x, y); g.lineTo(endX, endY); g.strokePath();
+    g.lineStyle(width, 0xffcc80, 1);
+    g.beginPath(); g.moveTo(x, y); g.lineTo(endX, endY); g.strokePath();
+    this.tweens.add({ targets: g, alpha: 0, duration: 500, onComplete: () => g.destroy() });
+    this.cameras.main.shake(250, 0.015);
+  }
+
+  // ── Tanjiro B — Water Breathing ────────────────────────────────────────────
+  onHeroTanjiroWater({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const orb = add(this.add.circle(x, y, 22, 0x4fc3f7, 0.7).setDepth(15));
+    orb.setStrokeStyle(4, 0x29b6f6, 1);
+    this.tweens.add({
+      targets: orb,
+      x: x + Math.cos(angle) * 520, y: y + Math.sin(angle) * 520,
+      duration: 1000, ease: 'Linear', onComplete: () => orb.destroy()
+    });
+  }
+
+  // ── Zoro A — Three Thousand Worlds ─────────────────────────────────────────
+  onHeroZoroDash({ x, y, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const flash = add(this.add.circle(x, y, 70, ownerTeam === 'DEF' ? 0x00ffff : 0xff4500, 0.6).setDepth(20));
+    this.tweens.add({ targets: flash, alpha: 0, scale: 3, duration: 350, onComplete: () => flash.destroy() });
+    this.cameras.main.shake(100, 0.006);
+  }
+
+  // ── Zoro B — Oni Giri ─────────────────────────────────────────────────────
+  onHeroZoroOni({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const g = add(this.add.graphics().setDepth(22));
+    g.lineStyle(10, 0x4caf50, 0.9);
+    g.beginPath(); g.moveTo(x, y);
+    g.lineTo(x + Math.cos(angle) * 250, y + Math.sin(angle) * 250);
+    g.strokePath();
+    this.tweens.add({ targets: g, alpha: 0, duration: 280, onComplete: () => g.destroy() });
+  }
+
+  // ── Ichigo A — Getsuga Tensho ─────────────────────────────────────────────
+  onHeroIchigoGetsuga({ x, y, angle }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const orb = add(this.add.circle(x, y, 35, 0x9c27b0, 0.9).setDepth(15));
+    orb.setStrokeStyle(5, 0xe1bee7, 1);
+    this.tweens.add({
+      targets: orb,
+      x: x + Math.cos(angle) * 1000, y: y + Math.sin(angle) * 1000,
+      duration: 1470, ease: 'Linear', onComplete: () => orb.destroy()
+    });
+    this.cameras.main.shake(150, 0.01);
+  }
+
+  // ── Ichigo B — Bankai ─────────────────────────────────────────────────────
+  onHeroIchigoBankai({ id, durationMs, ownerTeam }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const overlay = add(this.add.rectangle(960, 540, 1920, 1080, 0x9c27b0, 0.0).setDepth(18));
+    this.tweens.add({ targets: overlay, alpha: 0.05, duration: 200, yoyo: true, repeat: (durationMs / 400) - 1 });
+    this.time.delayedCall(durationMs, () => { if (overlay.active) overlay.destroy(); });
+  }
+
+  // ── Dio B — Road Roller ───────────────────────────────────────────────────
+  onHeroRoadroller({ x, y, radius }) {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    const ring = add(this.add.circle(x, y, radius, 0xffee58, 0.35).setDepth(20));
+    ring.setStrokeStyle(6, 0xffc107, 1);
+    this.tweens.add({ targets: ring, alpha: 0, scale: 1.3, duration: 500, onComplete: () => ring.destroy() });
+    this.cameras.main.shake(250, 0.02);
   }
 
   // ── Luffy B — Gear 5 ─────────────────────────────────────────────────────

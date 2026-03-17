@@ -35,6 +35,8 @@ export class Player {
     this.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
     /** Power-ups actifs */
     this.speedBoostUntil = 0;
+    this.tojiBurstUntil = 0;
+    this.ichigoBankaiUntil = 0;
     this.damageBoostUntil = 0;
     this.shieldUntil = 0;
     this.shieldHealth = 0;

@@ -25,7 +25,7 @@ import { getHero } from '../models/Heroes.js';
 import {
   ROUND_DURATION, BUY_PHASE_DURATION, ROUND_END_DURATION,
   BOMB_TIMER, DEFUSE_RADIUS, MONEY_WIN, MONEY_LOSS, MONEY_KILL, ROUNDS_TO_WIN,
-  PLAYER_MAX_HEALTH, TOJI_SPEED_MULT,
+  PLAYER_MAX_HEALTH, TOJI_SPEED_MULT, TOJI_BURST_SPEED_MULT, ICHIGO_BANKAI_SPEED_MULT,
   STREAK_MINI_DRONE_HP, STREAK_DRONE_HP
 } from '../config/constants.js';
 import * as LeaderboardService from '../database/LeaderboardService.js';
@@ -616,11 +616,11 @@ export class GameService {
     const allPlayers = this.playerService.getAll();
     const now = Date.now();
     for (const player of allPlayers) {
-      if (player.speedBoostUntil && player.speedBoostUntil > now) {
-        player.speed = player.baseSpeed * 1.5;
-      } else {
-        player.speed = player.baseSpeed;
-      }
+      let speedMult = 1;
+      if (player.speedBoostUntil && player.speedBoostUntil > now) speedMult = 1.5;
+      if (player.tojiBurstUntil && player.tojiBurstUntil > now) speedMult = TOJI_BURST_SPEED_MULT;
+      if (player.ichigoBankaiUntil && player.ichigoBankaiUntil > now) speedMult = ICHIGO_BANKAI_SPEED_MULT;
+      player.speed = player.baseSpeed * speedMult;
       if (player.shieldUntil && player.shieldUntil <= now) {
         player.shieldHealth = 0;
       }
@@ -749,6 +749,8 @@ export class GameService {
     player.killstreak = 0;
     player.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
     player.speedBoostUntil = 0;
+    player.tojiBurstUntil = 0;
+    player.ichigoBankaiUntil = 0;
     player.damageBoostUntil = 0;
     player.shieldUntil = 0;
     player.shieldHealth = 0;

@@ -16,6 +16,15 @@ const SHOP_WEAPONS = [
 const HEROES_ROSTER = [
   { id: 'gojo', name: 'Satoru Gojo', cost: 2500, color: '#4FC3F7' },
   { id: 'sukuna', name: 'Sukuna', cost: 2600, color: '#F06292' },
+  { id: 'megumi', name: 'Megumi Fushiguro', cost: 2100, color: '#5C6BC0' },
+  { id: 'mahito', name: 'Mahito', cost: 2300, color: '#8D6E63' },
+  { id: 'jogo', name: 'Jogo', cost: 2300, color: '#FF9800' },
+  { id: 'hakari', name: 'Hakari', cost: 2400, color: '#FDD835' },
+  { id: 'higuruma', name: 'Higuruma', cost: 2200, color: '#795548' },
+  { id: 'yuta', name: 'Yuta Okkotsu', cost: 2500, color: '#9E9E9E' },
+  { id: 'tanjiro', name: 'Tanjiro', cost: 2000, color: '#FF6F00' },
+  { id: 'zoro', name: 'Roronoa Zoro', cost: 2100, color: '#4CAF50' },
+  { id: 'ichigo', name: 'Ichigo Kurosaki', cost: 2300, color: '#9C27B0' },
   { id: 'toji', name: 'Toji Fushiguro', cost: 2300, color: '#A5D6A7' },
   { id: 'jotaro', name: 'Jotaro', cost: 2400, color: '#90CAF9' },
   { id: 'dio', name: 'Dio', cost: 2600, color: '#FFEE58' },
@@ -81,7 +90,7 @@ let myHeroId = null;
 let myMapVote = null; // mapId pour lequel ce joueur a voté
 
 // Héros avec pouvoir B défini
-const HEROES_WITH_B_POWER = new Set(['gojo', 'jotaro', 'itachi', 'goku', 'killua', 'luffy', 'naruto', 'dio']);
+const HEROES_WITH_B_POWER = new Set(['gojo', 'jotaro', 'itachi', 'goku', 'killua', 'luffy', 'naruto', 'dio', 'sukuna', 'toji', 'megumi', 'mahito', 'jogo', 'hakari', 'higuruma', 'yuta', 'tanjiro', 'zoro', 'ichigo']);
 
 const POWERUP_LABELS = {
   heal:      '❤️ +40 HP',
