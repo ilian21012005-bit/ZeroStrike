@@ -275,10 +275,9 @@ export class GameService {
       this.hostId = socket.id;
     }
 
-    // Argent initial selon les paramètres (en lobby, argent de départ)
-    if (this.roundState === 'LOBBY') {
-      player.money = this.settings.startingMoney ?? 2500;
-    }
+    // Argent initial : aligne sur startingMoney (même si join en cours de manche)
+    // → le joueur pourra acheter à la prochaine BUY_PHASE.
+    player.money = this.settings.startingMoney ?? 2500;
 
     const teamPlayers = this.playerService.getAll().filter(p => p.team === validTeam);
     const idx = teamPlayers.indexOf(player);
@@ -290,11 +289,50 @@ export class GameService {
     player.y = pt.y;
     player.rot = validTeam === 'DEF' ? 0 : Math.PI;
 
+    // Rejoin en cours de partie : il est connecté tout de suite côté UI,
+    // mais il jouera/spawn à la prochaine manche (respawnAllPlayers()).
+    if (this.roundState !== 'LOBBY') {
+      player.isDead = true;
+      player.health = 0;
+      player.vx = 0;
+      player.vy = 0;
+      player.lastInputMove = { angle: 0, force: 0 };
+    } else {
+      player.isDead = false;
+      player.health = player.maxHealth;
+    }
+
     socket.join('game');
-    player.health = player.maxHealth;
+
+    // Snapshot immédiat au joueur qui rejoint (évite UI bloquée sur un ancien écran)
     this._emitPlayerUpdate(player, { roundState: this.roundState });
-    // Envoyer le roster héros actuel au joueur qui vient de rejoindre
     socket.emit('sync_roster', { lockedHeroes: this.lockedHeroes });
+    socket.emit('game_phase', {
+      roundState: this.roundState,
+      phaseTime: Math.ceil(this.phaseTime),
+      roundTime: Math.ceil(this.roundTime)
+    });
+    socket.emit('lobby_state', {
+      roundState: this.roundState,
+      voteCounts: this.roundState === 'LOBBY' ? this.getVoteCounts() : undefined,
+      maps: this.roundState === 'LOBBY' ? MAP_LIST.map(m => ({ id: m.id, name: m.name })) : undefined,
+      hostId: this.hostId,
+      settings: this.roundState === 'LOBBY'
+        ? {
+          mode: this.settings.mode,
+          roundsToWin: this.settings.roundsToWin,
+          roundDuration: this.settings.roundDuration,
+          buyPhaseDuration: this.settings.buyPhaseDuration,
+          bombTimer: this.settings.bombTimer,
+          startingMoney: this.settings.startingMoney,
+          enablePowerUps: this.settings.enablePowerUps
+        }
+        : undefined,
+      lockedHeroes: this.lockedHeroes,
+      playerCount: this.playerService.getAll().length
+    });
+
+    this.markDirty();
   }
 
   onHeroSelect(socketId, { heroId }) {
@@ -903,6 +941,8 @@ export class GameService {
       p.ammoReserve = w.reserveMax;
       this._emitPlayerUpdate(p, { roundState: 'LOBBY' });
     }
+    // Forcer la remise en état de l'UI mobile (shop off, lobby on)
+    this.emitGamePhaseToMobiles();
     this.displayNamespace.emit('back_to_lobby');
     this.markDirty();
   }

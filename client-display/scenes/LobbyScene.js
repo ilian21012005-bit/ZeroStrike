@@ -523,8 +523,16 @@ export default class LobbyScene extends Phaser.Scene {
   _drawMapCard(def, x, y, w, h) {
     const g = this.add.graphics().setDepth(50);
 
-    // Fond dégradé thématique
-    g.fillGradientStyle(def.bgFrom, def.bgFrom, def.bgTo, def.bgTo, 1, 1, 0.75, 0.75);
+    // Image de preview en fond (si chargée)
+    const thumbKey = `map_thumb_${def.id === 'dust_strike' ? 'dust' : def.id}`;
+    if (this.textures.exists(thumbKey)) {
+      const img = this.add.image(x + w / 2, y + h / 2, thumbKey).setDepth(49);
+      img.setDisplaySize(w, h);
+      img.setAlpha(0.65);
+    }
+
+    // Overlay dégradé (laisse voir l'image en dessous)
+    g.fillGradientStyle(def.bgFrom, def.bgFrom, def.bgTo, def.bgTo, 0.75, 0.75, 0.5, 0.5);
     g.fillRect(x, y, w, h);
 
     // Motif géométrique subtil (lignes diagonales)

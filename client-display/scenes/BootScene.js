@@ -17,6 +17,8 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('lobby_bg', baseUrl + 'LobbyImage.png');
     this.load.video('lobby_video', baseUrl + 'lobby_bg.mp4', true);
     this.load.image('game_map_dust', '/map/dust2_game_radar_1b998342f2.webp');
+    this.load.image('map_thumb_dust', '/map/dust2_game_radar_1b998342f2.webp');
+    this.load.image('map_thumb_ascension', '/map/original-5e4687f48d9b78a3dbf3b596b27d0767.webp');
     // ── Sprites héros (Battlefront-style) ───────────────────────────────────
     const HEROES = ['gojo', 'sukuna', 'toji', 'jotaro', 'dio', 'naruto', 'itachi', 'goku', 'killua', 'luffy'];
     for (const h of HEROES) {

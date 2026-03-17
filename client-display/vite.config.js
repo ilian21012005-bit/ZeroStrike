@@ -15,7 +15,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/socket.io': { target: 'http://localhost:3000', ws: true },
-      '/display': { target: 'http://localhost:3000' }
+      '/display': { target: 'http://localhost:3000' },
+      '/map': { target: 'http://localhost:3000' }
     }
   }
 });

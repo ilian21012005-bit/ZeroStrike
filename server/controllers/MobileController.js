@@ -47,10 +47,13 @@ export function registerMobileController(mobileNamespace, gameService) {
       gameService.onStreakActivate(socket.id, data);
     }, 500));
 
-    socket.on('force_lobby', throttle(() => {
-      if (gameService.hostId === socket.id) {
-        gameService.forceBackToLobby(socket.id);
+    socket.on('force_lobby', throttle((cb) => {
+      if (gameService.hostId !== socket.id) {
+        if (typeof cb === 'function') cb({ ok: false, error: 'not_mobile_host' });
+        return;
       }
+      gameService.forceBackToLobby(socket.id);
+      if (typeof cb === 'function') cb({ ok: true });
     }, 1000));
 
     socket.on('get_context', throttle(() => {

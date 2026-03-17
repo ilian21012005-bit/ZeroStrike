@@ -18,9 +18,13 @@ export function registerDisplayController(displayNamespace, gameService) {
       gameService.updateSettings(data);
     });
 
-    socket.on('force_lobby', () => {
-      if (socket.id !== gameService.displayHostId) return;
+    socket.on('force_lobby', (cb) => {
+      if (socket.id !== gameService.displayHostId) {
+        if (typeof cb === 'function') cb({ ok: false, error: 'not_display_host' });
+        return;
+      }
       gameService.forceBackToLobby(socket.id);
+      if (typeof cb === 'function') cb({ ok: true });
     });
 
     socket.on('get_leaderboard', (data, cb) => {

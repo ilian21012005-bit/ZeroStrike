@@ -214,13 +214,29 @@ function initJoysticks(socket) {
     threshold: 0.1
   });
 
+  const DEADZONE_PX = 8;
+  const MAX_DIST_PX = 60; // size=120 → rayon ~60
+
+  // Important : ne jamais bouger \"par défaut\" au simple touch
+  leftStick.on('start', () => {
+    if (socket?.connected) socket.emit('input_move', { angle: 0, force: 0 });
+  });
+
   leftStick.on('move', (evt, data) => {
     if (!socket?.connected) return;
-    const rawAngle = (data.angle?.radian != null) ? data.angle.radian : 0;
-    const angle = -rawAngle;
-    // data.force est déjà normalisé 0-1 par nipplejs (data.distance est en pixels)
-    const force = Math.min(Math.max(0, Number(data.force ?? 0)), 1);
-    socket.emit('input_move', { angle, force });
+    const dist = Number(data?.distance ?? 0);
+    if (!Number.isFinite(dist) || dist < DEADZONE_PX) {
+      socket.emit('input_move', { angle: 0, force: 0 });
+      return;
+    }
+
+    // Utiliser le vecteur (plus fiable que angle au premier contact)
+    const vx = Number(data?.vector?.x ?? 0);
+    const vy = Number(data?.vector?.y ?? 0);
+    const angle = Math.atan2(vy, vx);
+    const force = Math.max(0, Math.min(1, dist / MAX_DIST_PX));
+
+    socket.emit('input_move', { angle: Number.isFinite(angle) ? angle : 0, force });
   });
 
   leftStick.on('end', () => {
@@ -450,6 +466,10 @@ function setupSocketListeners(socket) {
   socket.on('ui_update', updateUI);
   socket.on('game_phase', ({ roundState }) => {
     setShopVisible(roundState === 'BUY_PHASE');
+
+    // Vote map : uniquement en lobby (évite l'écran \"choix map\" pendant une reconnexion en cours de manche)
+    document.getElementById('vote-maps')?.classList.toggle('hidden', roundState !== 'LOBBY');
+
     if (roundState === 'ACTION_PHASE') {
       if (!contextPollInterval) {
         contextPollInterval = setInterval(() => socket.emit('get_context'), 500);
@@ -518,6 +538,10 @@ function setupSocketListeners(socket) {
  * @param {Object} [initialUI] - Données ui_update initiales (ammo, money, etc.)
  */
 export function initGameController(socket, initialUI) {
+  // Reconnexion : forcer un état UI neutre avant les events serveur
+  mobileLobbyEl?.classList.add('hidden');
+  document.getElementById('vote-maps')?.classList.add('hidden');
+
   if (initialUI) {
     updateUI(initialUI);
     if (initialUI.roundState === 'BUY_PHASE') setShopVisible(true);
@@ -545,7 +569,12 @@ export function initGameController(socket, initialUI) {
       clearTimeout(quitTimer);
       quitTaps = 0;
       mobileQuitBtn.textContent = '↩';
-      socket.emit('force_lobby');
+      socket.emit('force_lobby', (res) => {
+        if (!res?.ok) {
+          mobileQuitBtn.textContent = '✕';
+          if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+        }
+      });
     }
   }, { passive: false });
 }

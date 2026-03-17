@@ -4,6 +4,7 @@
  */
 import { getOrCreateDisplaySocket } from '../services/SocketService.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants.js';
+import * as AudioManager from '../utils/AudioManager.js';
 
 const LERP_FACTOR = 0.35;
 
@@ -305,7 +306,12 @@ export default class GameScene extends Phaser.Scene {
         clearTimeout(quitTimer);
         quitClicks = 0;
         quitText.setText('⏹ RETOUR...');
-        this.socket.emit('force_lobby');
+        this.socket.emit('force_lobby', (res) => {
+          if (!res?.ok) {
+            quitText.setText('⏹ REFUSÉ');
+            setTimeout(() => quitText.setText('⏹ QUITTER'), 1200);
+          }
+        });
       }
     });
   }
@@ -962,10 +968,12 @@ export default class GameScene extends Phaser.Scene {
     const add = (obj) => { this.rootScale.add(obj); return obj; };
     if (type === 'shoot') {
       // Muzzle flash uniquement ; pas d’anim tir (on reste en idle/run)
+      try { AudioManager.playShoot(); } catch (_) {}
       const flash = add(this.add.image(x, y, 'muzzle_flash').setDepth(11));
       this.tweens.add({ targets: flash, alpha: 0, scale: 1.5, duration: 80 });
       this.time.delayedCall(100, () => flash.destroy());
     } else if (type === 'explosion') {
+      try { AudioManager.playExplosion(); } catch (_) {}
       this.cameras.main.shake(200, 0.018);
       if (this.anims.exists('boom')) {
         const expl = add(this.add.sprite(x, y, 'explosion_frame_1').setDepth(20).setScale(2.5));
@@ -1020,6 +1028,7 @@ export default class GameScene extends Phaser.Scene {
         this.time.delayedCall(350, () => burst.destroy());
       }
     } else if (type === 'powerup_collect') {
+      try { AudioManager.playPowerup(); } catch (_) {}
       // Anneau lumineux + petit zoom caméra
       const ring = add(this.add.circle(x, y, 24, 0xffffff, 0.2).setDepth(12));
       ring.setStrokeStyle(3, 0xffff66, 0.9);
@@ -1031,6 +1040,7 @@ export default class GameScene extends Phaser.Scene {
         if (progress === 1) cam.zoomTo(baseZoom, 220, 'Sine.easeIn', true);
       });
     } else if (type === 'defuse') {
+      try { AudioManager.playDefuse(); } catch (_) {}
       const flash = add(this.add.circle(x, y, 20, 0x00ffff, 0.4).setDepth(14));
       this.tweens.add({ targets: flash, alpha: 0, scale: 1.5, duration: 250 });
       this.time.delayedCall(260, () => flash.destroy());
