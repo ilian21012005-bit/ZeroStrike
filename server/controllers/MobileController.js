@@ -57,11 +57,18 @@ export function registerMobileController(mobileNamespace, gameService) {
       gameService.sendContextToMobile(socket.id);
     }, 100));
 
-    // Inputs temps-réel : throttle aligné sur la game loop (16 ms ≈ 60 Hz)
-    socket.on('input_move', throttle((data) => {
+    // Inputs temps-réel : throttle sur les mouvements, mais JAMAIS sur l'arrêt (force=0)
+    // Sinon le joueur continue de bouger après avoir relâché le joystick
+    let lastInputMove = 0;
+    socket.on('input_move', (data) => {
+      const force = Math.max(0, Math.min(1, Number(data?.force) ?? 0));
+      const isStop = force === 0;
+      const now = Date.now();
+      if (!isStop && now - lastInputMove < 16) return;
+      if (!isStop) lastInputMove = now;
       if (process.env.DEBUG) console.log('[input_move]', socket.id, data);
       gameService.onInputMove(socket.id, data);
-    }, 16));
+    });
 
     socket.on('input_aim', throttle((data) => {
       gameService.onInputAim(socket.id, data);
