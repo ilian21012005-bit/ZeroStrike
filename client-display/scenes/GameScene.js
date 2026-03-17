@@ -32,13 +32,12 @@ export default class GameScene extends Phaser.Scene {
     });
 
     const add = (obj) => { this.rootScale.add(obj); return obj; };
-    // ── Fond : dungeon stone tile ou fallback procédural ─────────────────────
-    const floorKey = this.textures.exists('dg_tile') ? 'dg_tile'
-                   : this.textures.exists('floor_tile') ? 'floor_tile' : null;
+    // ── Fond : dark gritty floor HD ─────────────────────────────────────────
+    const floorKey = this.textures.exists('dark_floor') ? 'dark_floor'
+                   : (this.textures.exists('dg_tile') ? 'dg_tile' : null);
     if (floorKey) {
       const floor = add(this.add.tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, floorKey));
       floor.setDepth(-10);
-      // Teinte sombre Dead Ops Arcade : pierre noire/bleue
       if (floorKey === 'dg_tile') floor.setTint(0x1a1a2e);
     } else {
       add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x05050a)).setDepth(-10);
@@ -112,6 +111,16 @@ export default class GameScene extends Phaser.Scene {
     this.createHUD();
     // Crée l'animation d'explosion si les frames sont chargées
     this._registerExplosionAnim();
+
+    // ── Eclairage et ambiance sombre ─────────────────────────────────────────
+    this.createVignette();
+  }
+
+  createVignette() {
+    const add = (obj) => { this.rootScale.add(obj); return obj; };
+    // Ambiance très sombre type Dead Ops Arcade
+    const darkOverlay = add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x050515, 0.65).setDepth(11.5)); // Au dessus des joueurs et map, sous le HUD
+    darkOverlay.setBlendMode(Phaser.BlendModes.MULTIPLY);
   }
 
   drawWalls() {
@@ -121,6 +130,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Vérifie si les tuiles Kenney sont disponibles
     const hasDungeonTiles = this.textures.exists('dg_wall');
+    const hasMetalWall = this.textures.exists('metal_wall');
 
     // Variantes de tuiles mur (choisies aléatoirement pour la richesse visuelle)
     const WALL_VARIANTS = hasDungeonTiles
@@ -133,7 +143,19 @@ export default class GameScene extends Phaser.Scene {
       const kind = w.kind || 'mur_plein';
       const rotRad = (w.rotation || 0) * Math.PI / 180;
 
-      if (hasDungeonTiles) {
+      if (hasMetalWall) {
+        // ── Rendu HD Gritty Metal ───────────────────────────────────────────
+        const img = add(this.add.image(cx, cy, 'metal_wall').setDepth(-5));
+        img.setDisplaySize(w.width + 2, w.height + 2);
+        img.setRotation(rotRad);
+        img.setTint(kind === 'bordure' ? 0x9999aa : 0x555566);
+        this.walls.push(img);
+
+        if (kind === 'mur_plein') {
+          const fog = add(this.add.rectangle(cx, cy, w.width, w.height, 0x000000, 0.72)).setDepth(-4);
+          this.walls.push(fog);
+        }
+      } else if (hasDungeonTiles) {
         // ── Rendu Kenney Scribble Dungeons ──────────────────────────────────
         // Sélection pseudo-aléatoire déterministe basée sur la position
         const seed = ((cx * 7 + cy * 13) | 0) % WALL_VARIANTS.length;
@@ -432,23 +454,31 @@ export default class GameScene extends Phaser.Scene {
         const heroKey   = p.heroId ? `hero_${p.heroId}` : null;
         const heroTex   = heroKey && this.textures.exists(heroKey) ? heroKey : null;
         const texKey    = heroTex
-          || (this.textures.exists(kenneyKey) ? kenneyKey : procKey);
+          || (this.textures.exists('soldier_hd') ? 'soldier_hd' : (this.textures.exists(kenneyKey) ? kenneyKey : procKey));
 
         const usesKenney = texKey === kenneyKey;
+        const usesSoldier = texKey === 'soldier_hd';
 
         const sprite = this.add.image(p.x, p.y, texKey).setDepth(10);
-        // Taille fixe indépendante de la résolution source
-        if (usesKenney) sprite.setDisplaySize(52, 52);
-        if (heroTex)    sprite.setDisplaySize(64, 64);
+        
+        if (usesSoldier) {
+          sprite.setDisplaySize(56, 56);
+          // Teinte d'équipe si on utilise le soldat par défaut unique:
+          sprite.setTint(isDef ? 0x88ccff : 0xffaa88);
+        } else if (usesKenney) {
+          sprite.setDisplaySize(52, 52);
+        } else if (heroTex) {
+          sprite.setDisplaySize(64, 64);
+        }
 
         // Ombre au sol
         const shadow = this.add.ellipse(p.x + 3, p.y + 5, 34, 18, 0x000010, 0.45).setDepth(8);
         // Halo équipe (anneau coloré)
-        const glow = this.add.circle(p.x, p.y, usesKenney ? 28 : 20,
+        const glow = this.add.circle(p.x, p.y, (usesKenney || usesSoldier) ? 28 : 20,
           isDef ? 0x00ffff : 0xff4500, 0.18).setDepth(9);
-        // Arme (Graphics) – cachée si on utilise un sprite Kenney (weapon déjà dans le sprite)
+        // Arme (Graphics) – cachée si on utilise un sprite qui contient l'arme
         const weaponLine = this.add.graphics().setDepth(10);
-        if (usesKenney) weaponLine.setAlpha(0); // le sprite a déjà l'arme intégrée
+        if (usesKenney || usesSoldier) weaponLine.setAlpha(0); // le sprite a déjà l'arme intégrée
         const healthBar = this.add.graphics().setDepth(11);
         this.rootScale.add(shadow);
         this.rootScale.add(sprite);
