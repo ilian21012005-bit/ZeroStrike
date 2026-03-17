@@ -179,37 +179,7 @@ export default class LobbyScene extends Phaser.Scene {
       return;
     }
 
-    this.tryPexelsBackground(width, height);
-  }
-
-  /** Tente de charger un fond Pexels (tactical) via l'API proxy serveur */
-  tryPexelsBackground(width, height) {
-    fetch(`${getServerUrl()}/api/pexels/tactical`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (!data?.url || !this.scene) {
-          this.fallbackLobbyBackground(width, height);
-          return;
-        }
-        this.load.once('complete', () => {
-          if (this._lobbyBgShown) return;
-          if (this.textures.exists('pexels_bg')) {
-            const bg = this.add.image(width / 2, height / 2, 'pexels_bg').setDepth(-1);
-            const scale = Math.max(width / bg.width, height / bg.height);
-            bg.setScale(scale);
-            this._lobbyBgShown = true;
-          }
-        });
-        this.load.once('loaderror', () => {
-          if (!this._lobbyBgShown) this.fallbackLobbyBackground(width, height);
-        });
-        this.load.image('pexels_bg', data.url);
-        this.load.start();
-      })
-      .catch(() => this.fallbackLobbyBackground(width, height));
-    this.time.delayedCall(3000, () => {
-      if (!this._lobbyBgShown) this.fallbackLobbyBackground(width, height);
-    });
+    this.fallbackLobbyBackground(width, height);
   }
 
   fallbackLobbyBackground(width, height) {
@@ -518,7 +488,6 @@ export default class LobbyScene extends Phaser.Scene {
   drawMapVoteBlocks(width, height) {
     // ══════════════════════════════════════════════════
     //  Style Call of Duty BO2 : 2 grandes cartes + 1 aléatoire
-    //  Images Pexels (desert, urban) pour les previews
     // ══════════════════════════════════════════════════
     const CARD_W   = 250;
     const CARD_H   = 178;
@@ -539,37 +508,14 @@ export default class LobbyScene extends Phaser.Scene {
       fontSize: '16px', fontFamily: BO2.font, color: BO2.orange
     }).setOrigin(1, 0.5).setDepth(50);
 
-    const drawCards = () => {
-      VOTE_MAP_DEFS.forEach((def, i) => {
-        const cx = sx + i * (CARD_W + GAP);
-        this._drawMapCard(def, cx, sy, CARD_W, CARD_H);
-      });
-      const rx = sx + 2 * (CARD_W + GAP);
-      this._drawRandomCard(rx, sy, RAND_W, CARD_H);
-      this.updateMapVoteCounts(this.lobbyState.voteCounts || {});
-      this.refreshMapBlockSelection();
-    };
-
-    // Charger images Pexels pour les cartes (fallback : textures BootScene)
-    let cardsDrawn = false;
-    const ensureDraw = () => {
-      if (cardsDrawn) return;
-      cardsDrawn = true;
-      drawCards();
-    };
-    fetch(`${getServerUrl()}/api/pexels/maps`)
-      .then((r) => r.json())
-      .then((data) => {
-        const toLoad = [];
-        if (data?.dust_strike) toLoad.push({ key: 'map_thumb_dust', url: data.dust_strike });
-        if (data?.ascension) toLoad.push({ key: 'map_thumb_ascension', url: data.ascension });
-        if (toLoad.length === 0) return ensureDraw();
-        this.load.once('complete', ensureDraw);
-        this.load.once('loaderror', ensureDraw);
-        toLoad.forEach(({ key, url }) => this.load.image(key, url));
-        this.load.start();
-      })
-      .catch(ensureDraw);
+    VOTE_MAP_DEFS.forEach((def, i) => {
+      const cx = sx + i * (CARD_W + GAP);
+      this._drawMapCard(def, cx, sy, CARD_W, CARD_H);
+    });
+    const rx = sx + 2 * (CARD_W + GAP);
+    this._drawRandomCard(rx, sy, RAND_W, CARD_H);
+    this.updateMapVoteCounts(this.lobbyState.voteCounts || {});
+    this.refreshMapBlockSelection();
   }
 
   _drawMapCard(def, x, y, w, h) {
