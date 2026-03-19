@@ -173,6 +173,7 @@ export class KillstreakService {
         if (remaining > 0) p.health = Math.max(0, (p.health ?? PLAYER_MAX_HEALTH) - remaining);
         if (p.health <= 0) {
           p.isDead = true;
+          p.sprayAccumRad = 0;
           p.killstreak = 0;
           p.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
           this.gs.killFeed.unshift({ killer: 'Bombardement', victim: p.name, weapon: 'Missile' });
@@ -222,6 +223,7 @@ export class KillstreakService {
           if (remaining > 0) nearest.health = Math.max(0, (nearest.health ?? PLAYER_MAX_HEALTH) - remaining);
           if (nearest.health <= 0) {
             nearest.isDead = true;
+            nearest.sprayAccumRad = 0;
             nearest.killstreak = 0;
             nearest.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
             const owner = this.gs.playerService.get(dog.ownerId);
@@ -283,6 +285,7 @@ export class KillstreakService {
         if (remaining > 0) target.health = Math.max(0, (target.health ?? PLAYER_MAX_HEALTH) - remaining);
         if (target.health <= 0) {
           target.isDead = true;
+          target.sprayAccumRad = 0;
           target.killstreak = 0;
           target.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
           const owner = this.gs.playerService.get(d.ownerId);
@@ -297,7 +300,7 @@ export class KillstreakService {
           if (this.gs.killFeed.length > 5) this.gs.killFeed.pop();
           this.gs.displayNamespace.emit('kill_feed', { killer: ownerName, victim: target.name, weapon: 'Laser' });
         }
-        this.gs.displayNamespace.emit('sound_event', { type: 'shoot', x: d.x, y: d.y });
+        this.gs.displayNamespace.emit('sound_event', { type: 'shoot', x: d.x, y: d.y, weaponId: 'STREAK_DRONE' });
         this.gs._emitPlayerUpdate(target);
         if (target.health <= 0) d.targetId = null;
       }

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090912">
+  <title>Zero Strike</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #090912;
+      --panel: rgba(12, 12, 28, 0.95);
+      --orange: #ff6600;
+      --cyan: #00ffff;
+      --text: #c8c8d8;
+      --muted: #666;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh;
+      font-family: 'Teko', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      background-image:
+        linear-gradient(rgba(0, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+    .logo {
+      font-size: clamp(2.5rem, 8vw, 3.5rem);
+      letter-spacing: 0.35em;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+      text-align: center;
+    }
+    .logo span:first-child { color: #fff; text-shadow: 0 0 20px rgba(255,255,255,0.2); }
+    .logo span:last-child { color: var(--orange); text-shadow: 0 0 24px rgba(255,102,0,0.5); }
+    .tagline {
+      font-size: 1.1rem;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+      margin-bottom: 2.5rem;
+      text-transform: uppercase;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      width: 100%;
+      max-width: 420px;
+    }
+    @media (min-width: 720px) {
+      .cards { grid-template-columns: 1fr 1fr; max-width: 820px; gap: 1.25rem; }
+    }
+    .card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background: var(--panel);
+      border: 1px solid rgba(255, 102, 0, 0.35);
+      border-radius: 10px;
+      padding: 1.75rem 1.5rem;
+      transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+      box-shadow: 0 4px 0 rgba(0,0,0,0.45), 0 8px 24px rgba(0,0,0,0.35);
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: var(--orange);
+      box-shadow: 0 6px 0 rgba(0,0,0,0.4), 0 12px 32px rgba(255,102,0,0.12);
+    }
+    .card:active { transform: translateY(0); }
+    .card h2 {
+      font-size: 1.65rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      margin-bottom: 0.5rem;
+    }
+    .card.display h2 { color: var(--cyan); }
+    .card.mobile h2 { color: var(--orange); }
+    .card p {
+      font-size: 1.05rem;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .hint {
+      margin-top: 2.5rem;
+      font-size: 0.95rem;
+      color: #555;
+      letter-spacing: 0.08em;
+      text-align: center;
+      max-width: 36rem;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <h1 class="logo"><span>ZERO</span><span>STRIKE</span></h1>
+  <p class="tagline">Choisis ton rôle</p>
+
+  <div class="cards">
+    <a class="card display" href="/display">
+      <h2>GRAND ÉCRAN</h2>
+      <p>PC ou vidéoprojecteur — lance la partie et le lobby.</p>
+    </a>
+    <a class="card mobile" href="/mobile">
+      <h2>MANETTE</h2>
+      <p>Smartphone sur le même réseau — rejoindre comme joueur.</p>
+    </a>
+  </div>
+
+  <p class="hint">Un seul lien à partager : l’URL de cette page (même Wi‑Fi que le serveur). Scanne le QR depuis le lobby affiché sur le grand écran.</p>
+</body>
+</html>

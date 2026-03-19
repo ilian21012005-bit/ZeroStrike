@@ -3,6 +3,8 @@
  * Reçoit game_phase, ui_update, context_update et envoie input_move, input_aim, input_action, shop_buy
  */
 import nipplejs from 'nipplejs';
+import { getCommentBarInCombat } from '../../utils/mobilePreferences.js';
+import { setupDisconnectOverlay } from './connectionUi.js';
 
 const SHOP_WEAPONS = [
   { id: 'PISTOL', name: 'Pistolet', price: 0 },
@@ -323,6 +325,19 @@ function buildShopWeapons(socket) {
   refreshShopButtons();
 }
 
+const commentBarEl = document.getElementById('comment-bar');
+
+/**
+ * Affiche ou masque la barre commentaire pendant ACTION_PHASE selon la préférence locale.
+ * (En lobby, le masquage est géré par le CSS :has(#mobile-lobby).)
+ */
+function syncCommentBarVisibility(roundState) {
+  if (!commentBarEl) return;
+  const showInCombat = getCommentBarInCombat();
+  const hideForCombat = roundState === 'ACTION_PHASE' && !showInCombat;
+  commentBarEl.classList.toggle('comment-bar--hidden-action', hideForCombat);
+}
+
 function initCommentBar(socket) {
   const input = document.getElementById('comment-input');
   const sendBtn = document.getElementById('comment-send');
@@ -498,15 +513,24 @@ function initButtons(socket) {
 
 function setupSocketListeners(socket) {
   if (!socket) return;
-  socket.on('haptic', ({ duration }) => {
-    if (navigator.vibrate) navigator.vibrate(duration || 50);
+  socket.on('haptic', (payload) => {
+    if (typeof navigator.vibrate !== 'function') return;
+    if (payload && Array.isArray(payload.pattern)) {
+      navigator.vibrate(payload.pattern);
+    } else {
+      const d = payload?.duration ?? 50;
+      navigator.vibrate(d);
+    }
   });
   socket.on('ui_update', updateUI);
   socket.on('game_phase', ({ roundState }) => {
+    currentRoundState = roundState;
     setShopVisible(roundState === 'BUY_PHASE');
 
     // Vote map : uniquement en lobby (évite l'écran \"choix map\" pendant une reconnexion en cours de manche)
     document.getElementById('vote-maps')?.classList.toggle('hidden', roundState !== 'LOBBY');
+
+    syncCommentBarVisibility(roundState);
 
     if (roundState === 'ACTION_PHASE') {
       if (!contextPollInterval) {
@@ -543,8 +567,10 @@ function setupSocketListeners(socket) {
 
     if (roundState === 'LOBBY') {
       mobileLobbyEl?.classList.remove('hidden');
+      syncCommentBarVisibility(roundState);
     } else {
       mobileLobbyEl?.classList.add('hidden');
+      syncCommentBarVisibility(roundState);
       return;
     }
 
@@ -583,6 +609,10 @@ export function initGameController(socket, initialUI) {
   if (initialUI) {
     updateUI(initialUI);
     if (initialUI.roundState === 'BUY_PHASE') setShopVisible(true);
+    if (initialUI.roundState) {
+      currentRoundState = initialUI.roundState;
+      syncCommentBarVisibility(initialUI.roundState);
+    }
   }
   setupSocketListeners(socket);
   initJoysticks(socket);
@@ -594,6 +624,8 @@ export function initGameController(socket, initialUI) {
   // Bouton QUITTER LA PARTIE (host mobile uniquement — retour au lobby)
   let quitTaps = 0;
   let quitTimer = null;
+  setupDisconnectOverlay(socket);
+
   mobileQuitBtn?.addEventListener('pointerdown', (e) => {
     e?.preventDefault();
     if (!isHost || currentRoundState === 'LOBBY') return;

@@ -26,10 +26,20 @@ import {
   ROUND_DURATION, BUY_PHASE_DURATION, ROUND_END_DURATION,
   BOMB_TIMER, DEFUSE_RADIUS, MONEY_WIN, MONEY_LOSS, MONEY_KILL, ROUNDS_TO_WIN,
   PLAYER_MAX_HEALTH, TOJI_SPEED_MULT, TOJI_BURST_SPEED_MULT, ICHIGO_BANKAI_SPEED_MULT,
-  STREAK_MINI_DRONE_HP, STREAK_DRONE_HP
+  STREAK_MINI_DRONE_HP, STREAK_DRONE_HP,
+  DM_KILL_LIMIT_DEFAULT,
+  LOSS_STREAK_BONUS,
+  OVERTIME_BONUS_MONEY,
+  MOVE_INACCURACY_MAX_RAD,
+  MOVE_INACCURACY_SNIPER_MULT,
+  SPRAY_PER_SHOT_RAD_BASE,
+  SPRAY_MAX_RAD_BASE,
+  SPRAY_DECAY_PER_SEC_BASE
 } from '../config/constants.js';
+import { applyPresetToSettings, GAME_PRESET_IDS, getGunplayTuning } from '../../shared/gamePresets.js';
 import * as LeaderboardService from '../database/LeaderboardService.js';
 import { transitionTo, RoundState } from '../state/RoundStateMachine.js';
+import { logStructured } from '../utils/observability.js';
 
 const COUNTDOWN_SEC = 5;
 const MAP_REVEAL_DELAY_MS = 2500;
@@ -58,6 +68,8 @@ export class GameService {
     // Paramètres dynamiques de partie (surchargent les constantes si définis)
     this.settings = {
       mode: 'SND', // 'SND' (Search & Destroy) ou 'DM' (Deathmatch)
+      /** Profil Fun / Compète / Démo BUT / Perso — voir shared/gamePresets.js */
+      gamePreset: 'FUN',
       roundsToWin: ROUNDS_TO_WIN,
       roundDuration: ROUND_DURATION,
       buyPhaseDuration: BUY_PHASE_DURATION,
@@ -66,11 +78,18 @@ export class GameService {
       moneyWin: MONEY_WIN,
       moneyLoss: MONEY_LOSS,
       moneyKill: MONEY_KILL,
-      enablePowerUps: true
+      enablePowerUps: true,
+      /** DM : manche gagnée au premier équipe à N frags (0 = uniquement fin au timer) */
+      dmKillLimit: DM_KILL_LIMIT_DEFAULT
     };
+    applyPresetToSettings(this.settings, 'FUN');
 
     // Stats de manche (pour le mode Deathmatch)
     this.roundKills = { ATT: 0, DEF: 0 };
+    /** SND : manches perdues d’affilée par équipe (loss bonus économique) */
+    this.teamLossStreak = { ATT: 0, DEF: 0 };
+    /** SND : score à égalité au dernier point de réglementation → prolongation + bonus $ */
+    this.inOvertime = false;
     this.hostId = null;
     /** ID du premier socket /display connecté — seul lui peut lancer/configurer la partie */
     this.displayHostId = null;
@@ -127,6 +146,11 @@ export class GameService {
     if (this.roundState !== 'LOBBY') return;
     if (this._countdownTimeout) return;
 
+    logStructured('info', 'match_countdown_started', {
+      players: this.playerService.players.size,
+      map_id: this.currentMapId
+    });
+
     const emitCountdown = async (n) => {
       this.displayNamespace.emit('countdown', n);
       if (n > 0) {
@@ -179,12 +203,15 @@ export class GameService {
   /**
    * Met à jour les paramètres de gameplay depuis le lobby (display).
    * data peut contenir: roundsToWin, roundDuration, buyPhaseDuration, bombTimer,
-   * startingMoney, moneyWin, moneyLoss, moneyKill, enablePowerUps.
+   * startingMoney, moneyWin, moneyLoss, moneyKill, enablePowerUps, dmKillLimit (DM).
    */
   updateSettings(data) {
     if (this.roundState !== 'LOBBY') return;
     if (!data || typeof data !== 'object') return;
     const s = this.settings;
+    if (typeof data.gamePreset === 'string' && GAME_PRESET_IDS.includes(data.gamePreset)) {
+      applyPresetToSettings(s, data.gamePreset);
+    }
     if (Number.isFinite(data.roundsToWin) && data.roundsToWin >= 1 && data.roundsToWin <= 15) {
       s.roundsToWin = Math.floor(data.roundsToWin);
     }
@@ -208,6 +235,9 @@ export class GameService {
     if (typeof data.mode === 'string' && (data.mode === 'SND' || data.mode === 'DM')) {
       s.mode = data.mode;
     }
+    if (Number.isFinite(data.dmKillLimit) && data.dmKillLimit >= 0 && data.dmKillLimit <= 200) {
+      s.dmKillLimit = Math.floor(data.dmKillLimit);
+    }
 
     this.markDirty();
   }
@@ -226,7 +256,21 @@ export class GameService {
    */
   forceBackToLobby(requesterId = null) {
     if (this.roundState === 'LOBBY') return;
+    // Défense en profondeur : seuls l’hôte display, l’hôte mobile ou le reset auto sont autorisés
+    if (requesterId && requesterId !== 'auto-reset') {
+      const ok =
+        requesterId === this.displayHostId ||
+        requesterId === this.hostId;
+      if (!ok) {
+        console.warn('[GameService] forceBackToLobby ignoré (requester non hôte):', requesterId);
+        return;
+      }
+    }
     console.log(`[GameService] Force retour lobby demandé par: ${requesterId || 'système'}`);
+    logStructured('info', 'match_force_lobby', {
+      requester: requesterId || 'system',
+      round_state: this.roundState
+    });
     // Annuler tous les timeouts en cours (compte à rebours + respawns)
     if (this._countdownTimeout) { clearTimeout(this._countdownTimeout); this._countdownTimeout = null; }
     for (const h of this._respawnTimeouts) clearTimeout(h);
@@ -320,12 +364,14 @@ export class GameService {
       settings: this.roundState === 'LOBBY'
         ? {
           mode: this.settings.mode,
+          gamePreset: this.settings.gamePreset ?? 'FUN',
           roundsToWin: this.settings.roundsToWin,
           roundDuration: this.settings.roundDuration,
           buyPhaseDuration: this.settings.buyPhaseDuration,
           bombTimer: this.settings.bombTimer,
           startingMoney: this.settings.startingMoney,
-          enablePowerUps: this.settings.enablePowerUps
+          enablePowerUps: this.settings.enablePowerUps,
+          dmKillLimit: this.settings.dmKillLimit ?? DM_KILL_LIMIT_DEFAULT
         }
         : undefined,
       lockedHeroes: this.lockedHeroes,
@@ -411,6 +457,19 @@ export class GameService {
         if (player.ammo > 0) {
           const hasMultishot = player.multishotUntil && player.multishotUntil > now;
           const hasRicochet = player.ricochetUntil && player.ricochetUntil > now;
+          const moveSpd = Math.hypot(player.vx || 0, player.vy || 0);
+          const maxSpd = Math.max(player.speed || 200, 1);
+          const moveFactor = Math.min(1, moveSpd / maxSpd);
+          const sniperMult = weapon.id === 'SNIPER' ? MOVE_INACCURACY_SNIPER_MULT : 1;
+          const tuning = getGunplayTuning(this.settings.gamePreset || 'FUN');
+          const moveSpreadRad =
+            moveFactor * MOVE_INACCURACY_MAX_RAD * sniperMult * tuning.moveMult;
+          const sprayMax = SPRAY_MAX_RAD_BASE * tuning.sprayMax;
+          const sprayAdd = SPRAY_PER_SHOT_RAD_BASE * tuning.sprayPerShot;
+          const sprayBefore = Math.min(sprayMax, player.sprayAccumRad || 0);
+          const totalSpreadRad = moveSpreadRad + sprayBefore;
+          player.sprayAccumRad = Math.min(sprayMax, sprayBefore + sprayAdd);
+
           if (hasMultishot || hasRicochet) {
             // Tir arcade : cône de balles
             const baseAngle = player.rot;
@@ -419,13 +478,13 @@ export class GameService {
             for (let i = 0; i < count; i++) {
               const t = count === 1 ? 0 : (i / (count - 1) - 0.5);
               const a = baseAngle + t * spread;
-              this.projectileService.create(player.id, player.x, player.y, a, player.team, weapon);
+              this.projectileService.create(player.id, player.x, player.y, a, player.team, weapon, totalSpreadRad);
             }
           } else {
-            this.projectileService.create(player.id, player.x, player.y, player.rot, player.team, weapon);
+            this.projectileService.create(player.id, player.x, player.y, player.rot, player.team, weapon, totalSpreadRad);
           }
           player.ammo--;
-          this.displayNamespace.emit('sound_event', { type: 'shoot', x: player.x, y: player.y });
+          this.emitSound('shoot', player.x, player.y, { weaponId: weapon.id });
           this._emitPlayerUpdate(player);
           socket.emit('haptic', { duration: 50 });
         }
@@ -437,6 +496,9 @@ export class GameService {
           const reload = Math.min(need, player.ammoReserve);
           player.ammo += reload;
           player.ammoReserve -= reload;
+          this.emitSound('reload', player.x, player.y, { weaponId: weapon.id });
+          // Feedback tactile : chargeur / culasse (distinct du tir court)
+          socket.emit('haptic', { pattern: [22, 38, 28, 45] });
           this._emitPlayerUpdate(player);
         }
         break;
@@ -624,7 +686,11 @@ export class GameService {
 
     const allPlayers = this.playerService.getAll();
     const now = Date.now();
+    const sprayDecay = SPRAY_DECAY_PER_SEC_BASE * getGunplayTuning(this.settings.gamePreset || 'FUN').sprayDecay;
     for (const player of allPlayers) {
+      if (!player.isDead && (player.sprayAccumRad || 0) > 0) {
+        player.sprayAccumRad = Math.max(0, player.sprayAccumRad - sprayDecay * dt);
+      }
       let speedMult = 1;
       if (player.speedBoostUntil && player.speedBoostUntil > now) speedMult = 1.5;
       if (player.tojiBurstUntil && player.tojiBurstUntil > now) speedMult = TOJI_BURST_SPEED_MULT;
@@ -675,18 +741,45 @@ export class GameService {
       finalDamage = Math.floor(damage * 1.5);
     }
 
+    const healthBefore = target.health ?? PLAYER_MAX_HEALTH;
+
     // Bouclier : absorbe une partie des dégâts avant la vie
     let remaining = finalDamage;
+    let shieldDamage = 0;
     if (target.shieldHealth && target.shieldUntil && target.shieldUntil > now) {
       const absorbed = Math.min(remaining, target.shieldHealth);
+      shieldDamage = absorbed;
       target.shieldHealth -= absorbed;
       remaining -= absorbed;
     }
     if (remaining > 0) {
-      target.health = Math.max(0, (target.health || PLAYER_MAX_HEALTH) - remaining);
+      target.health = Math.max(0, healthBefore - remaining);
+      // Retour haptique mobile : toucher reçu (plus marqué si élimination)
+      const victimSock = this.mobileNamespace.sockets.get(target.id);
+      if (victimSock) {
+        victimSock.emit(
+          'haptic',
+          target.health <= 0
+            ? { pattern: [30, 40, 50, 70] }
+            : { pattern: [18, 12, 42] }
+        );
+      }
     }
+
+    const hpLost = Math.max(0, healthBefore - Math.max(0, target.health ?? 0));
+    if (hpLost > 0 || shieldDamage > 0) {
+      this.displayNamespace.emit('damage_indicator', {
+        x: target.x,
+        y: target.y,
+        hp: hpLost,
+        shield: shieldDamage,
+        isKill: target.health <= 0
+      });
+    }
+
     if (target.health <= 0) {
       target.isDead = true;
+      target.sprayAccumRad = 0;
       target.killstreak = 0;
       target.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
       // Compter les kills par manche pour le mode Deathmatch
@@ -704,13 +797,27 @@ export class GameService {
         killer.money += this.settings.moneyKill ?? MONEY_KILL;
         this._emitPlayerUpdate(killer);
       }
-      if (this.settings.mode === 'DM' && target.health <= 0) {
-        this.scheduleRespawn(target.id);
-      }
       this.killFeed.unshift({ killer: killerName, victim: victimName, weapon: weaponName });
       if (this.killFeed.length > 5) this.killFeed.pop();
       this.displayNamespace.emit('kill_feed', { killer: killerName, victim: victimName, weapon: weaponName });
       this.displayNamespace.emit('sound_event', { type: 'explosion', x: target.x, y: target.y });
+
+      const dmLimit = this.settings.dmKillLimit ?? DM_KILL_LIMIT_DEFAULT;
+      if (
+        this.settings.mode === 'DM' &&
+        dmLimit > 0 &&
+        killer &&
+        killer.team &&
+        (this.roundKills[killer.team] || 0) >= dmLimit
+      ) {
+        this._emitPlayerUpdate(target);
+        this.endRound(killer.team);
+        return;
+      }
+
+      if (this.settings.mode === 'DM') {
+        this.scheduleRespawn(target.id);
+      }
     }
     this._emitPlayerUpdate(target);
   }
@@ -721,8 +828,14 @@ export class GameService {
   }
 
 
-  emitSound(type, x, y) {
-    this.displayNamespace.emit('sound_event', { type, x, y });
+  /**
+   * @param {string} type
+   * @param {number} x
+   * @param {number} y
+   * @param {Record<string, unknown>} [extra] — ex. { weaponId: 'RIFLE' } pour le display (son + recul)
+   */
+  emitSound(type, x, y, extra = {}) {
+    this.displayNamespace.emit('sound_event', { type, x, y, ...extra });
   }
 
   /**
@@ -779,6 +892,7 @@ export class GameService {
     player.baseSpeed = 200;
     player.speed = 200;
     player.radius = player.baseRadius ?? 16;
+    player.sprayAccumRad = 0;
   }
 
   /** Wrapper public — délègue à KillstreakService */
@@ -910,14 +1024,47 @@ export class GameService {
     this.bomb = null;
     this.projectileService.clear();
 
-    // Distribution d'argent : gagnants/perdants (paramétrable)
+    const snd = this.settings.mode === 'SND';
+    if (snd) {
+      const loser = winner === 'ATT' ? 'DEF' : 'ATT';
+      this.teamLossStreak[loser] = Math.min(5, (this.teamLossStreak[loser] || 0) + 1);
+      this.teamLossStreak[winner] = 0;
+    }
+
+    // Distribution d'argent : gagnants / perdants + loss bonus (SND)
+    const lossBase = this.settings.moneyLoss ?? MONEY_LOSS;
+    const winBase = this.settings.moneyWin ?? MONEY_WIN;
     for (const player of all) {
       const won = player.team === winner;
-      player.money += won ? (this.settings.moneyWin ?? MONEY_WIN) : (this.settings.moneyLoss ?? MONEY_LOSS);
+      if (won) {
+        player.money += winBase;
+      } else if (snd) {
+        const st = Math.min(5, this.teamLossStreak[player.team] || 0);
+        const bonus = LOSS_STREAK_BONUS[st] ?? 0;
+        player.money += lossBase + bonus;
+      } else {
+        player.money += lossBase;
+      }
+    }
+
+    // Prolongation : égalité au match point (ex. 2–2 en BO3)
+    const roundsToWin = this.settings.roundsToWin ?? ROUNDS_TO_WIN;
+    if (
+      snd &&
+      !this.inOvertime &&
+      this.scores.ATT === roundsToWin - 1 &&
+      this.scores.DEF === roundsToWin - 1 &&
+      this.scores.ATT === this.scores.DEF
+    ) {
+      this.inOvertime = true;
+      this.displayNamespace.emit('overtime_start', { scores: { ...this.scores } });
+      const otMoney = OVERTIME_BONUS_MONEY;
+      for (const p of all) {
+        p.money += otMoney;
+      }
     }
 
     // Victoire BO paramétrable
-    const roundsToWin = this.settings.roundsToWin ?? ROUNDS_TO_WIN;
     if (this.scores.ATT === roundsToWin || this.scores.DEF === roundsToWin) {
       this.roundState = transitionTo(this.roundState, RoundState.MATCH_OVER);
       this.displayNamespace.emit('match_end', { winner: this.scores.ATT === roundsToWin ? 'ATT' : 'DEF', scores: this.scores });
@@ -940,6 +1087,8 @@ export class GameService {
   backToLobby() {
     this.roundState = transitionTo(this.roundState, RoundState.LOBBY);
     this.scores = { DEF: 0, ATT: 0 };
+    this.teamLossStreak = { ATT: 0, DEF: 0 };
+    this.inOvertime = false;
     this.killstreakService.reset();
     this.lockedHeroes = {};
     const all = this.playerService.getAll();
@@ -979,12 +1128,22 @@ export class GameService {
   }
 
   emitGamePhaseToMobiles() {
-    const payload = { roundState: this.roundState, phaseTime: Math.ceil(this.phaseTime), roundTime: Math.ceil(this.roundTime) };
+    const payload = {
+      roundState: this.roundState,
+      phaseTime: Math.ceil(this.phaseTime),
+      roundTime: Math.ceil(this.roundTime),
+      inOvertime: !!this.inOvertime
+    };
     this.mobileNamespace.emit('game_phase', payload);
   }
 
   startRound() {
     this.roundState = transitionTo(this.roundState, RoundState.BUY_PHASE);
+    logStructured('info', 'round_phase', {
+      phase: 'BUY_PHASE',
+      map_id: this.currentMapId,
+      players: this.playerService.players.size
+    });
     this.phaseTime = this.settings.buyPhaseDuration ?? BUY_PHASE_DURATION;
     this.bomb = null;
     this.lockedHeroes = {};
@@ -999,7 +1158,11 @@ export class GameService {
     const ks = this.killstreakService;
     const hs = this.heroService;
     const projectiles = this.projectileService.getAll().map(p => ({
-      id: p.id, x: p.x, y: p.y, angle: p.angle
+      id: p.id,
+      x: p.x,
+      y: p.y,
+      angle: p.angle,
+      weaponId: p.weaponId || 'RIFLE'
     }));
     const players = this.playerService.getAll().map(p => ({
       id: p.id,
@@ -1022,25 +1185,30 @@ export class GameService {
       phaseTime: Math.ceil(this.phaseTime),
       roundTime: Math.ceil(this.roundTime),
       scores: this.scores,
+      inOvertime: this.settings.mode === 'SND' ? !!this.inOvertime : false,
+      teamLossStreak: this.settings.mode === 'SND' ? { ...this.teamLossStreak } : { ATT: 0, DEF: 0 },
       streakDogs: ks.streakDogs.map(d => ({ id: d.id, x: d.x, y: d.y, ownerTeam: d.ownerTeam, health: d.health, maxHealth: STREAK_MINI_DRONE_HP })),
       streakDrone: ks.streakDrone ? { id: ks.streakDrone.id, x: ks.streakDrone.x, y: ks.streakDrone.y, ownerTeam: ks.streakDrone.ownerTeam, health: ks.streakDrone.health, maxHealth: STREAK_DRONE_HP } : null,
       pendingBombardment: ks.pendingBombardment ? { x: ks.pendingBombardment.x, y: ks.pendingBombardment.y } : null,
       narutoClones: hs.narutoClones.map(c => ({ id: c.id, x: c.x, y: c.y, ownerTeam: c.ownerTeam, health: c.health })),
-      killuaTrails: hs.killuaTrails.map(t => ({ id: t.id, x: t.x, y: t.y }))
-    };
-    if (this.roundState === 'LOBBY') {
-      state.voteCounts = this.getVoteCounts();
-      state.maps = MAP_LIST.map(m => ({ id: m.id, name: m.name }));
-      state.hostId = this.hostId;
-      state.settings = {
+      killuaTrails: hs.killuaTrails.map(t => ({ id: t.id, x: t.x, y: t.y })),
+      /** Toujours présent : HUD display (mode / preset) pendant la partie */
+      settings: {
         mode: this.settings.mode,
+        gamePreset: this.settings.gamePreset ?? 'FUN',
         roundsToWin: this.settings.roundsToWin,
         roundDuration: this.settings.roundDuration,
         buyPhaseDuration: this.settings.buyPhaseDuration,
         bombTimer: this.settings.bombTimer,
         startingMoney: this.settings.startingMoney,
-        enablePowerUps: this.settings.enablePowerUps
-      };
+        enablePowerUps: this.settings.enablePowerUps,
+        dmKillLimit: this.settings.dmKillLimit ?? DM_KILL_LIMIT_DEFAULT
+      }
+    };
+    if (this.roundState === 'LOBBY') {
+      state.voteCounts = this.getVoteCounts();
+      state.maps = MAP_LIST.map(m => ({ id: m.id, name: m.name }));
+      state.hostId = this.hostId;
     }
     return state;
   }

@@ -27,6 +27,8 @@ export class Player {
     this.ammo = w.magSize;
     this.ammoReserve = w.reserveMax;
     this.lastShotAt = 0; // anti-spam / cadence (ms)
+    /** Accumulation de dispersion « rafale » (rad), décroît avec le temps en phase d’action */
+    this.sprayAccumRad = 0;
     this.lastInputMove = { angle: 0, force: 0 };
     this.lastInputTime = 0;
     /** Killstreak : nombre de kills sans mourir (reset à la mort) */

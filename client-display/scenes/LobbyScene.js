@@ -2,7 +2,11 @@
  * LobbyScene - Menu hôte style Call of Duty BO2 (Vue)
  * Joueurs à droite, choix des maps, Lancer la partie. Utilise SocketService pour le contrôleur réseau.
  */
-import { getOrCreateDisplaySocket, getServerUrl } from '../services/SocketService.js';
+import QRCode from 'qrcode';
+import { getOrCreateDisplaySocket, getHubUrl } from '../services/SocketService.js';
+import * as AudioManager from '../utils/AudioManager.js';
+import { loadDisplayPreferences, saveDisplayPreferences } from '../utils/displayPreferences.js';
+import { applyPresetToSettings, PRESET_BUNDLES } from '../../shared/gamePresets.js';
 
 const MAX_PLAYERS = 40;
 
@@ -55,14 +59,12 @@ export default class LobbyScene extends Phaser.Scene {
     this.countdownText = null;
     this.chosenMapId = null;
     this.settingsOverlay = null;
+    this.a11yOverlay = null;
     this.settingsState = {
-      roundsToWin: 3,
-      roundDuration: 115,
-      buyPhaseDuration: 15,
-      bombTimer: 40,
-      startingMoney: 800,
-      enablePowerUps: true
+      gamePreset: 'FUN',
+      ...PRESET_BUNDLES.FUN
     };
+    this._lobbySettingsRefresh = null;
 
     const paddingLeft = 50;
     const paddingRight = 50;
@@ -70,6 +72,9 @@ export default class LobbyScene extends Phaser.Scene {
     this.rightZoneWidth = 350;
     this.leftZoneX = paddingLeft;
     this.rightZoneX = width - paddingRight - this.rightZoneWidth;
+
+    const dp = loadDisplayPreferences();
+    AudioManager.setMasterVolume(dp.masterVolume);
 
     this.connectSocket(width, height);
     this.drawBackground(width, height);
@@ -98,6 +103,7 @@ export default class LobbyScene extends Phaser.Scene {
       // Synchroniser l'état local des paramètres avec ce que le serveur a réellement
       if (state.settings) {
         Object.assign(this.settingsState, state.settings);
+        if (this._lobbySettingsRefresh) this._lobbySettingsRefresh();
       }
       if (this.playerListTitle) this.updatePlayerList();
       if (this.mapBlocks.length) this.updateMapVoteCounts(state.voteCounts || {});
@@ -106,6 +112,9 @@ export default class LobbyScene extends Phaser.Scene {
       }
       if (this.settingsOverlay && state.roundState !== 'LOBBY') {
         this.closeSettings();
+      }
+      if (this.a11yOverlay && state.roundState !== 'LOBBY') {
+        this.closeAccessibility();
       }
     });
   }
@@ -228,6 +237,7 @@ export default class LobbyScene extends Phaser.Scene {
     const items = [
       { key: 'start', label: 'LANCER LA PARTIE', action: () => this.startGame() },
       { key: 'params', label: 'PARAMÈTRES', action: () => this.openSettings(width, height) },
+      { key: 'a11y', label: 'AFFICHAGE & AUDIO', action: () => this.openAccessibilitySettings(width, height) },
       { key: 'leaderboard', label: 'CLASSEMENT', action: () => this.openLeaderboard(width, height) }
     ];
 
@@ -260,10 +270,139 @@ export default class LobbyScene extends Phaser.Scene {
     });
   }
 
+  openAccessibilitySettings(width, height) {
+    if (this.a11yOverlay || !this.socket) return;
+    if (this.settingsOverlay) this.closeSettings();
+
+    const prefs = loadDisplayPreferences();
+    let vol = prefs.masterVolume;
+    let reduce = prefs.reduceVisualEffects;
+    let room = prefs.roomMode;
+
+    const container = this.add.container(width / 2, height / 2).setDepth(85);
+    const bg = this.add.rectangle(0, 0, 460, 320, 0x000000, 0.93).setStrokeStyle(2, BO2.orangeHex, 1);
+    container.add(bg);
+
+    const title = this.add.text(0, -128, 'AFFICHAGE & AUDIO', {
+      fontSize: '26px',
+      fontFamily: BO2.font,
+      color: BO2.white
+    }).setOrigin(0.5, 0.5);
+    applyShadow(title);
+    container.add(title);
+
+    const cbY = -68;
+    const cb = this.add.rectangle(-200, cbY, 18, 18, 0x111111, 1).setOrigin(0, 0.5).setStrokeStyle(1, 0xffffff, 0.3);
+    cb.setInteractive({ useHandCursor: true });
+    const cbMark = this.add.text(-200 + 9, cbY, '✓', {
+      fontSize: '16px',
+      fontFamily: BO2.font,
+      color: BO2.orange
+    }).setOrigin(0.5, 0.5);
+    cbMark.setVisible(reduce);
+    cb.on('pointerdown', () => {
+      reduce = !reduce;
+      cbMark.setVisible(reduce);
+    });
+    const cbLabel = this.add.text(-175, cbY, 'Réduire flashs, particules et secousses', {
+      fontSize: '16px',
+      fontFamily: BO2.font,
+      color: BO2.text
+    }).setOrigin(0, 0.5);
+    applyShadow(cbLabel);
+    container.add([cb, cbMark, cbLabel]);
+
+    const roomY = -28;
+    const cbR = this.add.rectangle(-200, roomY, 18, 18, 0x111111, 1).setOrigin(0, 0.5).setStrokeStyle(1, 0xffffff, 0.3);
+    cbR.setInteractive({ useHandCursor: true });
+    const cbRMark = this.add.text(-200 + 9, roomY, '✓', {
+      fontSize: '16px',
+      fontFamily: BO2.font,
+      color: BO2.orange
+    }).setOrigin(0.5, 0.5);
+    cbRMark.setVisible(room);
+    cbR.on('pointerdown', () => {
+      room = !room;
+      cbRMark.setVisible(room);
+    });
+    const cbRLabel = this.add.text(-175, roomY, 'Mode salle (vidéoprojecteur) — vignette légère, sans assombrissement MULTIPLY', {
+      fontSize: '14px',
+      fontFamily: BO2.font,
+      color: BO2.text,
+      wordWrap: { width: 360 }
+    }).setOrigin(0, 0.5);
+    applyShadow(cbRLabel);
+    container.add([cbR, cbRMark, cbRLabel]);
+
+    const barW = 260;
+    const barY = 52;
+    const bar = this.add.rectangle(0, barY, barW, 16, 0x222222, 1).setInteractive({ useHandCursor: true });
+    const fill = this.add.rectangle(-barW / 2, barY, Math.max(8, vol * barW), 16, BO2.orangeHex).setOrigin(0, 0.5);
+    const volHint = this.add.text(0, 18, 'Volume effets sonores', {
+      fontSize: '15px',
+      fontFamily: BO2.font,
+      color: BO2.gray
+    }).setOrigin(0.5, 0.5);
+    applyShadow(volHint);
+    const volText = this.add.text(0, 82, `${Math.round(vol * 100)} %`, {
+      fontSize: '20px',
+      fontFamily: BO2.font,
+      color: BO2.white
+    }).setOrigin(0.5, 0.5);
+    applyShadow(volText);
+    container.add([volHint, bar, fill, volText]);
+
+    const applyVolFromPointer = (pointer) => {
+      const lp = container.getLocalPoint(pointer.x, pointer.y);
+      vol = Phaser.Math.Clamp((lp.x + barW / 2) / barW, 0, 1);
+      fill.width = Math.max(8, vol * barW);
+      volText.setText(`${Math.round(vol * 100)} %`);
+    };
+    bar.on('pointerdown', (p) => applyVolFromPointer(p));
+    bar.on('pointermove', (p) => {
+      if (p.isDown) applyVolFromPointer(p);
+    });
+
+    const btnY = 128;
+    const makeA11yBtn = (label, offsetX, onClick) => {
+      const bw = 130;
+      const bh = 34;
+      const btnBg = this.add.rectangle(offsetX, btnY, bw, bh, 0x111111, 1).setOrigin(0.5, 0.5);
+      btnBg.setStrokeStyle(2, BO2.orangeHex, 0.85);
+      const btnText = this.add.text(offsetX, btnY, label, {
+        fontSize: '17px',
+        fontFamily: BO2.font,
+        color: BO2.white
+      }).setOrigin(0.5, 0.5);
+      applyShadow(btnText);
+      btnBg.setInteractive({ useHandCursor: true });
+      btnBg.on('pointerover', () => btnBg.setFillStyle(0x222222, 1));
+      btnBg.on('pointerout', () => btnBg.setFillStyle(0x111111, 1));
+      btnBg.on('pointerdown', onClick);
+      container.add([btnBg, btnText]);
+    };
+
+    makeA11yBtn('FERMER', -80, () => this.closeAccessibility());
+    makeA11yBtn('ENREGISTRER', 90, () => {
+      saveDisplayPreferences({ reduceVisualEffects: reduce, roomMode: room, masterVolume: vol });
+      AudioManager.setMasterVolume(vol);
+      this.closeAccessibility();
+    });
+
+    this.a11yOverlay = container;
+  }
+
+  closeAccessibility() {
+    if (!this.a11yOverlay) return;
+    this.a11yOverlay.destroy(true);
+    this.a11yOverlay = null;
+  }
+
   openSettings(width, height) {
     if (this.settingsOverlay || !this.socket) return;
-    const w = this.leftZoneWidth + 260;
-    const h = 320;
+    if (this.a11yOverlay) this.closeAccessibility();
+    const w = Math.max(this.leftZoneWidth + 260, 520);
+    const h = 420;
     const x = this.leftZoneX + w / 2;
     const y = height / 2;
 
@@ -282,7 +421,15 @@ export default class LobbyScene extends Phaser.Scene {
 
     const labelConfig = { fontSize: '16px', fontFamily: BO2.font, color: BO2.text };
     const inputBgColor = 0x111111;
-    const startY = -h / 2 + 60;
+    const presetDefs = [
+      { id: 'FUN', label: 'FUN' },
+      { id: 'COMPETE', label: 'COMPÈTE' },
+      { id: 'DEMO_BUT', label: 'DÉMO BUT' },
+      { id: 'CUSTOM', label: 'PERSO' }
+    ];
+    const presetButtons = [];
+
+    const startY = -h / 2 + 100;
     const lineH = 42;
 
     const fields = [
@@ -290,7 +437,8 @@ export default class LobbyScene extends Phaser.Scene {
       { key: 'roundDuration', label: 'Durée manche (s)', min: 30, max: 300 },
       { key: 'buyPhaseDuration', label: 'Durée achat (s)', min: 0, max: 60 },
       { key: 'bombTimer', label: 'Timer bombe (s)', min: 10, max: 90 },
-      { key: 'startingMoney', label: 'Argent départ', min: 0, max: 16000 }
+      { key: 'startingMoney', label: 'Argent départ', min: 0, max: 16000 },
+      { key: 'dmKillLimit', label: 'DM : frags/manche (0 = timer)', min: 0, max: 200 }
     ];
 
     const inputRefs = {};
@@ -325,7 +473,12 @@ export default class LobbyScene extends Phaser.Scene {
         if (!Number.isFinite(num)) return;
         const clamped = Math.max(f.min, Math.min(f.max, Math.floor(num)));
         this.settingsState[f.key] = clamped;
+        this.settingsState.gamePreset = 'CUSTOM';
         text.setText(String(clamped));
+        presetButtons.forEach((pb, j) => {
+          const on = this.settingsState.gamePreset === presetDefs[j].id;
+          pb.bg.setStrokeStyle(2, on ? BO2.orangeHex : 0x444444, on ? 1 : 0.6);
+        });
       });
 
       inputRefs[f.key] = { box, text };
@@ -352,7 +505,66 @@ export default class LobbyScene extends Phaser.Scene {
     cb.setInteractive({ useHandCursor: true });
     cb.on('pointerdown', () => {
       this.settingsState.enablePowerUps = !this.settingsState.enablePowerUps;
+      this.settingsState.gamePreset = 'CUSTOM';
       cbMark.setVisible(this.settingsState.enablePowerUps);
+      presetButtons.forEach((pb, j) => {
+        const on = this.settingsState.gamePreset === presetDefs[j].id;
+        pb.bg.setStrokeStyle(2, on ? BO2.orangeHex : 0x444444, on ? 1 : 0.6);
+      });
+    });
+
+    const refreshFieldTexts = () => {
+      for (const f of fields) {
+        const ref = inputRefs[f.key];
+        if (ref && ref.text) ref.text.setText(String(this.settingsState[f.key]));
+      }
+      cbMark.setVisible(this.settingsState.enablePowerUps);
+    };
+
+    const presetLabel = this.add.text(-w / 2 + 16, -h / 2 + 52, 'MODE', {
+      fontSize: '14px',
+      fontFamily: BO2.font,
+      color: BO2.gray
+    }).setOrigin(0, 0.5);
+    applyShadow(presetLabel);
+    container.add(presetLabel);
+
+    const presetBtnW = 108;
+    const presetBtnH = 28;
+    const presetGap = 8;
+    const presetRowW = presetDefs.length * presetBtnW + (presetDefs.length - 1) * presetGap;
+    const presetStartX = -presetRowW / 2 + presetBtnW / 2;
+    presetDefs.forEach((pd, i) => {
+      const bx = presetStartX + i * (presetBtnW + presetGap);
+      const by = -h / 2 + 52;
+      const btnBg = this.add.rectangle(bx, by, presetBtnW, presetBtnH, 0x151515, 1).setOrigin(0.5, 0.5);
+      const active = this.settingsState.gamePreset === pd.id;
+      btnBg.setStrokeStyle(2, active ? BO2.orangeHex : 0x444444, active ? 1 : 0.6);
+      const btnText = this.add.text(bx, by, pd.label, {
+        fontSize: '13px',
+        fontFamily: BO2.font,
+        color: BO2.white
+      }).setOrigin(0.5, 0.5);
+      applyShadow(btnText);
+      btnBg.setInteractive({ useHandCursor: true });
+      btnBg.on('pointerover', () => {
+        if (this.settingsState.gamePreset !== pd.id) btnBg.setFillStyle(0x222222, 1);
+      });
+      btnBg.on('pointerout', () => {
+        btnBg.setFillStyle(0x151515, 1);
+      });
+      btnBg.on('pointerdown', () => {
+        applyPresetToSettings(this.settingsState, pd.id);
+        this.socket.emit('update_settings', { gamePreset: pd.id });
+        presetButtons.forEach((pb, j) => {
+          const on = this.settingsState.gamePreset === presetDefs[j].id;
+          pb.bg.setStrokeStyle(2, on ? BO2.orangeHex : 0x444444, on ? 1 : 0.6);
+        });
+        refreshFieldTexts();
+      });
+      container.add(btnBg);
+      container.add(btnText);
+      presetButtons.push({ bg: btnBg, id: pd.id });
     });
 
     // Boutons en bas : ANNULER / APPLIQUER
@@ -383,6 +595,14 @@ export default class LobbyScene extends Phaser.Scene {
       this.closeSettings();
     });
 
+    this._lobbySettingsRefresh = () => {
+      refreshFieldTexts();
+      presetButtons.forEach((pb, j) => {
+        const on = this.settingsState.gamePreset === presetDefs[j].id;
+        pb.bg.setStrokeStyle(2, on ? BO2.orangeHex : 0x444444, on ? 1 : 0.6);
+      });
+    };
+
     this.settingsOverlay = container;
   }
 
@@ -390,6 +610,7 @@ export default class LobbyScene extends Phaser.Scene {
     if (!this.settingsOverlay) return;
     this.settingsOverlay.destroy(true);
     this.settingsOverlay = null;
+    this._lobbySettingsRefresh = null;
   }
 
   drawPlayerList(width, height) {
@@ -720,14 +941,71 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   drawMobileUrl(width, height) {
-    const serverUrl = getServerUrl();
-    const mobileUrl = `${serverUrl}/mobile`;
-    const mobileT = this.add.text(width / 2, height - 48, 'CONNECTEZ-VOUS: ' + mobileUrl, {
-      fontSize: '14px',
+    const hubUrl = getHubUrl();
+
+    /* Cadre QR en bas d’écran ; titres au-dessus (aucune URL texte — le hub suffit). */
+    const bottomMargin = 36;
+    const qrDisplay = 168;
+    const cardPad = 14;
+    const cardW = qrDisplay + cardPad * 2;
+    const cardH = qrDisplay + cardPad * 2;
+    const cardCenterY = height - bottomMargin - cardH / 2;
+    const qrCenterY = cardCenterY;
+    const cardTop = cardCenterY - cardH / 2;
+    const gapHintAboveCard = 14;
+    const hintY = cardTop - gapHintAboveCard;
+    const titleY = hintY - 36;
+
+    const title = this.add.text(width / 2, titleY, 'REJOINDRE LA PARTIE', {
+      fontSize: '19px',
       fontFamily: BO2.font,
-      color: BO2.gray
-    }).setOrigin(0.5).setDepth(10);
-    applyShadow(mobileT);
+      color: BO2.orange
+    }).setOrigin(0.5, 1).setDepth(11);
+    applyShadow(title);
+
+    const hint = this.add.text(width / 2, hintY, 'Scan du QR → page d’accueil, puis choisissez Manette.', {
+      fontSize: '12px',
+      fontFamily: BO2.font,
+      color: BO2.gray,
+      align: 'center',
+      wordWrap: { width: Math.min(480, width - 100) }
+    }).setOrigin(0.5, 1).setDepth(11);
+    applyShadow(hint);
+
+    const cardX = width / 2 - cardW / 2;
+    const cardY = cardTop;
+    const cardGfx = this.add.graphics().setDepth(9);
+    cardGfx.fillStyle(0x06060c, 0.92);
+    cardGfx.fillRoundedRect(cardX, cardY, cardW, cardH, 14);
+    cardGfx.lineStyle(2, BO2.orangeHex, 0.55);
+    cardGfx.strokeRoundedRect(cardX, cardY, cardW, cardH, 14);
+
+    const qrKey = 'lobby_mobile_qr_tex';
+    QRCode.toDataURL(hubUrl, {
+      width: 256,
+      margin: 3,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0a0a12', light: '#ffffff' }
+    })
+      .then((dataUrl) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            if (!this.textures || !this.add) return;
+            if (this.textures.exists(qrKey)) this.textures.remove(qrKey);
+            this.textures.addImage(qrKey, img);
+            this.add
+              .image(width / 2, qrCenterY, qrKey)
+              .setDepth(10)
+              .setDisplaySize(qrDisplay, qrDisplay);
+          } catch {
+            /* scène détruite ou texture invalide */
+          }
+        };
+        img.onerror = () => {};
+        img.src = dataUrl;
+      })
+      .catch(() => {});
   }
 
   startGame() {

@@ -7,6 +7,14 @@
 
 ---
 
+## Accès (hub et LAN)
+
+- **Adresse à partager sur le réseau** : `http://<IP>:<PORT>/` — page d’accueil (choix **Grand écran** ou **Manette**). Raccourcis directs : `/display`, `/mobile` (équivalent après navigation).
+- **QR code (lobby display)** : pointe vers l’accueil `…/` ; l’URL affichée en texte peut rester le lien direct `…/mobile` (voir [INSTALL.md](INSTALL.md#5-accéder-au-jeu)).
+- **Si `/` ne s’affiche pas** : confirmer que le **serveur Node** est lancé (`npm start` ou Docker), le bon **port** (`PORT`), et la présence de `public/index.html`. Le hub **n’est pas** servi par le seul client Vite (`npm run dev:display`, ex. port 5173) — pour tester l’accueil comme en LAN, utiliser le port du serveur (souvent 3000).
+
+---
+
 ## Logs
 
 - Les messages du serveur s’affichent dans la **console** où `npm start` (ou `docker-compose up`) a été lancé.
@@ -17,6 +25,19 @@
 
 Il n’y a pas de fichiers de log par défaut ; pour les conserver, rediriger la sortie (ex. `npm start > server.log 2>&1`) ou utiliser un outil de gestion de processus (PM2, etc.).
 
+### Observabilité (métriques & JSON structuré)
+
+- **Logs JSON** : toutes les `METRICS_LOG_INTERVAL_MS` (défaut **15 s**), une ligne `game_metrics` est émise sur stdout avec notamment `physics_tps` (ticks de simulation `GameService.tick` / s, cible ~60), `outer_loop_hz` (fréquence de la boucle planifiée, cible ~60), `max_tick_wall_ms`, `round_state`, compteurs de sockets, et latences RTT agrégées (`rtt_display_ms_p50`, `rtt_mobile_ms_p50`, etc.) si les clients envoient `metrics_rtt`.
+- **Événements de partie** : `match_countdown_started`, `round_phase`, `match_force_lobby` (voir `server/utils/observability.js` et `GameService`).
+- **HTTP** : `GET /api/metrics` — instantané (état partie, sockets, dernière ligne `game_metrics` si déjà émise). En **production**, si `METRICS_TOKEN` est défini dans `.env`, l’endpoint exige `Authorization: Bearer <token>`. Rate limiting global sur `/api/*` (voir `.env.example`).
+- Variables : `METRICS_LOG_INTERVAL_MS`, `METRICS_DISABLE=1` (désactive les logs périodiques `game_metrics`, pas l’endpoint ni le RTT côté clients), `METRICS_TOKEN` (optionnel, prod). Voir [`.env.example`](.env.example).
+
+### Affichage & audio (client Display)
+
+- Menu lobby **AFFICHAGE & AUDIO** : réduction des effets (flashs, particules, secousses, vignette, etc.) et curseur de volume des effets sonores (Web Audio).
+- Stockage **localStorage** (`zs_display_reduce_fx`, `zs_display_room_mode`, `zs_display_master_volume`) — pas de serveur. Les options s’appliquent au **chargement de la scène de jeu** ; après modification dans le lobby, lancer une nouvelle partie pour voir l’effet visuel complet.
+- **Mode salle** : vignette allégée, **sans** mélange MULTIPLY (meilleure lisibilité des couleurs sur vidéoprojecteur). Indépendant de « réduire les effets » (particules / secousses).
+
 ---
 
 ## Fichiers de configuration et de jeu (MVC)
@@ -24,14 +45,17 @@ Il n’y a pas de fichiers de log par défaut ; pour les conserver, rediriger la
 | Fichier / dossier | Rôle |
 |-------------------|------|
 | `server/models/Map.js` | Carte (dimensions, murs, sites de bombe). Modifier pour changer la géométrie (ex. 1920×1080). `server/data/map.js` réexporte pour compatibilité. |
-| `server/config/constants.js` | Constantes de partie : `ROUND_DURATION`, `BOMB_TIMER`, `SPAWN_DEF`/`SPAWN_ATT`, `DEFUSE_RADIUS`, `FIRE_COOLDOWN_MS`. |
+| `server/config/constants.js` | Constantes de partie : `ROUND_DURATION`, `BOMB_TIMER`, `DEFUSE_RADIUS`, précision (`MOVE_INACCURACY_*`, `SPRAY_*` pour rafale / récupération). |
+| `shared/gamePresets.js` | Profils **FUN / COMPETE / DEMO_BUT / CUSTOM** : paquets de paramètres (BO, argent, power-ups, DM kill limit) et multiplicateurs gunplay (spray, marche). Le host envoie `gamePreset` via `update_settings` ; le serveur applique le bundle (sauf **CUSTOM**). |
 | `server/models/Player.js` | Modèle joueur (vitesse, rayon, munitions par défaut). |
 | `server/models/Projectile.js` | Modèle projectile (vitesse, dégâts). |
 | `server/services/GameService.js` | Logique de partie (rounds, bombe, scores). |
 | `server/services/PlayerService.js` | Gestion des joueurs (spawn, déplacement, collisions). |
 | `server/services/ProjectileService.js` | Gestion des projectiles (création, collisions). |
-| `public/` | Assets servis tels quels : images (ex. `LobbyImage.png`), vidéo (ex. `lobby_bg.mp4`), `characters/` pour les sprites. |
+| `public/` | Hub d’accueil (`index.html` sur `/`), assets statiques : images (ex. `LobbyImage.png`), vidéo (ex. `lobby_bg.mp4`), `characters/` pour les sprites. |
 | `client-display/`, `client-mobile/` | Code des clients ; après modification, refaire `npm run build` puis redémarrer le serveur. |
+| `.github/workflows/ci.yml` | **GitHub Actions** : sur push/PR (`main`/`master`) — `npm ci` → `npm test`, puis job **build** (`npm run build`) + artefact `client-dist` (7 jours). Nécessite un `package-lock.json` commité. |
+| `server/database/LeaderboardService.js` | Stats SQLite : `LEADERBOARD_SAVE_DEBOUNCE_MS` (voir `.env.example`) espace les écritures disque ; `flushLeaderboardToDisk()` pour forcer une sauvegarde (ex. arrêt propre). |
 
 ---
 
@@ -62,6 +86,21 @@ Pour une mise à jour majeure (ex. nouvelle version de Phaser ou Socket.io), mod
 
 - Placer les fichiers dans `public/` (ou sous-dossiers, ex. `public/characters/`).
 - Ils sont servis à la racine (ex. `http://localhost:3000/lobby_bg.mp4`). Adapter les chemins dans le code des clients si besoin.
+
+### Flux profils (FUN / COMPÈTE / DÉMO BUT / PERSO)
+
+1. **Lobby** : l’hôte **display** envoie `update_settings` (Socket.io). Seul le socket **`displayHostId`** est accepté (`server/controllers/DisplayController.js`) — les autres clients display sont ignorés.
+2. **Serveur** : `GameService.updateSettings` appelle `applyPresetToSettings` (`shared/gamePresets.js`) puis valide les champs numériques (bornes inchangées).
+3. **Partie** : `buildState()` inclut **`settings` à chaque tick** (pas seulement en lobby) : mode, `gamePreset`, BO, durées, etc. Le **HUD** affiche une ligne **« S&D · … »** ou **« DM · … »** (`formatGameModeHudLine` dans `shared/gamePresets.js`, texte sous la phase dans `gameScene/hud.js` / `stateUpdate.js`).
+
+### Ajuster le ressenti de combat (TTK, pacing SND/DM)
+
+- **Armes** : `server/models/Weapon.js` — dégâts, cadence (`fireCooldownMs`), gerbe shotgun. Viser ~100 PV (`PLAYER_MAX_HEALTH` dans `server/config/constants.js`).
+- **Manche / bombe / défuse / économie / killstreaks** : mêmes constantes ; le lobby peut encore surcharger durées et `dmKillLimit` (DM).
+- **Feedback grand écran** : événement `damage_indicator` → chiffres flottants + son court dans `client-display/scenes/gameScene/effects.js` (`onDamageIndicator`).
+- **Sons de tir** : `sound_event` avec `weaponId` (serveur) → `AudioManager.playWeaponShoot` ; recul sprite via `shootKickOffset` dans `gameScene/updateLoop.js`.
+- **Rechargement** : `sound_event` `type: 'reload'` + `weaponId` → `playWeaponReload` ; **mobile** : `haptic` en pattern après reload. **Projectiles** : `weaponId` → teinte / taille (`PROJ_TINT` / `PROJ_SCALE`) + traînée `createProjectileTrail` (pas de traînée **shotgun** ; mode **LAN chargé** si beaucoup de projectiles : seuils `TRAIL_LAN_BUSY` / `TRAIL_LAN_DROP_SMG_PISTOL` dans `stateUpdate.js`).
+- **SND type CS** : `LOSS_STREAK_BONUS` + `teamLossStreak` (serveur) ; prolongation `inOvertime` + `OVERTIME_BONUS_MONEY` à l’égalité match point ; dispersion tir en mouvement `MOVE_INACCURACY_*` + `ProjectileService.create(..., moveSpreadRad)`.
 
 ### Rebuild après modification du code client
 

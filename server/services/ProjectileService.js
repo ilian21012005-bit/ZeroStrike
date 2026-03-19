@@ -16,17 +16,22 @@ export class ProjectileService {
     this.nextId = 0;
   }
 
-  create(ownerId, x, y, angle, team, weapon) {
+  /**
+   * @param {number} [moveSpreadRad] — dispersion aléatoire ± (style run-and-gun), appliquée avant la gerbe shotgun
+   */
+  create(ownerId, x, y, angle, team, weapon, moveSpreadRad = 0) {
     const pellets = weapon.pellets ?? 1;
     const weaponName = weapon.name || weapon.id || 'Rifle';
+    const weaponId = weapon.id || 'RIFLE';
+    const baseAngle = angle + (Math.random() * 2 - 1) * moveSpreadRad;
     const list = [];
     for (let i = 0; i < pellets; i++) {
       const spread = pellets > 1 ? (Math.random() * 2 - 1) * PELLET_SPREAD_RAD : 0;
       const id = `proj_${this.nextId++}`;
       const speed = weapon.speed ?? weapon.projectileSpeed ?? 800;
       const proj = new Projectile(
-        id, ownerId, x, y, angle + spread, team,
-        weapon.damage, speed, weapon.projectileRadius, weaponName
+        id, ownerId, x, y, baseAngle + spread, team,
+        weapon.damage, speed, weapon.projectileRadius, weaponName, weaponId
       );
       this.projectiles.push(proj);
       list.push(proj);

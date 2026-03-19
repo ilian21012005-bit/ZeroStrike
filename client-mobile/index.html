@@ -9,6 +9,9 @@
   <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" content="#090912">
   <title>Zero Strike — Manette</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -24,9 +27,18 @@
       <div class="join-tagline">Entrez dans la zone</div>
 
       <div class="join-form">
+        <p id="join-status" class="join-status" role="status" aria-live="polite"></p>
         <div class="join-field">
           <label for="name-input">PSEUDO</label>
           <input type="text" id="name-input" placeholder="MAX 12 CARACTÈRES" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
+        </div>
+
+        <div class="join-field join-field-checkbox">
+          <label class="join-checkbox-label" for="pref-comment-ingame">
+            <input type="checkbox" id="pref-comment-ingame" />
+            <span>Chat visible pendant le combat</span>
+          </label>
+          <p class="join-checkbox-hint">Désactivé par défaut pour libérer l’écran (messages toujours possibles en achat / pause).</p>
         </div>
 
         <div class="join-field">
@@ -58,6 +70,15 @@
          ÉCRAN DE JEU
     ══════════════════════════════════════ -->
     <div id="game-screen" class="hidden">
+
+      <!-- Déconnexion / reconnexion -->
+      <div id="disconnect-overlay" class="disconnect-overlay hidden" aria-hidden="true">
+        <div class="disconnect-card">
+          <p class="disconnect-title">Hors ligne</p>
+          <p id="disconnect-hint" class="disconnect-hint">Connexion interrompue…</p>
+          <button type="button" id="disconnect-retry-btn" class="disconnect-retry-btn hidden">Réessayer</button>
+        </div>
+      </div>
 
       <!-- Shop d'achat (phase d'achat) -->
       <div id="shop-overlay" class="hidden">

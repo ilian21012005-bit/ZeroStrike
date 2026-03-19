@@ -3,3 +3,16 @@ dist/
 data/*.db
 *.log
 .env
+
+# OS & éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+
+# Artefacts / dumps locaux
+*.tmp
+*.temp
+*.bak
+
+# Exemples ou kits hors projet (ne pas réintroduire dans le dépôt applicatif)
+Starter-Kit-City-Builder-main/

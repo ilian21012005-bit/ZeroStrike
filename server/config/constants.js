@@ -9,18 +9,41 @@
  */
 
 // ── Durées de phase (secondes) ───────────────────────────────────────────────
-export const ROUND_DURATION      = 115; // Phase de combat
-export const BUY_PHASE_DURATION  = 15;  // Phase d'achat avant chaque round
+/** Phase de combat : rythme légèrement plus serré qu’un FPS AAA pour garder la tension en LAN */
+export const ROUND_DURATION      = 105;
+export const BUY_PHASE_DURATION  = 14;  // Moins d’attente morte avant l’action
 export const ROUND_END_DURATION  = 5;   // Pause entre deux rounds
-export const BOMB_TIMER          = 40;  // Compte à rebours bombe après plantation
+export const BOMB_TIMER          = 38;  // CT un peu plus pénalisés s’ils retardent le retake
 
 // ── Géométrie ────────────────────────────────────────────────────────────────
-export const DEFUSE_RADIUS = 108; // Rayon (px) pour désamorcer la bombe
+/** Rayon un peu plus large : défuse moins frustrant sur manette / grand écran */
+export const DEFUSE_RADIUS = 118;
 
-// ── Argent ───────────────────────────────────────────────────────────────────
-export const MONEY_WIN  = 3000;
-export const MONEY_LOSS = 1500;
-export const MONEY_KILL = 300;
+// ── Argent — récompense un peu mieux les frags et les rounds gagnés (économie plus lisible) ──
+export const MONEY_WIN  = 3100;
+export const MONEY_LOSS = 1400;
+export const MONEY_KILL = 325;
+
+/** DM : premier équipe à N kills remporte la manche (0 = désactivé, fin uniquement au timer) */
+export const DM_KILL_LIMIT_DEFAULT = 30;
+
+/** Bonus $ selon les manches perdues d’affilée (index = streak 0..5) — style CS loss bonus */
+export const LOSS_STREAK_BONUS = [0, 500, 1000, 1500, 2000, 2400];
+
+/** Argent bonus pour tous à l’entrée en prolongation (score à égalité au « match point ») */
+export const OVERTIME_BONUS_MONEY = 2000;
+
+// ── Précision : dispersion supplémentaire si tir en mouvement (rad max à vitesse pleine) ──
+export const MOVE_INACCURACY_MAX_RAD = 0.1;
+/** Sniper : pénalité mobilité plus forte (style CS AWP) */
+export const MOVE_INACCURACY_SNIPER_MULT = 1.4;
+
+/** Rafale (spray) : accumulation angulaire par coup — multipliée par le profil (Fun / Compète / …) */
+export const SPRAY_PER_SHOT_RAD_BASE = 0.017;
+/** Plafond de spray (rad) avant tuning preset */
+export const SPRAY_MAX_RAD_BASE = 0.092;
+/** Récupération de précision : rad/s en phase d’action (hors cadence de tir) */
+export const SPRAY_DECAY_PER_SEC_BASE = 0.44;
 
 // ── Victoire ─────────────────────────────────────────────────────────────────
 export const ROUNDS_TO_WIN = 3; // Premier à ROUNDS_TO_WIN manches remporte le match
@@ -28,15 +51,15 @@ export const ROUNDS_TO_WIN = 3; // Premier à ROUNDS_TO_WIN manches remporte le 
 // ── Santé ────────────────────────────────────────────────────────────────────
 export const PLAYER_MAX_HEALTH = 100;
 
-// ── Killstreaks : paliers (kills consécutifs sans mourir) ────────────────────
-export const KILLSTREAK_BOMBARDMENT = 5;  // Frappe aérienne
-export const KILLSTREAK_DOGS        = 7;  // 3 mini-drones de chasse
-export const KILLSTREAK_DRONE       = 10; // 1 drone tueur autonome
+// ── Killstreaks : paliers un cran plus haut + dégâts bombardement un peu réduits (moins de swing) ──
+export const KILLSTREAK_BOMBARDMENT = 6;
+export const KILLSTREAK_DOGS        = 8;
+export const KILLSTREAK_DRONE       = 11;
 
-// ── Bombardement (5 kills) ───────────────────────────────────────────────────
-export const BOMBARDMENT_RADIUS    = 120;  // Rayon de dégâts (px)
-export const BOMBARDMENT_DAMAGE    = 150;  // Dégâts max dans la zone
-export const BOMBARDMENT_DELAY_MS  = 5500; // Délai avant l'impact (ms)
+// ── Bombardement ─────────────────────────────────────────────────────────────
+export const BOMBARDMENT_RADIUS    = 120;
+export const BOMBARDMENT_DAMAGE    = 128;
+export const BOMBARDMENT_DELAY_MS  = 5500;
 
 // ── Mini-drones (7 kills) ────────────────────────────────────────────────────
 export const STREAK_DOGS_COUNT          = 3;
