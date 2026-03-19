@@ -88,7 +88,7 @@ ZeroStrike/
 | Hub (accueil) | `public/index.html` | Page statique : choix grand écran (`/display`) ou manette (`/mobile`) |
 | Display | `client-display/main.js` | Phaser.Game → BootScene → LobbyScene / GameScene |
 | Mobile | `client-mobile/main.js` | JoinController, orientation paysage |
-| Tests | `node --test tests/**/*.test.js` | Tests unitaires |
+| Tests | `npm test` → `scripts/run-tests.mjs` (liste `tests/*.test.js`, sans glob shell — OK Linux CI) | Tests unitaires |
 
 ---
 
