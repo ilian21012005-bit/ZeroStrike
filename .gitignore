@@ -13,6 +13,8 @@ Thumbs.db
 *.tmp
 *.temp
 *.bak
+error.txt
+check_size.js
 
 # Exemples ou kits hors projet (ne pas réintroduire dans le dépôt applicatif)
 Starter-Kit-City-Builder-main/
