@@ -22,9 +22,11 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('map_thumb_ascension', '/map/original-5e4687f48d9b78a3dbf3b596b27d0767.webp');
     // ── Sprites héros (Battlefront-style) ───────────────────────────────────
     const HEROES = ['gojo', 'sukuna', 'megumi', 'mahito', 'jogo', 'hakari', 'higuruma', 'yuta', 'tanjiro', 'zoro', 'ichigo', 'toji', 'jotaro', 'dio', 'naruto', 'itachi', 'goku', 'killua', 'luffy'];
+    const HERO_POSES = ['stand', 'run', 'competence'];
     for (const h of HEROES) {
-      // Accepte char_X.png (nommage IA) ou hero_X.png
-      this.load.image(`hero_${h}`, CHAR_PATH + `char_${h}.png`);
+      for (const pose of HERO_POSES) {
+        this.load.image(`hero_${h}_${pose}`, CHAR_PATH + `hero_${h}_${pose}.png`);
+      }
     }
 
     // ── Personnages top-down shooter (Kenney) ────────────────────────────────

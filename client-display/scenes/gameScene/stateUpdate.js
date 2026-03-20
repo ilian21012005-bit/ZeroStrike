@@ -101,7 +101,7 @@ export function onStateUpdate(scene, state) {
       const kenneyKey = isDef ? `char_def_${slot}` : `char_att_${slot}`;
       const procKey = isDef ? 'player_def' : 'player_att';
       const heroKey = p.heroId ? `hero_${p.heroId}` : null;
-      const heroTex = heroKey && scene.textures.exists(heroKey) ? heroKey : null;
+      const heroTex = heroKey && scene.textures.exists(heroKey + '_stand') ? heroKey + '_stand' : null;
       const texKey = heroTex
         || (scene.textures.exists('soldier_hd') ? 'soldier_hd' : (scene.textures.exists(kenneyKey) ? kenneyKey : procKey));
 
@@ -116,7 +116,7 @@ export function onStateUpdate(scene, state) {
       } else if (usesKenney) {
         sprite.setDisplaySize(52, 52);
       } else if (heroTex) {
-        sprite.setDisplaySize(64, 64);
+        sprite.setDisplaySize(52, 52); // Match kenney base scale for procedural 49x43 frames
       }
 
       const shadow = scene.add.ellipse(p.x + 3, p.y + 5, 34, 18, 0x000010, 0.45).setDepth(8);
@@ -202,18 +202,39 @@ export function onStateUpdate(scene, state) {
     const moved = Math.hypot(p.x - entry.lastX, p.y - entry.lastY) > 0.5;
     entry.lastX = p.x;
     entry.lastY = p.y;
+    
+    // Animation logique Héros
+    if (entry.heroId) {
+      const prevAmmo = entry._ammo ?? p.ammo ?? 30;
+      if (p.ammo !== undefined && p.ammo < prevAmmo) {
+        entry._shootUntil = nowT + 300; // Utiliser la frame 'competence' brièvement lors d'un tir
+      }
+      entry._ammo = p.ammo ?? prevAmmo;
+
+      let targetPose = moved ? 'run' : 'stand';
+      if (entry._shootUntil && nowT < entry._shootUntil) {
+        targetPose = 'competence';
+      }
+      
+      const hKey = `hero_${entry.heroId}_${targetPose}`;
+      if (scene.textures.exists(hKey)) {
+        entry.sprite.setTexture(hKey);
+        entry.sprite.setDisplaySize(52, 52); // Keep it consistent
+      }
+    }
+
     if (p.heroId !== entry.heroId) {
       entry.heroId = p.heroId || null;
       const slot = charSlot(p.id);
       const kenneyK = entry.isDef ? `char_def_${slot}` : `char_att_${slot}`;
       const procK = entry.isDef ? 'player_def' : 'player_att';
       const hKey = entry.heroId ? `hero_${entry.heroId}` : null;
-      const heroTex = hKey && scene.textures.exists(hKey) ? hKey : null;
+      const heroTex = hKey && scene.textures.exists(hKey + '_stand') ? hKey + '_stand' : null;
       const newTex = heroTex || (scene.textures.exists(kenneyK) ? kenneyK : procK);
       entry.sprite.setTexture(newTex);
       entry.usesKenney = (newTex === kenneyK);
       if (entry.usesKenney) { entry.sprite.setDisplaySize(52, 52); entry.weaponLine.setAlpha(0); }
-      if (heroTex) { entry.sprite.setDisplaySize(64, 64); entry.weaponLine.setAlpha(0); }
+      if (heroTex) { entry.sprite.setDisplaySize(52, 52); entry.weaponLine.setAlpha(0); }
     }
     entry.sprite.setAlpha(p.isDead ? 0.25 : 1);
     entry.glow.setAlpha(p.isDead ? 0.08 : 0.22);
