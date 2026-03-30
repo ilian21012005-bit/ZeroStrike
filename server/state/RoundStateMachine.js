@@ -22,12 +22,15 @@ export const RoundState = Object.freeze({
 /**
  * Table des transitions valides : état courant → liste des états accessibles.
  * Toute transition absente de cette table est considérée invalide.
+ *
+ * LOBBY est accessible depuis tous les états intermédiaires pour permettre
+ * le retour forcé au lobby (bouton hôte, déconnexion, auto-reset).
  */
 const TRANSITIONS = {
   [RoundState.LOBBY]:        [RoundState.BUY_PHASE],
-  [RoundState.BUY_PHASE]:    [RoundState.ACTION_PHASE],
-  [RoundState.ACTION_PHASE]: [RoundState.ROUND_END, RoundState.MATCH_OVER],
-  [RoundState.ROUND_END]:    [RoundState.BUY_PHASE],
+  [RoundState.BUY_PHASE]:    [RoundState.ACTION_PHASE, RoundState.LOBBY],
+  [RoundState.ACTION_PHASE]: [RoundState.ROUND_END, RoundState.MATCH_OVER, RoundState.LOBBY],
+  [RoundState.ROUND_END]:    [RoundState.BUY_PHASE, RoundState.LOBBY],
   [RoundState.MATCH_OVER]:   [RoundState.LOBBY]
 };
 

@@ -40,6 +40,7 @@ import { applyPresetToSettings, GAME_PRESET_IDS, getGunplayTuning } from '../../
 import * as LeaderboardService from '../database/LeaderboardService.js';
 import { transitionTo, RoundState } from '../state/RoundStateMachine.js';
 import { logStructured } from '../utils/observability.js';
+import { randomUUID } from 'crypto';
 
 const COUNTDOWN_SEC = 5;
 const MAP_REVEAL_DELAY_MS = 2500;
@@ -101,6 +102,15 @@ export class GameService {
     /** Flag dirty : positionné par les event handlers, consommé par la game loop */
     this._stateDirty = false;
 
+    /** Sessions persistantes : sessionId → { name, team, money, currentWeapon, expiresAt } */
+    this._sessions = new Map();
+    /** Timer de grâce display : 30 s pour se reconnecter avant session_ended */
+    this._displayGraceTimer = null;
+    /** Joueurs prêts dans le lobby (socket IDs) */
+    this.readyPlayers = new Set();
+    /** Timer d'auto-démarrage quand tous les joueurs ont appuyé sur Prêt */
+    this._autoStartTimeout = null;
+
     // Sous-services extraits du God Class (dépendent de `this` — instanciés en dernier)
     this.killstreakService = new KillstreakService(this);
     this.heroService       = new HeroService(this);
@@ -115,6 +125,12 @@ export class GameService {
 
   onDisplayConnect(socket) {
     this.displayConnected = true;
+    // Annuler le timer de grâce si le display se reconnecte à temps
+    if (this._displayGraceTimer) {
+      clearTimeout(this._displayGraceTimer);
+      this._displayGraceTimer = null;
+      console.log('[GameService] Display reconnecté — timer de grâce annulé');
+    }
     if (!this.displayHostId) {
       this.displayHostId = socket.id;
       console.log('[GameService] Display hôte enregistré:', socket.id);
@@ -145,6 +161,10 @@ export class GameService {
   async startGameWithVote() {
     if (this.roundState !== 'LOBBY') return;
     if (this._countdownTimeout) return;
+    // Nettoyer l'auto-start prêt et notifier les mobiles
+    if (this._autoStartTimeout) { clearTimeout(this._autoStartTimeout); this._autoStartTimeout = null; }
+    this.readyPlayers.clear();
+    this._broadcastReadyState();
 
     logStructured('info', 'match_countdown_started', {
       players: this.playerService.players.size,
@@ -153,6 +173,7 @@ export class GameService {
 
     const emitCountdown = async (n) => {
       this.displayNamespace.emit('countdown', n);
+      this.mobileNamespace.emit('countdown', n);
       if (n > 0) {
         this._countdownTimeout = setTimeout(() => emitCountdown(n - 1), 1000);
       } else {
@@ -246,7 +267,17 @@ export class GameService {
     this.displayConnected = false;
     if (socket && this.displayHostId === socket.id) {
       this.displayHostId = null;
-      console.log('[GameService] Display hôte déconnecté — contrôle libéré');
+      console.log('[GameService] Display hôte déconnecté — timer de grâce 30 s');
+      if (this._displayGraceTimer) clearTimeout(this._displayGraceTimer);
+      // Laisser 30 s au display pour revenir avant de terminer la session
+      this._displayGraceTimer = setTimeout(() => {
+        this._displayGraceTimer = null;
+        if (!this.displayConnected && this.roundState !== 'LOBBY') {
+          console.log('[GameService] Display absent > 30 s — session terminée');
+          this.mobileNamespace.emit('session_ended', { reason: 'display_left' });
+          this.forceBackToLobby('auto-reset');
+        }
+      }, 30_000);
     }
   }
 
@@ -271,8 +302,9 @@ export class GameService {
       requester: requesterId || 'system',
       round_state: this.roundState
     });
-    // Annuler tous les timeouts en cours (compte à rebours + respawns)
+    // Annuler tous les timeouts en cours (compte à rebours, grâce display, respawns)
     if (this._countdownTimeout) { clearTimeout(this._countdownTimeout); this._countdownTimeout = null; }
+    if (this._displayGraceTimer) { clearTimeout(this._displayGraceTimer); this._displayGraceTimer = null; }
     for (const h of this._respawnTimeouts) clearTimeout(h);
     this._respawnTimeouts.clear();
     this.killstreakService.reset();
@@ -300,10 +332,17 @@ export class GameService {
     }
   }
 
-  onPlayerJoin(socket, { name, team }) {
-    const validTeam = team === 'ATT' ? 'ATT' : 'DEF';
+  onPlayerJoin(socket, { name, team, sessionId }) {
+    // Session sauvegardée : rejoin après déconnexion réseau / rechargement de page
+    const rawSessionId = typeof sessionId === 'string' ? sessionId.slice(0, 64) : null;
+    const savedSession = rawSessionId ? this._sessions.get(rawSessionId) : null;
+    const isRejoin = !!savedSession && savedSession.expiresAt > Date.now();
+    if (rawSessionId) this._sessions.delete(rawSessionId); // nettoyage systématique
+
+    const validTeam = isRejoin ? savedSession.team : (team === 'ATT' ? 'ATT' : 'DEF');
     // Sanitisation anti-XSS : suppression des caractères HTML, limite 24 caractères
-    const safeName = (typeof name === 'string' ? name : '')
+    const rawName = isRejoin ? savedSession.name : name;
+    const safeName = (typeof rawName === 'string' ? rawName : '')
       .replace(/[<>"'&]/g, '')
       .trim()
       .slice(0, 24) || 'Joueur';
@@ -314,6 +353,10 @@ export class GameService {
       return;
     }
 
+    // Attribuer un sessionId stable (persistant entre reconnexions)
+    player.sessionId = isRejoin ? savedSession.sessionId : randomUUID();
+    socket.emit('session_confirmed', { sessionId: player.sessionId });
+
     // Premier joueur mobile connecté devient host si aucun host défini
     if (!this.hostId) {
       this.hostId = socket.id;
@@ -322,6 +365,14 @@ export class GameService {
     // Argent initial : aligne sur startingMoney (même si join en cours de manche)
     // → le joueur pourra acheter à la prochaine BUY_PHASE.
     player.money = this.settings.startingMoney ?? 2500;
+    // Rejoin en cours de partie : restaurer l'état économique du joueur
+    if (isRejoin && this.roundState !== 'LOBBY') {
+      player.money = savedSession.money;
+      player.currentWeapon = savedSession.currentWeapon;
+      const w = getWeapon(player.currentWeapon);
+      player.ammo = w.magSize;
+      player.ammoReserve = w.reserveMax;
+    }
 
     const teamPlayers = this.playerService.getAll().filter(p => p.team === validTeam);
     const idx = teamPlayers.indexOf(player);
@@ -377,6 +428,9 @@ export class GameService {
       lockedHeroes: this.lockedHeroes,
       playerCount: this.playerService.getAll().length
     });
+
+    // Mettre à jour l'état Prêt (compte de joueurs changé)
+    if (this.roundState === 'LOBBY') this._broadcastReadyState();
 
     this.markDirty();
   }
@@ -487,6 +541,15 @@ export class GameService {
           this.emitSound('shoot', player.x, player.y, { weaponId: weapon.id });
           this._emitPlayerUpdate(player);
           socket.emit('haptic', { duration: 50 });
+        } else if (player.ammoReserve > 0 && player.ammo < weapon.magSize) {
+          // Auto-rechargement : chargeur vide, munitions disponibles
+          const need = weapon.magSize - player.ammo;
+          const fill = Math.min(need, player.ammoReserve);
+          player.ammo += fill;
+          player.ammoReserve -= fill;
+          this.emitSound('reload', player.x, player.y, { weaponId: weapon.id });
+          socket.emit('haptic', { pattern: [22, 38, 28, 45] });
+          this._emitPlayerUpdate(player);
         }
         break;
       }
@@ -604,6 +667,19 @@ export class GameService {
   onPlayerDisconnect(socketId) {
     const wasHost = this.hostId === socketId;
 
+    // Sauvegarder la session pour permettre le rejoin (valable 30 minutes)
+    const leavingPlayer = this.playerService.get(socketId);
+    if (leavingPlayer?.sessionId) {
+      this._sessions.set(leavingPlayer.sessionId, {
+        sessionId: leavingPlayer.sessionId,
+        name: leavingPlayer.name,
+        team: leavingPlayer.team,
+        money: leavingPlayer.money,
+        currentWeapon: leavingPlayer.currentWeapon,
+        expiresAt: Date.now() + 30 * 60 * 1000
+      });
+    }
+
     // Libérer le héros verrouillé par ce joueur
     let heroReleased = false;
     for (const heroId of Object.keys(this.lockedHeroes)) {
@@ -626,10 +702,47 @@ export class GameService {
       }
     }
 
+    this.readyPlayers.delete(socketId);
+    this._broadcastReadyState();
     this.markDirty();
     if (heroReleased) this.syncHeroRoster();
 
     this._checkAutoReset();
+  }
+
+  onPlayerReady(socketId, isReady) {
+    if (this.roundState !== 'LOBBY') return;
+    const player = this.playerService.get(socketId);
+    if (!player) return;
+    if (isReady) this.readyPlayers.add(socketId);
+    else this.readyPlayers.delete(socketId);
+    this._broadcastReadyState();
+    // Auto-démarrage si tous les joueurs sont prêts (min 2)
+    const total = this.playerService.getAll().length;
+    if (total >= 2 && this.readyPlayers.size >= total) {
+      if (this._autoStartTimeout) return;
+      this._autoStartTimeout = setTimeout(() => {
+        this._autoStartTimeout = null;
+        const curr = this.playerService.getAll();
+        if (this.roundState === 'LOBBY' && curr.length >= 2 && this.readyPlayers.size >= curr.length) {
+          this.startGameWithVote();
+        }
+      }, 2000);
+    } else if (this._autoStartTimeout) {
+      // Annuler l'auto-start si quelqu'un se désiste
+      clearTimeout(this._autoStartTimeout);
+      this._autoStartTimeout = null;
+    }
+  }
+
+  _broadcastReadyState() {
+    const all = this.playerService.getAll();
+    const total = all.length;
+    const ready = all.filter(p => this.readyPlayers.has(p.id)).length;
+    const allReady = total >= 2 && ready >= total;
+    const payload = { ready, total, allReady };
+    this.displayNamespace.emit('ready_update', payload);
+    this.mobileNamespace.emit('ready_update', payload);
   }
 
   tick(dt) {
@@ -754,15 +867,18 @@ export class GameService {
     }
     if (remaining > 0) {
       target.health = Math.max(0, healthBefore - remaining);
-      // Retour haptique mobile : toucher reçu (plus marqué si élimination)
       const victimSock = this.mobileNamespace.sockets.get(target.id);
       if (victimSock) {
+        // Retour haptique mobile : toucher reçu (plus marqué si élimination)
         victimSock.emit(
           'haptic',
           target.health <= 0
             ? { pattern: [30, 40, 50, 70] }
             : { pattern: [18, 12, 42] }
         );
+        // Flash directionnel : angle depuis la victime vers le tireur (coordonnées monde)
+        const dmgAngle = killer ? Math.atan2(killer.y - target.y, killer.x - target.x) : null;
+        victimSock.emit('damage_received', { damage: remaining, angle: dmgAngle, isDead: target.health <= 0 });
       }
     }
 
@@ -791,11 +907,17 @@ export class GameService {
     const killerName = killer?.name || 'Player';
     const victimName = target.name || 'Player';
     if (target.health <= 0) {
+      // Stats individuelles du round (pour le scoreboard post-manche)
+      target.roundDeaths = (target.roundDeaths || 0) + 1;
       if (this.stats) this.stats.recordKill(killerName, victimName);
       if (killer) {
         killer.killstreak = (killer.killstreak || 0) + 1;
+        killer.roundKills = (killer.roundKills || 0) + 1;
         killer.money += this.settings.moneyKill ?? MONEY_KILL;
         this._emitPlayerUpdate(killer);
+        // Confirmation de kill au tireur (toast + son côté mobile)
+        const killerSock = this.mobileNamespace.sockets.get(killer.id);
+        if (killerSock) killerSock.emit('kill_confirmed', { victimName, weaponName, killstreak: killer.killstreak });
       }
       this.killFeed.unshift({ killer: killerName, victim: victimName, weapon: weaponName });
       if (this.killFeed.length > 5) this.killFeed.pop();
@@ -811,8 +933,21 @@ export class GameService {
         (this.roundKills[killer.team] || 0) >= dmLimit
       ) {
         this._emitPlayerUpdate(target);
+        // Notifier la mort avant de terminer le round
+        const vsockEnd = this.mobileNamespace.sockets.get(target.id);
+        if (vsockEnd) vsockEnd.emit('you_died', { killerName, weaponName, respawnMs: null });
         this.endRound(killer.team);
         return;
+      }
+
+      // Notifier le joueur de sa mort (écran de mort + timer de respawn côté mobile)
+      const vsock = this.mobileNamespace.sockets.get(target.id);
+      if (vsock) {
+        vsock.emit('you_died', {
+          killerName,
+          weaponName,
+          respawnMs: this.settings.mode === 'DM' ? 2000 : null
+        });
       }
 
       if (this.settings.mode === 'DM') {
@@ -893,6 +1028,8 @@ export class GameService {
     player.speed = 200;
     player.radius = player.baseRadius ?? 16;
     player.sprayAccumRad = 0;
+    player.roundKills  = 0;
+    player.roundDeaths = 0;
   }
 
   /** Wrapper public — délègue à KillstreakService */
@@ -933,6 +1070,7 @@ export class GameService {
       player.y = pt.y;
       player.isDead = false;
       player.health = player.maxHealth;
+      player.invincibleUntil = Date.now() + 1500; // 1.5 s d'invincibilité au respawn DM
       this._emitPlayerUpdate(player);
       this.markDirty();
     }, delayMs);
@@ -1067,7 +1205,17 @@ export class GameService {
     // Victoire BO paramétrable
     if (this.scores.ATT === roundsToWin || this.scores.DEF === roundsToWin) {
       this.roundState = transitionTo(this.roundState, RoundState.MATCH_OVER);
-      this.displayNamespace.emit('match_end', { winner: this.scores.ATT === roundsToWin ? 'ATT' : 'DEF', scores: this.scores });
+      const matchWinner = this.scores.ATT === roundsToWin ? 'ATT' : 'DEF';
+      this.displayNamespace.emit('match_end', { winner: matchWinner, scores: this.scores });
+      // Écran de fin de match sur les mobiles
+      const finalBoard = all.map(p => ({
+        name: p.name, team: p.team, kills: p.roundKills || 0, deaths: p.roundDeaths || 0
+      })).sort((a, b) => (b.kills - a.kills) || (a.deaths - b.deaths));
+      this.mobileNamespace.emit('match_end', {
+        winner: matchWinner,
+        scores: { ...this.scores },
+        scoreboard: finalBoard
+      });
       this.markDirty();
       setTimeout(() => this.backToLobby(), MATCH_OVER_DELAY_MS);
       return;
@@ -1075,6 +1223,20 @@ export class GameService {
 
     this.roundState = transitionTo(this.roundState, RoundState.ROUND_END);
     this.roundKills = { ATT: 0, DEF: 0 };
+
+    // Scoreboard post-manche — émis AVANT respawnAllPlayers qui reset les stats individuelles
+    const scoreboard = all.map(p => ({
+      name:   p.name,
+      team:   p.team,
+      kills:  p.roundKills  || 0,
+      deaths: p.roundDeaths || 0
+    })).sort((a, b) => (b.kills - a.kills) || (a.deaths - b.deaths));
+    this.mobileNamespace.emit('round_summary', {
+      winner,
+      scores: { ...this.scores },
+      scoreboard
+    });
+
     this.phaseTime = ROUND_END_DURATION;
     this.lockedHeroes = {};
     this.heroService.reset();
@@ -1088,7 +1250,13 @@ export class GameService {
     this.roundState = transitionTo(this.roundState, RoundState.LOBBY);
     this.scores = { DEF: 0, ATT: 0 };
     this.teamLossStreak = { ATT: 0, DEF: 0 };
+    // Nettoyer les sessions expirées (les sessions valides restent pour permettre le rejoin en lobby)
+    for (const [sid, s] of this._sessions) {
+      if (s.expiresAt <= Date.now()) this._sessions.delete(sid);
+    }
     this.inOvertime = false;
+    this.readyPlayers.clear();
+    if (this._autoStartTimeout) { clearTimeout(this._autoStartTimeout); this._autoStartTimeout = null; }
     this.killstreakService.reset();
     this.lockedHeroes = {};
     const all = this.playerService.getAll();
@@ -1123,6 +1291,7 @@ export class GameService {
       const pt = points[idx % points.length];
       player.x = pt.x;
       player.y = pt.y;
+      player.invincibleUntil = Date.now() + 1500; // 1.5 s d'invincibilité au spawn
       this._emitPlayerUpdate(player);
     }
   }

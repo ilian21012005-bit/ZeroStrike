@@ -590,6 +590,8 @@ export class HeroService {
       if (now >= trail.expiresAt) { expiredTrails.push(trail); continue; }
       for (const p of alive) {
         if (p.team === trail.ownerTeam) continue;
+        // Vérifie isDead au moment du contact (un trail précédent peut l'avoir tué ce tick)
+        if (p.isDead) continue;
         if (Math.hypot(p.x - trail.x, p.y - trail.y) < KILLUA_TRAIL_RADIUS + p.radius)
           this.gs.onProjectileHit(p, KILLUA_TRAIL_DAMAGE, trail.ownerId, 'ElectricTrail');
       }

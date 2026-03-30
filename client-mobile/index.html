@@ -127,8 +127,13 @@
         <div class="hud-money">
           <span class="hud-money-sign">$</span><span id="money">800</span>
         </div>
+        <div id="hud-phase-timer" class="hud-phase-timer"></div>
+        <span id="hud-ping" class="hud-ping">--ms</span>
         <span id="status" class="hud-status"></span>
       </div>
+
+      <!-- Toast kill confirmation -->
+      <div id="kill-toast" class="kill-toast hidden" aria-live="polite"></div>
 
       <!-- Toast power-up -->
       <div id="powerup-toast" class="powerup-toast hidden"></div>
@@ -196,6 +201,14 @@
           </div>
         </div>
 
+        <!-- Système Prêt -->
+        <div class="lobby-ready-section">
+          <button id="ready-btn" class="ready-btn" type="button">PRÊT</button>
+          <div id="ready-status" class="ready-status">
+            <span id="ready-count-text">0 / 0 prêts</span>
+          </div>
+        </div>
+
         <!-- Attente lancement -->
         <div class="lobby-waiting">
           <span class="waiting-dot"></span>
@@ -216,6 +229,38 @@
 
       <!-- Bouton quitter (host mobile) -->
       <button id="mobile-quit-btn" class="quit-btn hidden">✕</button>
+
+      <!-- Countdown 3-2-1 avant partie -->
+      <div id="countdown-overlay" class="countdown-overlay hidden" aria-hidden="true">
+        <div id="countdown-number" class="countdown-number">5</div>
+      </div>
+
+      <!-- Écran de fin de match -->
+      <div id="match-end-overlay" class="match-end-overlay hidden" aria-hidden="true">
+        <div id="match-end-result" class="match-end-result">VICTOIRE</div>
+        <div id="match-end-scores" class="match-end-scores">0 – 0</div>
+        <div id="match-end-body" class="match-end-body"></div>
+        <div class="match-end-sub">Retour au lobby…</div>
+      </div>
+
+      <!-- Flash de dégâts reçus (directionnel) -->
+      <div id="damage-flash" aria-hidden="true"></div>
+
+      <!-- Écran de mort -->
+      <div id="death-overlay" class="death-overlay hidden" aria-hidden="true">
+        <div class="death-title">ÉLIMINÉ</div>
+        <div class="death-by">par <span id="death-killer-name">???</span></div>
+        <div class="death-weapon-row">⚔ <span id="death-weapon-label">???</span></div>
+        <div id="death-respawn-text" class="death-respawn-text">PROCHAIN ROUND</div>
+      </div>
+
+      <!-- Scoreboard post-manche -->
+      <div id="scoreboard-overlay" class="scoreboard-overlay hidden" aria-hidden="true">
+        <div id="scoreboard-winner-banner" class="scoreboard-winner-banner">VICTOIRE</div>
+        <div id="scoreboard-scores-line" class="scoreboard-scores-line">0 – 0</div>
+        <div id="scoreboard-body" class="scoreboard-body"></div>
+        <div class="scoreboard-next">Prochain round dans quelques secondes…</div>
+      </div>
     </div>
   </div>
 

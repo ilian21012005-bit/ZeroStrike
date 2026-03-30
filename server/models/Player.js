@@ -10,6 +10,8 @@ export class Player {
     this.id = id;
     this.name = name || `Player_${id.slice(0, 6)}`;
     this.team = team; // 'DEF' | 'ATT'
+    /** Identifiant de session stable entre reconnexions (attribué par GameService) */
+    this.sessionId = null;
     this.x = 0;
     this.y = 0;
     this.rot = 0; // Angle de visée en radians
@@ -35,6 +37,9 @@ export class Player {
     this.killstreak = 0;
     /** Streaks déjà utilisés cette vie (reset à la mort) */
     this.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
+    /** Stats du round en cours — reset à chaque début de round */
+    this.roundKills  = 0;
+    this.roundDeaths = 0;
     /** Power-ups actifs */
     this.speedBoostUntil = 0;
     this.tojiBurstUntil = 0;

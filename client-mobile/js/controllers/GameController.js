@@ -5,6 +5,36 @@
 import nipplejs from 'nipplejs';
 import { getCommentBarInCombat } from '../../utils/mobilePreferences.js';
 import { setupDisconnectOverlay } from './connectionUi.js';
+import { getStoredSession, saveSession, clearStoredSession } from '../../utils/session.js';
+
+// ── Service audio synthétique (Web Audio API — aucun fichier externe) ────────
+const _audio = (() => {
+  let ctx = null;
+  const gc = () => {
+    if (!ctx) try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+    return ctx;
+  };
+  const tone = (freq, dur, type = 'sine', gain = 0.22) => {
+    const c = gc(); if (!c) return;
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.connect(g); g.connect(c.destination);
+    osc.type = type; osc.frequency.value = freq;
+    g.gain.setValueAtTime(gain, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    osc.start(c.currentTime); osc.stop(c.currentTime + dur + 0.01);
+  };
+  return {
+    hitConfirm()      { tone(880, 0.07, 'square', 0.1); },
+    killConfirm()     { tone(440, 0.1, 'sine', 0.2); setTimeout(() => tone(660, 0.12, 'sine', 0.16), 65); },
+    reload()          { tone(220, 0.09, 'triangle', 0.1); },
+    buy()             { tone(660, 0.1, 'sine', 0.12); },
+    death()           { tone(180, 0.4, 'sawtooth', 0.14); },
+    countdown(n)      { tone(n === 0 ? 1100 : 440, 0.12, 'sine', n === 0 ? 0.32 : 0.18); },
+    readyToggle(on)   { tone(on ? 550 : 330, 0.1, 'sine', 0.15); },
+    victory()         { [0,150,300].forEach(d => setTimeout(() => tone(880 + d*2, 0.18, 'sine', 0.2), d)); },
+    defeat()          { tone(220, 0.5, 'sawtooth', 0.15); },
+  };
+})();
 
 const SHOP_WEAPONS = [
   { id: 'PISTOL', name: 'Pistolet', price: 0 },
@@ -62,6 +92,10 @@ let currentKillstreak = 0;
 let streakAvailable = { BOMBARDMENT: false, DOGS: false, DRONE: false };
 let contextPollInterval = null;
 let lockedHeroes = {};
+let _phaseTimerInterval = null;
+let _pingInterval = null;
+let _pingSentAt = 0;
+let _isReady = false;
 
 const KILLSTREAK_BOMBARDMENT = 5;
 const KILLSTREAK_DOGS = 7;
@@ -77,6 +111,11 @@ const mobileLobbySettingsEl = document.getElementById('mobile-lobby-settings');
 const mobileLobbyPlayerCountEl = document.getElementById('mobile-lobby-player-count');
 const mobileQuitBtn = document.getElementById('mobile-quit-btn');
 const hudHealthBarEl = document.getElementById('hud-health-bar');
+
+// Références écran de connexion (retour après session_ended)
+const _joinScreen  = document.getElementById('join-screen');
+const _gameScreen  = document.getElementById('game-screen');
+const _joinStatusEl = document.getElementById('join-status');
 
 // Cartes de vote de map hardcodées dans le HTML
 const mapCardDust      = document.querySelector('.map-card.map-dust');
@@ -318,6 +357,7 @@ function buildShopWeapons(socket) {
       e.preventDefault();
       const equipped = w.id === currentWeapon;
       if (!equipped && w.price > currentMoney) return;
+      _audio.buy();
       socket?.emit('shop_buy', { weaponId: w.id });
     }, { passive: false });
     shopWeaponsEl.appendChild(btn);
@@ -522,10 +562,313 @@ function setupSocketListeners(socket) {
       navigator.vibrate(d);
     }
   });
-  socket.on('ui_update', updateUI);
-  socket.on('game_phase', ({ roundState }) => {
+
+  // Mise à jour du sessionId sauvegardé (confirmé par le serveur après rejoin)
+  socket.on('session_confirmed', ({ sessionId }) => {
+    const saved = getStoredSession();
+    if (saved && sessionId) saveSession(sessionId, saved.name, saved.team);
+  });
+
+  // Fin de session : display hôte parti ou partie terminée → retour à l'écran de connexion
+  socket.on('session_ended', ({ reason } = {}) => {
+    clearStoredSession();
+
+    // Arrêter les joysticks et les intervalles actifs
+    leftStick?.destroy?.();
+    rightStick?.destroy?.();
+    leftStick  = null;
+    rightStick = null;
+    if (contextPollInterval) { clearInterval(contextPollInterval); contextPollInterval = null; }
+    if (_phaseTimerInterval)  { clearInterval(_phaseTimerInterval); _phaseTimerInterval = null; }
+    if (_pingInterval)        { clearInterval(_pingInterval); _pingInterval = null; }
+
+    // Réinitialiser les variables d'état pour une prochaine connexion propre
+    currentRoundState = 'LOBBY';
+    isHost            = false;
+    myHeroId          = null;
+    myMapVote         = null;
+    currentMoney      = 800;
+    currentWeapon     = 'PISTOL';
+    currentKillstreak = 0;
+    streakAvailable   = { BOMBARDMENT: false, DOGS: false, DRONE: false };
+    currentContext    = { canPlant: false, canDefuse: false, needReload: false };
+    lockedHeroes      = {};
+
+    const msg = reason === 'display_left'
+      ? "L'hôte (grand écran) a quitté la session."
+      : 'La partie est terminée.';
+    if (_joinStatusEl) _joinStatusEl.textContent = msg;
+
+    _gameScreen?.classList.add('hidden');
+    _joinScreen?.classList.remove('hidden');
+
+    // Supprimer tous les listeners et fermer le socket proprement
+    socket.off();
+    socket.disconnect();
+  });
+
+  // Rejoin automatique après reconnexion réseau (socket.io gère la reconnexion,
+  // mais le serveur perd le joueur → il faut se ré-enregistrer avec le sessionId)
+  socket.on('connect', () => {
+    const saved = getStoredSession();
+    if (!saved?.sessionId) return;
+    socket.emit('join_game', { name: saved.name, team: saved.team, sessionId: saved.sessionId });
+  });
+
+  // ── Kill confirmation ────────────────────────────────────────────────────────
+  const killToastEl = document.getElementById('kill-toast');
+  let _killToastTimer = null;
+  socket.on('kill_confirmed', ({ victimName, killstreak } = {}) => {
+    _audio.killConfirm();
+    if (!killToastEl) return;
+    if (_killToastTimer) clearTimeout(_killToastTimer);
+    const label = killstreak >= 3 ? `☠ ${victimName}  🔥×${killstreak}` : `☠ ${victimName}`;
+    killToastEl.textContent = label;
+    killToastEl.classList.remove('hidden', 'toast-show');
+    void killToastEl.offsetWidth;
+    killToastEl.classList.add('toast-show');
+    _killToastTimer = setTimeout(() => {
+      killToastEl.classList.add('hidden');
+      _killToastTimer = null;
+    }, 1700);
+  });
+
+  // ── Countdown 3-2-1 avant partie ─────────────────────────────────────────────
+  const countdownOverlayEl = document.getElementById('countdown-overlay');
+  const countdownNumberEl  = document.getElementById('countdown-number');
+  let _countdownHideTimer = null;
+  socket.on('countdown', (n) => {
+    _audio.countdown(n);
+    if (!countdownOverlayEl || !countdownNumberEl) return;
+    if (_countdownHideTimer) { clearTimeout(_countdownHideTimer); _countdownHideTimer = null; }
+    if (n > 0) {
+      countdownNumberEl.textContent = String(n);
+      countdownNumberEl.classList.remove('go');
+      countdownOverlayEl.classList.remove('hidden');
+    } else {
+      countdownNumberEl.textContent = 'GO !';
+      countdownNumberEl.classList.add('go');
+      _countdownHideTimer = setTimeout(() => {
+        countdownOverlayEl.classList.add('hidden');
+        _countdownHideTimer = null;
+      }, 900);
+    }
+  });
+
+  // ── Fin de match ─────────────────────────────────────────────────────────────
+  const matchEndOverlayEl  = document.getElementById('match-end-overlay');
+  const matchEndResultEl   = document.getElementById('match-end-result');
+  const matchEndScoresEl   = document.getElementById('match-end-scores');
+  const matchEndBodyEl     = document.getElementById('match-end-body');
+  socket.on('match_end', ({ winner, scores, scoreboard } = {}) => {
+    const isMyTeam = winner === (getStoredSession()?.team === 'ATT' ? 'ATT' : 'DEF');
+    if (isMyTeam) _audio.victory(); else _audio.defeat();
+    if (matchEndResultEl) {
+      const label = winner === 'DEF' ? '🛡 VICTOIRE DÉFENSE' : '⚔ VICTOIRE ATTAQUE';
+      matchEndResultEl.textContent = label;
+      matchEndResultEl.dataset.team = (winner || 'def').toLowerCase();
+    }
+    if (matchEndScoresEl) matchEndScoresEl.textContent = `${scores?.DEF ?? 0} – ${scores?.ATT ?? 0}`;
+    if (matchEndBodyEl && Array.isArray(scoreboard)) {
+      matchEndBodyEl.innerHTML = '';
+      const hdr = document.createElement('div');
+      hdr.className = 'sb-row sb-header';
+      hdr.innerHTML = '<span>JOUEUR</span><span>K</span><span>M</span>';
+      matchEndBodyEl.appendChild(hdr);
+      for (const row of scoreboard) {
+        const div = document.createElement('div');
+        div.className = `sb-row sb-${(row.team||'def').toLowerCase()}`;
+        const n = document.createElement('span'); n.className = 'sb-name'; n.textContent = row.name || '???';
+        const k = document.createElement('span'); k.className = 'sb-kills'; k.textContent = row.kills ?? 0;
+        const d = document.createElement('span'); d.className = 'sb-deaths'; d.textContent = row.deaths ?? 0;
+        div.append(n, k, d); matchEndBodyEl.appendChild(div);
+      }
+    }
+    matchEndOverlayEl?.classList.remove('hidden');
+  });
+
+  // ── Système Prêt (lobby) ──────────────────────────────────────────────────────
+  const readyBtnEl      = document.getElementById('ready-btn');
+  const readyCountEl    = document.getElementById('ready-count-text');
+  const readyStatusEl   = document.getElementById('ready-status');
+  readyBtnEl?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    _isReady = !_isReady;
+    _audio.readyToggle(_isReady);
+    readyBtnEl.classList.toggle('is-ready', _isReady);
+    socket.emit('player_ready', { ready: _isReady });
+  }, { passive: false });
+  socket.on('ready_update', ({ ready, total, allReady } = {}) => {
+    if (readyCountEl) readyCountEl.textContent = `${ready} / ${total} prêts`;
+    if (readyStatusEl) readyStatusEl.classList.toggle('all-ready', !!allReady);
+    if (readyCountEl && allReady) readyCountEl.textContent = 'Démarrage dans 2s !';
+  });
+
+  // ── Ping / latence ────────────────────────────────────────────────────────────
+  const pingEl = document.getElementById('hud-ping');
+  if (_pingInterval) clearInterval(_pingInterval);
+  const doPing = () => { _pingSentAt = Date.now(); socket.emit('ping'); };
+  socket.on('pong', () => {
+    const ms = Date.now() - _pingSentAt;
+    if (pingEl) {
+      pingEl.textContent = `${ms}ms`;
+      pingEl.style.color = ms < 60 ? '#00ff88' : ms < 130 ? '#ffcc00' : '#ff4444';
+    }
+  });
+  _pingInterval = setInterval(doPing, 4000);
+  setTimeout(doPing, 1000); // premier ping après 1s
+
+  // ── Flash dégâts reçus ──────────────────────────────────────────────────────
+  const damageFlashEl = document.getElementById('damage-flash');
+  socket.on('damage_received', ({ angle } = {}) => {
+    if (!damageFlashEl) return;
+    // Positionner le gradient du côté d'où vient le tir
+    const px = (angle !== null && angle !== undefined) ? Math.round(50 + Math.cos(angle) * 72) : 50;
+    const py = (angle !== null && angle !== undefined) ? Math.round(50 + Math.sin(angle) * 72) : 50;
+    damageFlashEl.style.background = [
+      `radial-gradient(ellipse at ${px}% ${py}%, rgba(220,0,0,0.78), transparent 58%)`,
+      `radial-gradient(ellipse at center, transparent 45%, rgba(170,0,0,0.42) 100%)`
+    ].join(',');
+    damageFlashEl.classList.remove('flash-active');
+    void damageFlashEl.offsetWidth; // force reflow pour relancer l'animation
+    damageFlashEl.classList.add('flash-active');
+  });
+
+  // ── Écran de mort ────────────────────────────────────────────────────────────
+  const deathOverlayEl      = document.getElementById('death-overlay');
+  const deathKillerEl       = document.getElementById('death-killer-name');
+  const deathWeaponEl       = document.getElementById('death-weapon-label');
+  const deathRespawnTextEl  = document.getElementById('death-respawn-text');
+  let _respawnCountdown = null;
+
+  socket.on('you_died', ({ killerName, weaponName, respawnMs } = {}) => {
+    _audio.death();
+    if (deathKillerEl)      deathKillerEl.textContent  = killerName  || '???';
+    if (deathWeaponEl)      deathWeaponEl.textContent  = weaponName  || '???';
+
+    if (_respawnCountdown) { clearInterval(_respawnCountdown); _respawnCountdown = null; }
+
+    if (respawnMs) {
+      let remaining = Math.ceil(respawnMs / 1000);
+      if (deathRespawnTextEl) deathRespawnTextEl.textContent = `Respawn dans ${remaining}s`;
+      _respawnCountdown = setInterval(() => {
+        remaining--;
+        if (remaining <= 0) {
+          clearInterval(_respawnCountdown);
+          _respawnCountdown = null;
+          if (deathRespawnTextEl) deathRespawnTextEl.textContent = 'Respawn…';
+        } else {
+          if (deathRespawnTextEl) deathRespawnTextEl.textContent = `Respawn dans ${remaining}s`;
+        }
+      }, 1000);
+    } else {
+      if (deathRespawnTextEl) deathRespawnTextEl.textContent = 'PROCHAIN ROUND';
+    }
+
+    deathOverlayEl?.classList.remove('hidden');
+    deathOverlayEl?.setAttribute('aria-hidden', 'false');
+  });
+
+  // ── Scoreboard post-manche ──────────────────────────────────────────────────
+  const scoreboardOverlayEl  = document.getElementById('scoreboard-overlay');
+  const scoreboardWinnerEl   = document.getElementById('scoreboard-winner-banner');
+  const scoreboardScoresEl   = document.getElementById('scoreboard-scores-line');
+  const scoreboardBodyEl     = document.getElementById('scoreboard-body');
+
+  socket.on('round_summary', ({ winner, scores, scoreboard } = {}) => {
+    if (scoreboardWinnerEl) {
+      scoreboardWinnerEl.textContent = winner === 'DEF' ? '🛡 VICTOIRE DÉFENSE' : '⚔ VICTOIRE ATTAQUE';
+      scoreboardWinnerEl.dataset.team = (winner || 'def').toLowerCase();
+    }
+    if (scoreboardScoresEl) {
+      scoreboardScoresEl.textContent = `${scores?.DEF ?? 0} – ${scores?.ATT ?? 0}`;
+    }
+    if (scoreboardBodyEl && Array.isArray(scoreboard)) {
+      scoreboardBodyEl.innerHTML = '';
+      const header = document.createElement('div');
+      header.className = 'sb-row sb-header';
+      header.innerHTML = '<span>JOUEUR</span><span>K</span><span>M</span>';
+      scoreboardBodyEl.appendChild(header);
+      for (const row of scoreboard) {
+        const div = document.createElement('div');
+        div.className = `sb-row sb-${(row.team || 'def').toLowerCase()}`;
+        const nameSpan   = document.createElement('span');
+        nameSpan.className = 'sb-name';
+        nameSpan.textContent = row.name || '???';
+        const killsSpan  = document.createElement('span');
+        killsSpan.className = 'sb-kills';
+        killsSpan.textContent = row.kills ?? 0;
+        const deathsSpan = document.createElement('span');
+        deathsSpan.className = 'sb-deaths';
+        deathsSpan.textContent = row.deaths ?? 0;
+        div.append(nameSpan, killsSpan, deathsSpan);
+        scoreboardBodyEl.appendChild(div);
+      }
+    }
+    scoreboardOverlayEl?.classList.remove('hidden');
+    scoreboardOverlayEl?.setAttribute('aria-hidden', 'false');
+  });
+
+  // ── ui_update : mise à jour HUD + masquage death overlay au respawn ─────────
+  socket.on('ui_update', (data) => {
+    updateUI(data);
+    // Masquer l'écran de mort dès que le joueur est de nouveau en vie
+    if (data.isDead === false) {
+      if (_respawnCountdown) { clearInterval(_respawnCountdown); _respawnCountdown = null; }
+      deathOverlayEl?.classList.add('hidden');
+      deathOverlayEl?.setAttribute('aria-hidden', 'true');
+    }
+  });
+
+  socket.on('game_phase', ({ roundState, phaseTime, roundTime }) => {
     currentRoundState = roundState;
     setShopVisible(roundState === 'BUY_PHASE');
+
+    // Masquer le scoreboard dès qu'on sort de ROUND_END
+    if (roundState !== 'ROUND_END') {
+      scoreboardOverlayEl?.classList.add('hidden');
+      scoreboardOverlayEl?.setAttribute('aria-hidden', 'true');
+    }
+    // Masquer l'écran de mort au début d'une nouvelle manche
+    if (roundState === 'BUY_PHASE' || roundState === 'LOBBY') {
+      if (_respawnCountdown) { clearInterval(_respawnCountdown); _respawnCountdown = null; }
+      deathOverlayEl?.classList.add('hidden');
+    }
+    // Masquer l'écran de fin de match au retour en lobby
+    if (roundState === 'LOBBY' || roundState === 'BUY_PHASE') {
+      matchEndOverlayEl?.classList.add('hidden');
+      // Réinitialiser le bouton Prêt
+      _isReady = false;
+      readyBtnEl?.classList.remove('is-ready');
+    }
+
+    // ── Timer de phase ─────────────────────────────────────────────────────────
+    const timerEl = document.getElementById('hud-phase-timer');
+    if (_phaseTimerInterval) { clearInterval(_phaseTimerInterval); _phaseTimerInterval = null; }
+    if (timerEl) {
+      const fmtBuy = s => `ACHAT ${s}s`;
+      const fmtAction = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+      if (roundState === 'BUY_PHASE' && phaseTime > 0) {
+        let rem = Math.ceil(phaseTime);
+        timerEl.textContent = fmtBuy(rem); timerEl.dataset.state = 'BUY_PHASE';
+        _phaseTimerInterval = setInterval(() => {
+          rem = Math.max(0, rem - 1);
+          timerEl.textContent = fmtBuy(rem);
+          if (rem <= 0) { clearInterval(_phaseTimerInterval); _phaseTimerInterval = null; }
+        }, 1000);
+      } else if (roundState === 'ACTION_PHASE' && roundTime > 0) {
+        let rem = Math.ceil(roundTime);
+        timerEl.textContent = fmtAction(rem); timerEl.dataset.state = 'ACTION_PHASE';
+        _phaseTimerInterval = setInterval(() => {
+          rem = Math.max(0, rem - 1);
+          timerEl.textContent = fmtAction(rem);
+          if (rem <= 0) { clearInterval(_phaseTimerInterval); _phaseTimerInterval = null; }
+        }, 1000);
+      } else {
+        timerEl.textContent = '';
+        timerEl.dataset.state = '';
+      }
+    }
 
     // Vote map : uniquement en lobby (évite l'écran \"choix map\" pendant une reconnexion en cours de manche)
     document.getElementById('vote-maps')?.classList.toggle('hidden', roundState !== 'LOBBY');
