@@ -2,6 +2,7 @@
  * Contrôleur : namespace Socket.io /mobile
  * join_game, input_move, input_aim, input_action, ping, disconnect → délègue au GameService
  */
+import { registerSocketMetricsHandler } from '../utils/observability.js';
 
 /**
  * Crée un throttle par événement pour un socket donné.
@@ -21,6 +22,7 @@ function throttle(fn, minIntervalMs) {
 export function registerMobileController(mobileNamespace, gameService) {
   mobileNamespace.on('connection', (socket) => {
     console.log('[Mobile] Joueur connecté:', socket.id);
+    registerSocketMetricsHandler(socket, 'mobile');
 
     // join_game : 1 seule fois par connexion suffit (500 ms de garde anti double-tap)
     socket.on('join_game', throttle((data) => {
@@ -85,6 +87,10 @@ export function registerMobileController(mobileNamespace, gameService) {
     socket.on('player_comment', throttle((data) => {
       gameService.onPlayerComment(socket.id, data);
     }, 500));
+
+    socket.on('player_ready', (data) => {
+      gameService.onPlayerReady(socket.id, data?.ready !== false);
+    });
 
     socket.on('ping', () => {
       socket.emit('pong', Date.now());

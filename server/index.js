@@ -23,6 +23,20 @@ import { GameService } from './services/GameService.js';
 import { registerDisplayController } from './controllers/DisplayController.js';
 import { registerMobileController } from './controllers/MobileController.js';
 import * as LeaderboardService from './database/LeaderboardService.js';
+import { getMetricsSnapshot, startPeriodicMetrics } from './utils/observability.js';
+import {
+  getAllowedOrigins,
+  createCorsMiddleware,
+  apiGeneralLimiter,
+  apiProxyLimiter,
+  apiMetricsLimiter
+} from './middleware/httpSecurity.js';
+import {
+  parseLeaderboardLimit,
+  parseLeaderboardOrderBy,
+  parsePlayerNameParam,
+  parseGiphyQuerySegment
+} from './utils/apiInput.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -33,13 +47,16 @@ async function main(gameService) {
 }
 
 const app = express();
-const httpServer = createServer(app);
-const corsOrigins = process.env.ALLOWED_ORIGINS
-  ? process.env.ALLOWED_ORIGINS.split(',').map(s => s.trim()).filter(Boolean)
-  : (process.env.NODE_ENV === 'production' ? ['https://zerostrike.onrender.com'] : '*');
+/** Derrière Render / reverse proxy : IP correcte pour le rate limiting */
+app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1) || 1);
+app.use(createCorsMiddleware());
 
+const httpServer = createServer(app);
+const socketCorsOrigin = getAllowedOrigins();
 const io = new Server(httpServer, {
-  cors: { origin: corsOrigins },
+  cors: {
+    origin: socketCorsOrigin === '*' ? true : socketCorsOrigin
+  },
   pingInterval: 5000,
   pingTimeout: 2000
 });
@@ -57,7 +74,7 @@ app.get('/health', (req, res) => {
   res.status(200).json({ ok: true, service: 'zero-strike' });
 });
 
-app.get('/', (req, res) => res.redirect('/display'));
+/** Page d’accueil : `public/index.html` (hub) servie par express.static pour GET / */
 app.get('/display', (req, res) => {
   res.sendFile(join(rootDir, 'client-display', 'dist', 'index.html'));
 });
@@ -66,10 +83,10 @@ app.get('/mobile', (req, res) => {
 });
 
 // --- API classement (stats joueurs) ---
-app.get('/api/leaderboard', (req, res) => {
+app.get('/api/leaderboard', apiGeneralLimiter, (req, res) => {
   try {
-    const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
-    const orderBy = req.query.orderBy || 'kills';
+    const limit = parseLeaderboardLimit(req.query.limit);
+    const orderBy = parseLeaderboardOrderBy(req.query.orderBy);
     const rows = LeaderboardService.getLeaderboard(limit, orderBy);
     res.json({ leaderboard: rows });
   } catch (err) {
@@ -77,9 +94,11 @@ app.get('/api/leaderboard', (req, res) => {
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });
-app.get('/api/leaderboard/player/:name', (req, res) => {
+app.get('/api/leaderboard/player/:name', apiGeneralLimiter, (req, res) => {
   try {
-    const stats = LeaderboardService.getPlayerStats(decodeURIComponent(req.params.name));
+    const name = parsePlayerNameParam(req.params.name);
+    if (!name) return res.status(400).json({ error: 'Nom invalide' });
+    const stats = LeaderboardService.getPlayerStats(name);
     if (!stats) return res.status(404).json({ error: 'Joueur inconnu' });
     res.json(stats);
   } catch (err) {
@@ -89,10 +108,10 @@ app.get('/api/leaderboard/player/:name', (req, res) => {
 });
 
 // --- Proxy APIs externes (clés côté serveur uniquement) ---
-app.get('/api/giphy/:query', async (req, res) => {
+app.get('/api/giphy/:query', apiProxyLimiter, async (req, res) => {
   const key = process.env.GIPHY_API_KEY;
   if (!key) return res.status(503).json({ error: 'Giphy non configuré' });
-  const query = encodeURIComponent((req.params.query || 'headshot').slice(0, 50));
+  const query = encodeURIComponent(parseGiphyQuerySegment(req.params.query));
   try {
     const r = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=${key}&q=${query}&limit=1&rating=g`);
     const data = await r.json();
@@ -105,7 +124,7 @@ app.get('/api/giphy/:query', async (req, res) => {
   }
 });
 
-app.get('/api/randomuser', async (req, res) => {
+app.get('/api/randomuser', apiProxyLimiter, async (req, res) => {
   try {
     const r = await fetch('https://randomuser.me/api/?results=1&inc=name');
     const data = await r.json();
@@ -125,6 +144,25 @@ const mobileNamespace = io.of('/mobile');
 // --- Modèle / Service : logique de jeu (singleton) ---
 const gameService = new GameService(displayNamespace, mobileNamespace);
 
+// --- Métriques HTTP (optionnel : METRICS_TOKEN + Bearer en production) ---
+function metricsAuth(req, res, next) {
+  const tok = process.env.METRICS_TOKEN;
+  if (!tok || process.env.NODE_ENV !== 'production') return next();
+  const auth = req.headers.authorization;
+  const bearer = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : null;
+  if (bearer !== tok) return res.status(401).json({ error: 'unauthorized' });
+  next();
+}
+
+app.get('/api/metrics', apiMetricsLimiter, metricsAuth, (req, res) => {
+  try {
+    res.json(getMetricsSnapshot(gameService, io));
+  } catch (err) {
+    console.error('[API] metrics', err);
+    res.status(500).json({ error: 'metrics_unavailable' });
+  }
+});
+
 // --- Contrôleurs : liaison Socket.io → GameService ---
 registerDisplayController(displayNamespace, gameService);
 registerMobileController(mobileNamespace, gameService);
@@ -140,7 +178,10 @@ startGameLoop(gameService);
 
 httpServer.listen(PORT, HOST, () => {
   console.log(`Zero Strike Server running on http://${HOST}:${PORT}`);
+  console.log(`  Accueil (hub): http://localhost:${PORT}/`);
   console.log(`  Display: http://localhost:${PORT}/display`);
   console.log(`  Mobile:  http://localhost:${PORT}/mobile`);
   console.log(`  API classement: http://localhost:${PORT}/api/leaderboard`);
+  console.log(`  Métriques: http://localhost:${PORT}/api/metrics`);
+  startPeriodicMetrics(io, gameService);
 });

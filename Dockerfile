@@ -30,8 +30,9 @@ RUN npm ci --omit=dev
 COPY --from=builder /app/client-display/dist ./client-display/dist
 COPY --from=builder /app/client-mobile/dist  ./client-mobile/dist
 
-# Serveur et assets statiques
+# Serveur, modules partagés (importés par le serveur), assets statiques
 COPY server ./server
+COPY --from=builder /app/shared ./shared
 COPY public ./public
 COPY map    ./map
 

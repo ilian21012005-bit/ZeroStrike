@@ -42,22 +42,48 @@ function getDb() {
 
 const IS_IN_MEMORY = DB_PATH === ':memory:';
 
-let _saveScheduled = false;
+/** Délai (ms) avant écriture disque après la dernière mutation — réduit les fsync répétés. 0 = synchrone immédiat. */
+function saveDebounceMs() {
+  const n = parseInt(process.env.LEADERBOARD_SAVE_DEBOUNCE_MS, 10);
+  if (Number.isFinite(n) && n >= 0) return Math.min(2000, n);
+  return 75;
+}
 
-/** Sauvegarde débouncée : coalesce les écritures rapprochées pour éviter les blocages I/O. */
+let _saveTimer = null;
+
+function persistToDisk() {
+  try {
+    writeFileSync(DB_PATH, getDb().export());
+  } catch (e) {
+    console.error('[Leaderboard] save failed', e.message);
+  }
+}
+
+/**
+ * Écriture immédiate (vide le timer en attente). Utile avant arrêt process si besoin.
+ */
+export function flushLeaderboardToDisk() {
+  if (IS_IN_MEMORY) return;
+  if (_saveTimer) {
+    clearTimeout(_saveTimer);
+    _saveTimer = null;
+  }
+  persistToDisk();
+}
+
+/** Sauvegarde débouncée : une écriture disque après un court délai sans nouvelle mutation. */
 function save() {
   if (IS_IN_MEMORY) return;
-  if (_saveScheduled) return;
-  _saveScheduled = true;
-  setImmediate(() => {
-    try {
-      writeFileSync(DB_PATH, getDb().export());
-    } catch (e) {
-      console.error('[Leaderboard] save failed', e.message);
-    } finally {
-      _saveScheduled = false;
-    }
-  });
+  const ms = saveDebounceMs();
+  if (ms === 0) {
+    persistToDisk();
+    return;
+  }
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(() => {
+    _saveTimer = null;
+    persistToDisk();
+  }, ms);
 }
 
 function sanitizeName(name) {

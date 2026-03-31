@@ -2,9 +2,12 @@
  * Contrôleur : namespace Socket.io /display
  * Connexion, start_game, disconnect → délègue au GameService
  */
+import { registerSocketMetricsHandler } from '../utils/observability.js';
+
 export function registerDisplayController(displayNamespace, gameService) {
   displayNamespace.on('connection', (socket) => {
     console.log('[Display] Client connecté:', socket.id);
+    registerSocketMetricsHandler(socket, 'display');
     gameService.onDisplayConnect(socket);
     // map_data est envoyé dans onDisplayConnect
 
@@ -20,6 +23,7 @@ export function registerDisplayController(displayNamespace, gameService) {
       }
     });
 
+    // Paramètres de partie : uniquement le premier display connecté (hôte projecteur)
     socket.on('update_settings', (data) => {
       if (socket.id !== gameService.displayHostId) return;
       gameService.updateSettings(data);

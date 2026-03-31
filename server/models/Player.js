@@ -10,6 +10,8 @@ export class Player {
     this.id = id;
     this.name = name || `Player_${id.slice(0, 6)}`;
     this.team = team; // 'DEF' | 'ATT'
+    /** Identifiant de session stable entre reconnexions (attribué par GameService) */
+    this.sessionId = null;
     this.x = 0;
     this.y = 0;
     this.rot = 0; // Angle de visée en radians
@@ -27,12 +29,17 @@ export class Player {
     this.ammo = w.magSize;
     this.ammoReserve = w.reserveMax;
     this.lastShotAt = 0; // anti-spam / cadence (ms)
+    /** Accumulation de dispersion « rafale » (rad), décroît avec le temps en phase d’action */
+    this.sprayAccumRad = 0;
     this.lastInputMove = { angle: 0, force: 0 };
     this.lastInputTime = 0;
     /** Killstreak : nombre de kills sans mourir (reset à la mort) */
     this.killstreak = 0;
     /** Streaks déjà utilisés cette vie (reset à la mort) */
     this.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
+    /** Stats du round en cours — reset à chaque début de round */
+    this.roundKills  = 0;
+    this.roundDeaths = 0;
     /** Power-ups actifs */
     this.speedBoostUntil = 0;
     this.tojiBurstUntil = 0;

@@ -2,7 +2,7 @@
 
 ## Prérequis
 
-- **Node.js** : version 18 ou supérieure ([nodejs.org](https://nodejs.org))
+- **Node.js** : version **20** ou supérieure ([nodejs.org](https://nodejs.org)) — aligné sur `engines` dans `package.json`
 - **npm** : fourni avec Node.js (v9+)
 - **Optionnel — Docker** : pour lancer sans installer Node ([docker.com](https://www.docker.com))
 
@@ -43,13 +43,16 @@ Le serveur écoute par défaut sur le port **3000** et l’adresse **0.0.0.0** (
 
 ### 5. Accéder au jeu
 
-- **Affichage (PC / vidéoprojecteur)** :  
-  [http://localhost:3000/display](http://localhost:3000/display)
+**Une seule adresse à retenir** sur le réseau local : **`http://IP_DU_PC:3000/`** (page d’accueil).  
+Tu y choisis **Grand écran** ou **Manette** — plus besoin de mémoriser deux chemins différents.
 
-- **Manette (smartphone)** :  
-  Sur le téléphone, même Wi‑Fi que le PC, ouvrir :  
-  **http://IP_DU_PC:3000/mobile**  
-  (Remplacer `IP_DU_PC` par l’adresse IP locale du PC, ex. `192.168.1.10`.)
+- **Accueil (choix du rôle)** : [http://localhost:3000/](http://localhost:3000/) (ou `http://IP_DU_PC:3000/` depuis un autre appareil).
+
+- **Liens directs** (équivalent) :  
+  - Affichage : [http://localhost:3000/display](http://localhost:3000/display)  
+  - Manette : **http://IP_DU_PC:3000/mobile**
+
+**QR code (lobby sur le grand écran)** : il pointe vers **l’accueil** (`…/`) — après scan, choisir **Manette**. Pour un lien direct sans passer par le hub, saisir **http://IP_DU_PC:3000/mobile** (voir liens directs ci-dessus).
 
 Pour connaître l’IP du PC :
 - **Windows** : `ipconfig` (adresse IPv4 de la carte Wi‑Fi)
@@ -66,22 +69,27 @@ docker-compose up --build
 ```
 
 Au premier lancement, l’image est construite puis le serveur démarre. Les clients sont buildés dans l’image.  
-Accès identique : **http://localhost:3000/display** et **http://IP:3000/mobile**.
+Accès : **http://localhost:3000/** (hub) puis **Grand écran** ou **Manette**, ou liens directs **/display** et **/mobile**.
 
 ---
 
 ## Variables d’environnement (optionnel)
 
-| Variable | Défaut   | Description                    |
-|----------|----------|--------------------------------|
-| `PORT`   | `3000`   | Port HTTP et WebSocket         |
-| `HOST`   | `0.0.0.0` | Adresse d’écoute du serveur  |
+| Variable | Défaut | Description |
+|----------|--------|-------------|
+| `PORT` | `3000` | Port HTTP et WebSocket |
+| `HOST` | `0.0.0.0` | Adresse d’écoute du serveur |
+| `DB_PATH` | `data/leaderboard.db` | Fichier SQLite (classement via **sql.js**). Valeur `:memory:` = pas de fichier disque. |
+| `ALLOWED_ORIGINS` | (voir serveur) | Origines CORS Socket.io (séparées par des virgules), important en production. |
+| `GIPHY_API_KEY` | — | Optionnel : GIFs du kill feed sur le display ([Giphy](https://developers.giphy.com/)). |
 
 Exemple :
 
 ```bash
 PORT=8080 npm start
 ```
+
+Le classement est stocké en **SQLite** localement ; ce n’est **pas** MongoDB. Détails et déploiement : [README.md](README.md) (sections *Classement* et *Déploiement sur Render*).
 
 ---
 

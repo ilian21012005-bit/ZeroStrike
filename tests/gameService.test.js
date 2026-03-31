@@ -75,6 +75,19 @@ describe('GameService.updateSettings', () => {
     assert.equal(gameService.settings.mode, 'SND');
   });
 
+  it('accepte dmKillLimit dans [0, 200]', () => {
+    gameService.updateSettings({ dmKillLimit: 50 });
+    assert.equal(gameService.settings.dmKillLimit, 50);
+    gameService.updateSettings({ dmKillLimit: 0 });
+    assert.equal(gameService.settings.dmKillLimit, 0);
+  });
+
+  it('rejette dmKillLimit hors limites', () => {
+    gameService.updateSettings({ dmKillLimit: 30 });
+    gameService.updateSettings({ dmKillLimit: 999 });
+    assert.equal(gameService.settings.dmKillLimit, 30);
+  });
+
   it('rejette mode invalide', () => {
     gameService.updateSettings({ mode: 'SND' });
     gameService.updateSettings({ mode: 'INVALID' });
@@ -93,6 +106,28 @@ describe('GameService.updateSettings', () => {
     gameService.updateSettings(42);
     gameService.updateSettings('string');
     assert.equal(gameService.settings.roundsToWin, before);
+  });
+
+  it('applique le preset COMPETE (bundle)', () => {
+    gameService.updateSettings({ gamePreset: 'COMPETE' });
+    assert.equal(gameService.settings.gamePreset, 'COMPETE');
+    assert.equal(gameService.settings.roundsToWin, 5);
+    assert.equal(gameService.settings.startingMoney, 800);
+    assert.equal(gameService.settings.enablePowerUps, false);
+  });
+
+  it('ignore gamePreset inconnu', () => {
+    gameService.updateSettings({ gamePreset: 'COMPETE' });
+    gameService.updateSettings({ gamePreset: 'INVALID' });
+    assert.equal(gameService.settings.gamePreset, 'COMPETE');
+  });
+
+  it('CUSTOM ne réécrit pas les champs numériques', () => {
+    gameService.updateSettings({ gamePreset: 'FUN' });
+    gameService.updateSettings({ roundsToWin: 7 });
+    gameService.updateSettings({ gamePreset: 'CUSTOM' });
+    assert.equal(gameService.settings.gamePreset, 'CUSTOM');
+    assert.equal(gameService.settings.roundsToWin, 7);
   });
 });
 

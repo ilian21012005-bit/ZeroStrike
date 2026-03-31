@@ -1,0 +1,59 @@
+/**
+ * Enregistrement centralisé des écouteurs Socket.io pour la scène de jeu.
+ */
+import * as Hud from './hud.js';
+import * as Effects from './effects.js';
+import * as HeroEffects from './heroEffects.js';
+import { onStateUpdate } from './stateUpdate.js';
+
+export function registerGameSceneSockets(scene) {
+  const s = scene.socket;
+  s.off('state_update');
+  s.on('state_update', (state) => onStateUpdate(scene, state));
+  s.on('sound_event', (payload) => Effects.onSoundEvent(scene, payload));
+  s.on('damage_indicator', (data) => Effects.onDamageIndicator(scene, data));
+  s.on('kill_feed', ({ killer, victim, weapon }) => Hud.onKillFeed(scene, killer, victim, weapon));
+  s.on('player_comment', ({ name, text }) => Hud.onPlayerComment(scene, name, text));
+  s.on('match_end', (data) => Hud.onMatchEnd(scene, data));
+  s.on('overtime_start', () => Hud.onOvertimeStart(scene));
+  s.on('back_to_lobby', () => scene.scene.start('LobbyScene'));
+  s.on('streak_bombardment_start', (data) => Effects.onStreakBombardmentStart(scene, data));
+  s.on('streak_bombardment_impact', (data) => Effects.onStreakBombardmentImpact(scene, data));
+  s.on('streak_drone_ended', (data) => Effects.onStreakDroneEnded(scene, data));
+  s.on('powerup_spawn', (data) => Effects.spawnPowerUp(scene, data));
+  s.on('powerup_despawn', (data) => Effects.despawnPowerUp(scene, data));
+
+  s.on('hero_freeze', (data) => HeroEffects.onHeroFreeze(scene, data));
+  s.on('hero_zone', (data) => HeroEffects.onHeroZone(scene, data));
+  s.on('hero_violet', (data) => HeroEffects.onHeroViolet(scene, data));
+  s.on('hero_dash', (data) => HeroEffects.onHeroDash(scene, data));
+  s.on('hero_warudo_local', (data) => HeroEffects.onHeroWarudoLocal(scene, data));
+  s.on('hero_dio_knives', (data) => HeroEffects.onHeroDioKnives(scene, data));
+  s.on('hero_clones_spawn', (data) => HeroEffects.onHeroClonesSpawn(scene, data));
+  s.on('hero_rasengan', (data) => HeroEffects.onHeroRasengan(scene, data));
+  s.on('hero_flames', (data) => HeroEffects.onHeroFlames(scene, data));
+  s.on('hero_tsukuyomi', (data) => HeroEffects.onHeroTsukuyomi(scene, data));
+  s.on('hero_laser', (data) => HeroEffects.onHeroLaser(scene, data));
+  s.on('hero_teleport', (data) => HeroEffects.onHeroTeleport(scene, data));
+  s.on('hero_godspeed', (data) => HeroEffects.onHeroGodspeed(scene, data));
+  s.on('hero_palm', (data) => HeroEffects.onHeroPalm(scene, data));
+  s.on('hero_emp', (data) => HeroEffects.onHeroEmp(scene, data));
+  s.on('hero_gear5', (data) => HeroEffects.onHeroGear5(scene, data));
+  s.on('hero_dismantle', (data) => HeroEffects.onHeroDismantle(scene, data));
+  s.on('hero_toji_burst', (data) => HeroEffects.onHeroTojiBurst(scene, data));
+  s.on('hero_toji_weapon', (data) => HeroEffects.onHeroTojiWeapon(scene, data));
+  s.on('hero_roadroller', (data) => HeroEffects.onHeroRoadroller(scene, data));
+  s.on('hero_ability_display', (data) => HeroEffects.onHeroAbilityDisplay(scene, data));
+  s.on('hero_megumi_dog', (data) => HeroEffects.onHeroMegumiDog(scene, data));
+  s.on('hero_mahito_touch', (data) => HeroEffects.onHeroMahitoTouch(scene, data));
+  s.on('hero_jogo_meteor', (data) => HeroEffects.onHeroJogoMeteor(scene, data));
+  s.on('hero_hakari_jackpot', (data) => HeroEffects.onHeroHakariJackpot(scene, data));
+  s.on('hero_higuruma_exec', (data) => HeroEffects.onHeroHigurumaExec(scene, data));
+  s.on('hero_yuta_rika', (data) => HeroEffects.onHeroYutaRika(scene, data));
+  s.on('hero_tanjiro_sun', (data) => HeroEffects.onHeroTanjiroSun(scene, data));
+  s.on('hero_tanjiro_water', (data) => HeroEffects.onHeroTanjiroWater(scene, data));
+  s.on('hero_zoro_dash', (data) => HeroEffects.onHeroZoroDash(scene, data));
+  s.on('hero_zoro_oni', (data) => HeroEffects.onHeroZoroOni(scene, data));
+  s.on('hero_ichigo_getsuga', (data) => HeroEffects.onHeroIchigoGetsuga(scene, data));
+  s.on('hero_ichigo_bankai', (data) => HeroEffects.onHeroIchigoBankai(scene, data));
+}

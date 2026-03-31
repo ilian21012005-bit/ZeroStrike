@@ -154,6 +154,7 @@ export class KillstreakService {
   }
 
   applyBombardmentDamage(x, y) {
+    const bombardmentOwnerId = this.pendingBombardment?.ownerId ?? null;
     this.pendingBombardment = null;
     if (this.gs.roundState !== 'ACTION_PHASE') return;
     this.gs.displayNamespace.emit('streak_bombardment_impact', { x, y });
@@ -173,11 +174,29 @@ export class KillstreakService {
         if (remaining > 0) p.health = Math.max(0, (p.health ?? PLAYER_MAX_HEALTH) - remaining);
         if (p.health <= 0) {
           p.isDead = true;
+          p.sprayAccumRad = 0;
           p.killstreak = 0;
           p.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
           this.gs.killFeed.unshift({ killer: 'Bombardement', victim: p.name, weapon: 'Missile' });
           if (this.gs.killFeed.length > 5) this.gs.killFeed.pop();
           this.gs.displayNamespace.emit('kill_feed', { killer: 'Bombardement', victim: p.name, weapon: 'Missile' });
+
+          // Mode DM : comptabiliser le frag et planifier le respawn
+          if (this.gs.settings.mode === 'DM') {
+            const owner = this.gs.playerService.get(bombardmentOwnerId);
+            const ownerTeam = owner?.team;
+            if (ownerTeam) {
+              this.gs.roundKills[ownerTeam] = (this.gs.roundKills[ownerTeam] || 0) + 1;
+              const dmLimit = this.gs.settings.dmKillLimit ?? 0;
+              if (dmLimit > 0 && this.gs.roundKills[ownerTeam] >= dmLimit) {
+                this.gs._emitPlayerUpdate(p);
+                this.gs.markDirty();
+                this.gs.endRound(ownerTeam);
+                return;
+              }
+            }
+            this.gs.scheduleRespawn(p.id);
+          }
         }
         this.gs._emitPlayerUpdate(p);
       }
@@ -222,6 +241,7 @@ export class KillstreakService {
           if (remaining > 0) nearest.health = Math.max(0, (nearest.health ?? PLAYER_MAX_HEALTH) - remaining);
           if (nearest.health <= 0) {
             nearest.isDead = true;
+            nearest.sprayAccumRad = 0;
             nearest.killstreak = 0;
             nearest.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
             const owner = this.gs.playerService.get(dog.ownerId);
@@ -236,6 +256,20 @@ export class KillstreakService {
             if (this.gs.killFeed.length > 5) this.gs.killFeed.pop();
             this.gs.displayNamespace.emit('kill_feed', { killer: ownerName, victim: nearest.name, weapon: 'Drone' });
             this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: nearest.x, y: nearest.y });
+
+            // Mode DM : comptabiliser le frag, vérifier kill limit, planifier le respawn
+            if (this.gs.settings.mode === 'DM') {
+              if (owner?.team) {
+                this.gs.roundKills[owner.team] = (this.gs.roundKills[owner.team] || 0) + 1;
+                const dmLimit = this.gs.settings.dmKillLimit ?? 0;
+                if (dmLimit > 0 && this.gs.roundKills[owner.team] >= dmLimit) {
+                  this.gs._emitPlayerUpdate(nearest);
+                  this.gs.endRound(owner.team);
+                  return;
+                }
+              }
+              this.gs.scheduleRespawn(nearest.id);
+            }
           }
           this.gs._emitPlayerUpdate(nearest);
         }
@@ -283,6 +317,7 @@ export class KillstreakService {
         if (remaining > 0) target.health = Math.max(0, (target.health ?? PLAYER_MAX_HEALTH) - remaining);
         if (target.health <= 0) {
           target.isDead = true;
+          target.sprayAccumRad = 0;
           target.killstreak = 0;
           target.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
           const owner = this.gs.playerService.get(d.ownerId);
@@ -296,8 +331,23 @@ export class KillstreakService {
           this.gs.killFeed.unshift({ killer: ownerName, victim: target.name, weapon: 'Laser' });
           if (this.gs.killFeed.length > 5) this.gs.killFeed.pop();
           this.gs.displayNamespace.emit('kill_feed', { killer: ownerName, victim: target.name, weapon: 'Laser' });
+
+          // Mode DM : comptabiliser le frag, vérifier kill limit, planifier le respawn
+          if (this.gs.settings.mode === 'DM') {
+            if (owner?.team) {
+              this.gs.roundKills[owner.team] = (this.gs.roundKills[owner.team] || 0) + 1;
+              const dmLimit = this.gs.settings.dmKillLimit ?? 0;
+              if (dmLimit > 0 && this.gs.roundKills[owner.team] >= dmLimit) {
+                this.gs.displayNamespace.emit('sound_event', { type: 'shoot', x: d.x, y: d.y, weaponId: 'STREAK_DRONE' });
+                this.gs._emitPlayerUpdate(target);
+                this.gs.endRound(owner.team);
+                return;
+              }
+            }
+            this.gs.scheduleRespawn(target.id);
+          }
         }
-        this.gs.displayNamespace.emit('sound_event', { type: 'shoot', x: d.x, y: d.y });
+        this.gs.displayNamespace.emit('sound_event', { type: 'shoot', x: d.x, y: d.y, weaponId: 'STREAK_DRONE' });
         this.gs._emitPlayerUpdate(target);
         if (target.health <= 0) d.targetId = null;
       }

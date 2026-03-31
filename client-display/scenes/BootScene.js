@@ -22,9 +22,11 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('map_thumb_ascension', '/map/original-5e4687f48d9b78a3dbf3b596b27d0767.webp');
     // ── Sprites héros (Battlefront-style) ───────────────────────────────────
     const HEROES = ['gojo', 'sukuna', 'megumi', 'mahito', 'jogo', 'hakari', 'higuruma', 'yuta', 'tanjiro', 'zoro', 'ichigo', 'toji', 'jotaro', 'dio', 'naruto', 'itachi', 'goku', 'killua', 'luffy'];
+    const HERO_POSES = ['stand', 'run', 'competence'];
     for (const h of HEROES) {
-      // Accepte char_X.png (nommage IA) ou hero_X.png
-      this.load.image(`hero_${h}`, CHAR_PATH + `char_${h}.png`);
+      for (const pose of HERO_POSES) {
+        this.load.image(`hero_${h}_${pose}`, CHAR_PATH + `hero_${h}_${pose}.png`);
+      }
     }
 
     // ── Personnages top-down shooter (Kenney) ────────────────────────────────
@@ -68,6 +70,11 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('obj_crate_metal',  '/objects/crate_metal.png');
     this.load.image('obj_sandbag',      '/objects/sandbag.png');
     this.load.image('obj_barricade',    '/objects/barricade.png');
+
+    // ── Nouveaux Assets Gritty HD ──────────────────────────────────────────────
+    this.load.image('soldier_hd', '/assets/images/characters/soldier_hd.png');
+    this.load.image('dark_floor', '/assets/images/tiles/dark_floor.png');
+    this.load.image('metal_wall', '/assets/images/tiles/metal_wall.png');
 
     // Erreurs silencieuses : si un asset est absent il tombera sur le fallback procédural
     this.load.on('loaderror', (file) => {

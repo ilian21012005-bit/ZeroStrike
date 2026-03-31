@@ -5,6 +5,23 @@
 import { io } from 'socket.io-client';
 
 /**
+ * Mesure RTT vers le serveur (observabilité). Throttle côté serveur.
+ * @param {import('socket.io-client').Socket} socket
+ */
+function attachMetricsRttPing(socket) {
+  if (socket.__zsMetricsRtt) return;
+  socket.__zsMetricsRtt = true;
+  socket.on('connect', () => {
+    const send = () => {
+      if (socket.connected) socket.emit('metrics_rtt', Date.now());
+    };
+    send();
+    if (socket.__zsMetricsInterval) clearInterval(socket.__zsMetricsInterval);
+    socket.__zsMetricsInterval = setInterval(send, 5000);
+  });
+}
+
+/**
  * Retourne l'URL de base du serveur (protocol + host + port)
  * En dev Vite (5173/5174) on cible le serveur sur 3000.
  */
@@ -14,6 +31,22 @@ export function getServerUrl() {
   let port = window.location.port || (protocol === 'https:' ? 443 : 3000);
   if (port === '5173' || port === '5174') port = 3000;
   return `${protocol}//${host}:${port}`;
+}
+
+/**
+ * URL absolue de la manette mobile.
+ * Toujours sous-chemin /mobile sur le même hôte que l’API.
+ */
+export function getMobileJoinUrl() {
+  return `${getServerUrl()}/mobile`;
+}
+
+/**
+ * URL de la page d’accueil (hub : grand écran / manette) — pour QR code unique.
+ */
+export function getHubUrl() {
+  const base = getServerUrl();
+  return base.endsWith('/') ? base : `${base}/`;
 }
 
 /**
@@ -32,6 +65,7 @@ export function getOrCreateDisplaySocket(registry) {
   let socket = registry.get('socket');
   if (!socket) {
     socket = io(`${getServerUrl()}/display`, { transports: ['websocket', 'polling'] });
+    attachMetricsRttPing(socket);
     registry.set('socket', socket);
   }
   return socket;

@@ -8,6 +8,8 @@
  * lastStateUpdate est dans la closure (pas module-level) pour permettre
  * un redémarrage propre sans état résiduel.
  */
+import * as Observability from '../utils/observability.js';
+
 const TICK_RATE = 60;
 const TICK_MS = 1000 / TICK_RATE;          // ~16.67 ms
 const STATE_UPDATE_INTERVAL = 1000 / 30;   // ~33.33 ms
@@ -59,6 +61,7 @@ export function startGameLoop(gameService) {
     // Planification du prochain tick : on soustrait le temps déjà écoulé
     // pour rester proche de la cible 60 TPS même si le tick a pris du temps.
     const elapsed = Date.now() - tickStart;
+    Observability.recordGameLoopTick({ physicsSteps: ticksExecuted, wallMs: elapsed });
     setTimeout(tick, Math.max(0, TICK_MS - elapsed));
   };
 

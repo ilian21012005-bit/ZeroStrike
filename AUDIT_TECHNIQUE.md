@@ -1,6 +1,6 @@
 # Audit technique — Zero Strike
 
-**Date :** 16 mars 2025  
+**Date :** 16 mars 2025 (mis à jour mars 2026 — sécurité HTTP, deps)  
 **Version :** 1.0.0  
 **Auditeur :** Senior Software Engineer
 
@@ -19,7 +19,7 @@ Zero Strike est un jeu de tir tactique multijoueur local (jusqu’à 40 joueurs)
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                    Express + Socket.io                           │
-│         /display  │  /mobile  │  /api/leaderboard  │  /health    │
+│  / (hub) · /display · /mobile · /api/leaderboard · /health      │
 └────────────────────────────┬────────────────────────────────────┘
                              │
         ┌────────────────────┼────────────────────┐
@@ -44,7 +44,7 @@ PlayerSvc  ProjectileSvc  HeroSvc  KillstreakSvc  SQLite (sql.js)
 
 | Composant | Stack |
 |-----------|-------|
-| Serveur | Node.js 20+, Express 4.18, Socket.io 4.7 |
+| Serveur | Node.js 20+, Express 4.18, Socket.io 4.7, `cors`, `express-rate-limit` |
 | Base de données | sql.js (SQLite in-memory/disk) |
 | Display | Phaser 3.70, Vite 7 |
 | Mobile | Vanilla JS, nipplejs 0.10, Vite 7 |
@@ -62,7 +62,8 @@ ZeroStrike/
 │   ├── models/             # Player, Projectile, Weapon, Heroes, Maps
 │   ├── services/           # GameService, PlayerService, ProjectileService, etc.
 │   ├── state/              # RoundStateMachine
-│   ├── utils/physics.js
+│   ├── middleware/         # httpSecurity (CORS HTTP, rate limit)
+│   ├── utils/physics.js, apiInput.js
 │   └── index.js            # Point d'entrée serveur
 ├── client-display/         # Phaser (grand écran)
 │   ├── scenes/             # BootScene, LobbyScene, GameScene
@@ -72,7 +73,7 @@ ZeroStrike/
 │   ├── js/controllers/     # JoinController, GameController
 │   ├── js/services/SocketService.js
 │   └── main.js
-├── public/                 # Assets statiques partagés
+├── public/                 # Hub d’accueil (index.html) + assets statiques partagés
 ├── map/                    # Radars / backgrounds des cartes
 ├── data/                   # leaderboard.db (SQLite)
 ├── tests/                  # gameLogic, leaderboard, physics
@@ -84,78 +85,29 @@ ZeroStrike/
 | Composant | Fichier | Rôle |
 |-----------|---------|------|
 | Serveur | `server/index.js` | Express, Socket.io, boucle 60 TPS, routes statiques |
+| Hub (accueil) | `public/index.html` | Page statique : choix grand écran (`/display`) ou manette (`/mobile`) |
 | Display | `client-display/main.js` | Phaser.Game → BootScene → LobbyScene / GameScene |
 | Mobile | `client-mobile/main.js` | JoinController, orientation paysage |
-| Tests | `node --test tests/**/*.test.js` | Tests unitaires |
+| Tests | `npm test` → `scripts/run-tests.mjs` (liste `tests/*.test.js`, sans glob shell — OK Linux CI) | Tests unitaires |
 
 ---
 
 ## 2. Détection de bugs
 
-### 2.1 Critique — Accumulation de strokes sur les cartes de vote (Display)
+### 2.1 ~~Critique — Accumulation de strokes sur les cartes de vote (Display)~~ — **Corrigé**
 
-**Fichier :** `client-display/scenes/LobbyScene.js`  
-**Lignes :** 630–656
+**Fichier :** `client-display/scenes/LobbyScene.js`
 
-`refreshMapBlockSelection()` est appelé à chaque `state_update` (~30 Hz). À chaque appel, il exécute `block.bg.lineStyle()` et `block.bg.strokeRect()` sur l’objet `Graphics` Phaser. Les commandes de dessin s’accumulent, ce qui provoque :
+Un `Graphics` dédié `leadingBorder` avec `clear()` avant redessinage ; la bordure « en tête » n’est plus empilée sur `block.bg`. Voir `_drawMapCard` et `refreshMapBlockSelection`.
 
-- Épaississement progressif des bordures
-- Dégradation des performances à long terme
+### 2.2 ~~Critique — `force_lobby` sans vérification display host~~ — **Corrigé**
 
-**Correction proposée :** Utiliser un objet `Graphics` séparé pour la bordure « en tête » :
+- **DisplayController** : vérifie `socket.id === gameService.displayHostId` avant `forceBackToLobby` (avec réponse d’erreur au client).
+- **GameService.forceBackToLobby** : contrôle supplémentaire — seuls `displayHostId`, `hostId` (mobile) ou le reset automatique (`auto-reset`) sont acceptés.
 
-```javascript
-// Dans _drawMapCard, ajouter :
-block.leadingBorder = this.add.graphics().setDepth(51);
+### 2.3 ~~Moyen — Risque de crash si `voteCounts` undefined~~ — **Corrigé**
 
-// Dans refreshMapBlockSelection, remplacer :
-if (block.bg && !block.isRandom) {
-  block.bg.lineStyle(isLeading ? 2 : 1, block.accentColor, isLeading ? 0.8 : 0.2);
-  block.bg.strokeRect(block.x, block.y, block.w, block.h);
-}
-// Par :
-if (block.leadingBorder && !block.isRandom) {
-  block.leadingBorder.clear();
-  if (isLeading) {
-    block.leadingBorder.lineStyle(2, block.accentColor, 0.8);
-    block.leadingBorder.strokeRect(block.x, block.y, block.w, block.h);
-  }
-}
-```
-
-### 2.2 Critique — `force_lobby` sans vérification display host
-
-**Fichier :** `server/controllers/DisplayController.js`  
-**Lignes :** 21–23
-
-Tout client connecté au namespace `/display` peut émettre `force_lobby` et retourner la partie au lobby. Le mobile vérifie `hostId`, mais le display ne vérifie pas `displayHostId`.
-
-**Correction :**
-
-```javascript
-socket.on('force_lobby', () => {
-  if (socket.id !== gameService.displayHostId) return;
-  gameService.forceBackToLobby(socket.id);
-});
-```
-
-### 2.3 Moyen — Risque de crash si `voteCounts` undefined
-
-**Fichier :** `client-display/scenes/LobbyScene.js`  
-**Ligne :** 613
-
-```javascript
-const total = Math.max(1, Object.values(voteCounts).reduce((s, v) => s + (v || 0), 0));
-```
-
-Si `voteCounts` est `undefined`, `Object.values()` lève une erreur. Le handler `state_update` utilise `state.voteCounts` sans vérification préalable.
-
-**Correction :**
-
-```javascript
-const voteCounts = voteCounts || {};
-const total = Math.max(1, Object.values(voteCounts).reduce((s, v) => s + (v || 0), 0));
-```
+`updateMapVoteCounts` utilise `const counts = voteCounts || {}` ; `refreshMapBlockSelection` lit `this.lobbyState?.voteCounts || {}`.
 
 ### 2.4 Faible — `syncLobbyMapCards` et éléments DOM potentiellement absents
 
@@ -246,42 +198,48 @@ function save() {
 
 ## 5. Audit de sécurité
 
-### 5.1 CORS Socket.io
+### 5.1 CORS — HTTP (Express) et WebSocket (Socket.io)
 
-**Fichier :** `server/index.js`  
-**Ligne :** 38
+- **Source de vérité :** `getAllowedOrigins()` dans `server/middleware/httpSecurity.js` — variable `ALLOWED_ORIGINS` (liste séparée par virgules), sinon en production défaut `https://zerostrike.onrender.com`, sinon `*` en développement.
+- **Express :** `cors` appliqué au middleware global (`createCorsMiddleware()`) pour les requêtes `GET` / `HEAD` / `OPTIONS` vers `/api/*` depuis un navigateur tiers.
+- **Socket.io :** même politique d’origines sur le serveur HTTP (`Server` options `cors.origin`).
 
-```javascript
-cors: { origin: '*' }
-```
+### 5.2 Rate limiting et endpoint métriques
 
-En production, restreindre l’origine :
+- **`express-rate-limit`** : limites distinctes pour l’API générale, les proxies (`/api/giphy`, `/api/randomuser`) et `/api/metrics` (fenêtre et plafonds configurables via `.env`, voir `.env.example`).
+- **`trust proxy`** : `app.set('trust proxy', …)` pour une IP client correcte derrière Render / reverse proxy.
+- **`GET /api/metrics`** : en **production**, si `METRICS_TOKEN` est défini, accès réservé à `Authorization: Bearer <token>`.
 
-```javascript
-cors: { origin: process.env.ALLOWED_ORIGINS?.split(',') || ['https://zerostrike.onrender.com'] }
-```
+### 5.3 Routes API — validation (`server/utils/apiInput.js`)
 
-### 5.2 API Leaderboard
+- **Leaderboard** : `parseLeaderboardLimit`, `parseLeaderboardOrderBy` (whitelist alignée sur `LeaderboardService`).
+- **Joueur** : `parsePlayerNameParam` (longueur, caractères de contrôle, `decodeURIComponent` sécurisé) — réponse `400` si invalide.
+- **Giphy** : `parseGiphyQuerySegment` avant encodage URL vers l’API externe.
+- Tests : `tests/apiInput.test.js`.
 
-- `orderBy` : whitelisté dans `LeaderboardService.getLeaderboard` — OK.
-- `limit` : borné par `Math.min(..., 100)` — OK.
-- `req.params.name` : passé à `decodeURIComponent` puis `sanitizeName` — OK.
+### 5.4 Variables d’environnement
 
-### 5.3 Variables d’environnement
+- `.env` : hors dépôt (`.gitignore`) — OK.
+- **`.env.example`** : documente PORT, HOST, DB, CORS, rate limits, `METRICS_TOKEN`, `GIPHY_API_KEY`, observabilité, etc.
 
-- `.env` : absent du repo (`.gitignore`) — OK.
-- Pas de `.env.example` : documenter les variables attendues (PORT, HOST, DB_PATH, DEBUG, etc.).
+### 5.5 Affichage (Display) — texte utilisateur
 
-### 5.4 Sanitisation des entrées
+- Kill feed et commentaires : `sanitizeHudText` dans `client-display/utils/sanitizeDisplay.js` (caractères de contrôle, longueur) avant affichage Phaser — défense en profondeur (le rendu reste canvas, pas du HTML).
+
+### 5.6 Sanitisation des entrées temps réel (serveur)
 
 - **Nom joueur** : suppression de `<>"'&`, limitation à 24 caractères — OK.
 - **mapId** : vérifié dans `MAP_LIST` ou `'random'` — OK.
 - **weaponId** : vérifié dans `WEAPONS` — OK.
 
-### 5.5 Injection SQL
+### 5.7 Injection SQL
 
 - **LeaderboardService** : `run()` avec paramètres préparés ; `orderBy` whitelisté ; `limit` numérique — OK.
-- Tests d’injection existants dans `leaderboard.test.js`.
+- Tests d’injection dans `leaderboard.test.js`.
+
+### 5.8 Dépendances npm
+
+- Exécuter `npm audit` régulièrement ; à la mise à jour mars 2026, `npm audit fix` a levé l’avis **high** sur `socket.io-parser` (pièces jointes binaires) — **0 vulnérabilité** après correction.
 
 ---
 
@@ -316,7 +274,9 @@ cors: { origin: process.env.ALLOWED_ORIGINS?.split(',') || ['https://zerostrike.
 | Package | Version | Risque |
 |---------|---------|--------|
 | express | ^4.18.2 | OK, maintenance active |
-| socket.io | ^4.7.2 | OK |
+| cors | ^2.x | CORS HTTP |
+| express-rate-limit | ^8.x | Limitation de débit `/api` |
+| socket.io | ^4.7.2 | OK (audit npm à jour) |
 | sql.js | ^1.11.0 | OK |
 | nipplejs | ^0.10.0 | OK |
 | phaser | ^3.70.0 | OK |
@@ -326,14 +286,15 @@ cors: { origin: process.env.ALLOWED_ORIGINS?.split(',') || ['https://zerostrike.
 
 ### 7.2 Configuration
 
+- **Hub** : `GET /` sert `public/index.html` via Express ; le hub n’est pas produit par le build Vite du display (test LAN / prod : `npm start` sur `PORT`).
 - **Vite** : proxy configuré pour les devs (display, mobile).
 - **Dockerfile** : multi-stage, build puis production.
 - **docker-compose** : volume `public` en lecture seule.
 
 ### 7.3 Recommandations
 
-- Exécuter `npm audit` régulièrement.
-- Créer `.env.example` avec PORT, HOST, DB_PATH, DEBUG, NODE_ENV.
+- Exécuter `npm audit` avant chaque release.
+- En production Internet : définir `ALLOWED_ORIGINS`, `METRICS_TOKEN` (si exposition de `/api/metrics`), ne pas commiter `.env`.
 
 ---
 
@@ -346,6 +307,7 @@ cors: { origin: process.env.ALLOWED_ORIGINS?.split(',') || ['https://zerostrike.
 | `physics.test.js` | segmentRectCollision, circleCollision, aabbCollision, normalizeAngle |
 | `leaderboard.test.js` | init, recordKill, recordRoundResult, getPlayerStats, injection SQL |
 | `gameLogic.test.js` | RoundStateMachine, KillstreakService, sanitisation nom |
+| `apiInput.test.js` | parseLeaderboardLimit, orderBy, player name, requête Giphy |
 
 ### 8.2 Tests manquants
 
@@ -389,13 +351,13 @@ describe('GameService.updateSettings', () => {
 
 | Priorité | Description | Impact |
 |----------|-------------|--------|
-| High | Vérifier `displayHostId` dans `force_lobby` (DisplayController) | Sécurité |
-| High | Corriger accumulation de strokes (LobbyScene) | Performance / UX |
-| High | Débouncer `LeaderboardService.save()` | Performance |
-| Medium | Restreindre CORS en production | Sécurité |
+| ~~High~~ | ~~Vérifier `displayHostId` dans `force_lobby`~~ | Fait (DisplayController + `GameService`) |
+| ~~High~~ | ~~Accumulation de strokes (LobbyScene)~~ | Fait (`leadingBorder`) |
+| ~~High~~ | ~~Débouncer `LeaderboardService.save()`~~ | Fait (debounce ms + `flushLeaderboardToDisk`) |
+| ~~Medium~~ | ~~Restreindre CORS en production~~ | Fait (`ALLOWED_ORIGINS`, CORS HTTP + Socket.io) |
 | Medium | Découper `GameService.tick()` en sous-fonctions | Maintenabilité |
 | Medium | Renommer `GameManager.js` → `PowerUpManager.js` | Clarté |
-| Low | Créer `.env.example` | Documentation |
+| ~~Low~~ | ~~Créer `.env.example`~~ | Fait |
 | Low | Centraliser `sanitizeName` dans un utilitaire | DRY |
 | Low | Ajouter JSDoc aux services | Documentation |
 
@@ -405,15 +367,15 @@ describe('GameService.updateSettings', () => {
 
 ### Phase 1 — Urgent (1–2 jours)
 
-1. **Corriger DisplayController.force_lobby** : ajouter la vérification `displayHostId`.
-2. **Corriger LobbyScene refreshMapBlockSelection** : utiliser un `Graphics` séparé pour la bordure « en tête ».
-3. **Débouncer LeaderboardService.save()** : éviter les appels bloquants répétés.
+1. ~~**Corriger DisplayController.force_lobby**~~ — fait (+ garde-fou `GameService`).
+2. ~~**Corriger LobbyScene** (bordure en tête)~~ — fait.
+3. ~~**Débouncer LeaderboardService.save()**~~ — fait (`LEADERBOARD_SAVE_DEBOUNCE_MS`, export `flushLeaderboardToDisk`).
 
 ### Phase 2 — Court terme (1 semaine)
 
-4. **Restreindre CORS** : configurer `ALLOWED_ORIGINS` en production.
+4. ~~**Restreindre CORS**~~ : fait (`server/middleware/httpSecurity.js`, variable `ALLOWED_ORIGINS`).
 5. **Protéger contre voteCounts undefined** : dans `LobbyScene.updateMapVoteCounts` et `GameController.syncLobbyMapCards`.
-6. **Créer `.env.example`** : documenter PORT, HOST, DB_PATH, DEBUG, NODE_ENV.
+6. ~~**Créer `.env.example`**~~ : fait (voir racine du dépôt).
 
 ### Phase 3 — Moyen terme (2–4 semaines)
 

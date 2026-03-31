@@ -9,6 +9,9 @@
   <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" content="#090912">
   <title>Zero Strike — Manette</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -24,9 +27,18 @@
       <div class="join-tagline">Entrez dans la zone</div>
 
       <div class="join-form">
+        <p id="join-status" class="join-status" role="status" aria-live="polite"></p>
         <div class="join-field">
           <label for="name-input">PSEUDO</label>
           <input type="text" id="name-input" placeholder="MAX 12 CARACTÈRES" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
+        </div>
+
+        <div class="join-field join-field-checkbox">
+          <label class="join-checkbox-label" for="pref-comment-ingame">
+            <input type="checkbox" id="pref-comment-ingame" />
+            <span>Chat visible pendant le combat</span>
+          </label>
+          <p class="join-checkbox-hint">Désactivé par défaut pour libérer l’écran (messages toujours possibles en achat / pause).</p>
         </div>
 
         <div class="join-field">
@@ -58,6 +70,15 @@
          ÉCRAN DE JEU
     ══════════════════════════════════════ -->
     <div id="game-screen" class="hidden">
+
+      <!-- Déconnexion / reconnexion -->
+      <div id="disconnect-overlay" class="disconnect-overlay hidden" aria-hidden="true">
+        <div class="disconnect-card">
+          <p class="disconnect-title">Hors ligne</p>
+          <p id="disconnect-hint" class="disconnect-hint">Connexion interrompue…</p>
+          <button type="button" id="disconnect-retry-btn" class="disconnect-retry-btn hidden">Réessayer</button>
+        </div>
+      </div>
 
       <!-- Shop d'achat (phase d'achat) -->
       <div id="shop-overlay" class="hidden">
@@ -106,8 +127,13 @@
         <div class="hud-money">
           <span class="hud-money-sign">$</span><span id="money">800</span>
         </div>
+        <div id="hud-phase-timer" class="hud-phase-timer"></div>
+        <span id="hud-ping" class="hud-ping">--ms</span>
         <span id="status" class="hud-status"></span>
       </div>
+
+      <!-- Toast kill confirmation -->
+      <div id="kill-toast" class="kill-toast hidden" aria-live="polite"></div>
 
       <!-- Toast power-up -->
       <div id="powerup-toast" class="powerup-toast hidden"></div>
@@ -175,6 +201,14 @@
           </div>
         </div>
 
+        <!-- Système Prêt -->
+        <div class="lobby-ready-section">
+          <button id="ready-btn" class="ready-btn" type="button">PRÊT</button>
+          <div id="ready-status" class="ready-status">
+            <span id="ready-count-text">0 / 0 prêts</span>
+          </div>
+        </div>
+
         <!-- Attente lancement -->
         <div class="lobby-waiting">
           <span class="waiting-dot"></span>
@@ -195,6 +229,38 @@
 
       <!-- Bouton quitter (host mobile) -->
       <button id="mobile-quit-btn" class="quit-btn hidden">✕</button>
+
+      <!-- Countdown 3-2-1 avant partie -->
+      <div id="countdown-overlay" class="countdown-overlay hidden" aria-hidden="true">
+        <div id="countdown-number" class="countdown-number">5</div>
+      </div>
+
+      <!-- Écran de fin de match -->
+      <div id="match-end-overlay" class="match-end-overlay hidden" aria-hidden="true">
+        <div id="match-end-result" class="match-end-result">VICTOIRE</div>
+        <div id="match-end-scores" class="match-end-scores">0 – 0</div>
+        <div id="match-end-body" class="match-end-body"></div>
+        <div class="match-end-sub">Retour au lobby…</div>
+      </div>
+
+      <!-- Flash de dégâts reçus (directionnel) -->
+      <div id="damage-flash" aria-hidden="true"></div>
+
+      <!-- Écran de mort -->
+      <div id="death-overlay" class="death-overlay hidden" aria-hidden="true">
+        <div class="death-title">ÉLIMINÉ</div>
+        <div class="death-by">par <span id="death-killer-name">???</span></div>
+        <div class="death-weapon-row">⚔ <span id="death-weapon-label">???</span></div>
+        <div id="death-respawn-text" class="death-respawn-text">PROCHAIN ROUND</div>
+      </div>
+
+      <!-- Scoreboard post-manche -->
+      <div id="scoreboard-overlay" class="scoreboard-overlay hidden" aria-hidden="true">
+        <div id="scoreboard-winner-banner" class="scoreboard-winner-banner">VICTOIRE</div>
+        <div id="scoreboard-scores-line" class="scoreboard-scores-line">0 – 0</div>
+        <div id="scoreboard-body" class="scoreboard-body"></div>
+        <div class="scoreboard-next">Prochain round dans quelques secondes…</div>
+      </div>
     </div>
   </div>
 

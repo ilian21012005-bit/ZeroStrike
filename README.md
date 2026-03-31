@@ -1,120 +1,168 @@
+<div align="center">
+
 # Zero Strike
 
-Jeu de tir tactique massivement multijoueur en local (40 joueurs).
+**Jeu de tir tactique multijoueur en LAN** — jusqu’à **40 joueurs**, grand écran + smartphones en manettes.
 
-## Livrable
+[![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![npm](https://img.shields.io/badge/npm-build%20%7C%20test-CB3837?logo=npm)](package.json)
+[![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 
-- **Démo** : lancer le serveur et accéder au Display + Mobile (voir ci-dessous).
-- **Code source** : ce dépôt.
-- **Exécutable** : build des clients + `npm start` ou `docker-compose up --build` (voir [INSTALL.md](INSTALL.md)).
-- **Manuels** :
-  - [INSTALL.md](INSTALL.md) — Installation, prérequis, Docker, dépannage.
-  - [MAINTENANCE.md](MAINTENANCE.md) — Maintenance, configuration, logs, mises à jour.
+*Projet orienté réseau local, architecture client–serveur et expérience « salle / LAN party ».*
 
-## Architecture (MVC)
-
-Le projet est organisé en **MVC** (Model-View-Controller) sur le serveur et les deux clients.
-
-### Serveur (`server/`)
-
-| Couche | Rôle | Fichiers |
-|--------|------|----------|
-| **Models** | Données et entités | `models/Player.js`, `models/Projectile.js`, `models/Map.js` |
-| **Config** | Constantes de jeu | `config/constants.js` |
-| **Services** | Logique métier (joueurs, projectiles, partie, boucle) | `services/PlayerService.js`, `ProjectileService.js`, `GameService.js`, `GameLoopService.js` |
-| **Controllers** | Liaison Socket.io → services | `controllers/DisplayController.js`, `controllers/MobileController.js` |
-| **Database** | Classement joueurs (SQLite) | `database/schema.js`, `database/LeaderboardService.js` |
-| **Vue** | Fichiers statiques (HTML/JS/CSS des clients) | Express sert `client-display/dist`, `client-mobile/dist`, `public/` |
-
-### Client Display (`client-display/`)
-
-| Couche | Rôle | Fichiers |
-|--------|------|----------|
-| **Config** | Résolution et config Phaser | `config/constants.js`, `config/gameConfig.js` |
-| **Services** | Connexion Socket.io /display | `services/SocketService.js` |
-| **Vues** | Écrans Phaser | `scenes/BootScene.js`, `scenes/LobbyScene.js`, `scenes/GameScene.js` |
-
-### Client Mobile (`client-mobile/`)
-
-| Couche | Rôle | Fichiers |
-|--------|------|----------|
-| **Services** | URL serveur et socket /mobile | `js/services/SocketService.js` |
-| **Controllers** | Écran connexion et écran jeu (joysticks, boutons) | `js/controllers/JoinController.js`, `js/controllers/GameController.js` |
-| **Vue** | Structure et styles | `index.html`, `style.css` |
+</div>
 
 ---
 
-- **Serveur** (Node.js) : Authoritative, physique, logique de jeu, 60 TPS
-- **Client Display** (Phaser 3) : Affichage sur grand écran/vidéoprojecteur
-- **Client Mobile** (HTML5 + Nipple.js) : Manette sur smartphone
+## Aperçu
 
-## Démarrage rapide
+<p align="center">
+  <img src="docs/screenshots/lobby.png" alt="Lobby Zero Strike — menu, vote de carte, QR pour rejoindre depuis le téléphone" width="920" />
+</p>
+
+<p align="center">
+  <em>Lobby : thème spatial, menu hôte, vote de map (aperçus tactiques), liste joueurs, QR vers le hub pour ouvrir la manette sur mobile.</em>
+</p>
+
+> **Capture** : placez votre image sous [`docs/screenshots/lobby.png`](docs/screenshots/lobby.png) pour l’afficher sur GitHub (commit du fichier requis).
+
+---
+
+## Fonctionnalités principales
+
+| Domaine | Détail |
+|--------|--------|
+| **Multijoueur LAN** | Jusqu’à **40** joueurs simultanés ; serveur **autoritaire** (physique, scores, état de partie). |
+| **Hub web** | Page d’accueil `/` : choix **Grand écran** (vidéoprojecteur) ou **Manette** ; liens directs `/display` et `/mobile`. |
+| **Lobby** | Menu hôte (lancer partie, paramètres, affichage & audio, classement), **vote de carte** avec aperçus, compteur de votes. |
+| **Smartphone** | **QR code** vers l’accueil ; les joueurs ouvrent le hub puis basculent en **manette** (joystick + actions). |
+| **Paramètres de partie** | Profils **Fun**, **Compétitif**, **Démo BUT**, **Perso** (durées, économie, power-ups, gunplay type CS avec spray / récupération de précision). |
+| **Modes** | **Search & Destroy** (bombe, économie, prolongations) et **Deathmatch** ; killstreaks, héros, effets sur le display. |
+| **Classement** | Persistance **SQLite** (`sql.js`), API REST + affichage in-game. |
+
+---
+
+## Architecture (vue d’ensemble)
+
+- **Serveur** (Node.js, **Socket.io**) : logique métier, boucle **~60 TPS**, collisions, diffusion d’état.
+- **Client display** (**Phaser 3**, Vite) : rendu carte, HUD, effets, lobby « grand écran ».
+- **Client mobile** (HTML5, **Nipple.js**) : entrées tactiles → événements réseau.
+
+Organisation **MVC** côté serveur (models, services, controllers). Tableau détaillé des fichiers : [MAINTENANCE.md — Fichiers de configuration et de jeu](MAINTENANCE.md#fichiers-de-configuration-et-de-jeu-mvc).
+
+| Zone | Rôle |
+|------|------|
+| `server/` | Modèles, `GameService`, Socket.io display/mobile, SQLite |
+| `client-display/` | Scènes Phaser (Boot, Lobby, Game), HUD, assets |
+| `client-mobile/` | Connexion, manette virtuelle, sync avec la partie |
+| `shared/` | Profils de partie et libellés partagés (ex. `gamePresets.js`) |
+| `public/` | Hub statique, assets servis par Express |
+
+---
+
+## Prérequis
+
+- **Node.js ≥ 20** ([nodejs.org](https://nodejs.org/))
+- **npm** (fourni avec Node)
+
+---
+
+## Installation & lancement
 
 ```bash
+git clone <url-de-ce-depot>.git
+cd ZeroStrike
 npm install
 npm run build
 npm start
 ```
 
-- Display : http://localhost:3000/display
-- Mobile : http://localhost:3000/mobile
-- **Classement (API)** : http://localhost:3000/api/leaderboard
+Alternative **Docker** : `docker-compose up --build` — voir [INSTALL.md](INSTALL.md).
+
+| URL locale | Usage |
+|------------|--------|
+| [http://localhost:3000/](http://localhost:3000/) | **Hub** — choix Grand écran / Manette |
+| [http://localhost:3000/display](http://localhost:3000/display) | Affichage direct |
+| [http://localhost:3000/mobile](http://localhost:3000/mobile) | Manette directe |
+| [http://localhost:3000/api/leaderboard](http://localhost:3000/api/leaderboard) | API classement |
+
+Depuis un autre appareil sur le **même réseau**, remplacez `localhost` par **l’IPv4 du PC** (voir [INSTALL.md](INSTALL.md)).
+
+---
 
 ## Développement
 
 ```bash
-# Terminal 1 - Serveur
+# Terminal 1 — API + jeu
 npm run dev
 
-# Terminal 2 - Client Display (Phaser)
+# Terminal 2 — Display (hot reload Vite)
 npm run dev:display
 
-# Terminal 3 - Client Mobile
+# Terminal 3 — Mobile
 npm run dev:mobile
 ```
 
-## Docker
-
 ```bash
-docker-compose up --build
+# Tests unitaires (Node native runner)
+npm test
 ```
 
-## Classement (base de données)
+La **CI GitHub Actions** (`.github/workflows/ci.yml`) exécute `npm test` puis `npm run build` sur les branches `main` / `master` et les pull requests.
 
-Les statistiques des joueurs sont enregistrées dans une base **SQLite** (fichier `data/leaderboard.db`), avec une ligne par **nom de joueur**.
+---
 
-**Statistiques enregistrées** : kills, deaths, K/D ratio, wins, losses, win rate, plants, defuses, rounds_played, rounds_won_att / rounds_won_def, assists, headshots, damage_dealt, first_bloods, clutches, bomb_explosions, bomb_defused_rounds, last_played_at.
+## Documentation
 
-- **GET /api/leaderboard?limit=50&orderBy=kills** — classement (orderBy : `kills`, `deaths`, `wins`, `losses`, `plants`, `defuses`, `kd_ratio`, `win_rate`, etc.)
-- **GET /api/leaderboard/player/:name** — stats d’un joueur
-- **Socket (namespace /display)** : événement `get_leaderboard` avec callback ou réception `leaderboard`
+| Fichier | Contenu |
+|---------|---------|
+| [INSTALL.md](INSTALL.md) | Installation détaillée, Docker, dépannage, accès LAN |
+| [MAINTENANCE.md](MAINTENANCE.md) | Config, logs, observabilité, tuning gameplay, flux des presets |
+| [AUDIT_TECHNIQUE.md](AUDIT_TECHNIQUE.md) | Revue sécurité / réseau (point de vue durcissement) |
+| [.env.example](.env.example) | Variables d’environnement optionnelles |
 
-## Déploiement sur Render
+---
 
-1. **Pousser le projet sur GitHub** (ou GitLab / Bitbucket connecté à Render).
+## Déploiement (ex. Render)
 
-2. **Créer une base MongoDB Atlas** (gratuit) :
-   - [cloud.mongodb.com](https://cloud.mongodb.com) → Create Cluster (M0 free).
-   - Database Access → Add user (mot de passe).
-   - Network Access → Add IP `0.0.0.0/0` (autoriser Render).
-   - Connect → Drivers → copier l’URI (ex. `mongodb+srv://user:pass@cluster.mongodb.net/`).
+Le backend **n’utilise pas MongoDB** : classement = **SQLite** (`sql.js`). Fichier par défaut `data/leaderboard.db` ; variable **`DB_PATH`** pour un volume persistant (sinon perte possible au redéploiement sur hébergeur éphémère).
 
-3. **Sur [Render](https://render.com)** :
-   - New → Blueprint → connecter le dépôt.
-   - Render détecte `render.yaml`. Sinon : New → Web Service → même dépôt, **Build** : `npm install && npm run build`, **Start** : `npm start`, **Health Check Path** : `/health`.
-   - Dans **Environment** du service, ajouter la variable **MONGO_URL** (Secret) avec l’URI Atlas (ex. `mongodb+srv://user:pass@cluster.mongodb.net/zerostrike`).
-   - Déployer.
+1. Pousser le dépôt sur **GitHub** et connecter [Render](https://render.com).
+2. **Web Service** : **Build** `npm install && npm run build`, **Start** `npm start`, **Health Check Path** `/health` — ou **Blueprint** avec [`render.yaml`](render.yaml).
+3. Variables utiles : **`ALLOWED_ORIGINS`** (origines Socket.io), **`GIPHY_API_KEY`** (GIFs kill feed, optionnel), **`DB_PATH`** (chemin SQLite sur disque monté).
+4. URLs typiques : `https://<service>.onrender.com/` (hub), `/display`, `/mobile`, `/api/leaderboard`.  
+5. **Plan gratuit** : le service peut se mettre en veille ; premier hit ~30 s.
 
-4. **URLs en production** :
-   - Display : `https://<ton-service>.onrender.com/display`
-   - Mobile : `https://<ton-service>.onrender.com/mobile`
-   - Classement : `https://<ton-service>.onrender.com/api/leaderboard`
+MongoDB / Mongoose **ne font pas partie** du projet (aucune dépendance).
 
-Sur le plan gratuit, le service peut s’endormir après inactivité ; le premier chargement peut prendre ~30 s.
+---
 
 ## Stack
 
-- Backend : Node.js (ESM), Express, Socket.io v4, Mongoose (MongoDB), sql.js (SQLite)
-- Display : Phaser 3 (Arcade Physics), Vite
-- Mobile : HTML5, CSS Grid, Nipple.js
-- Déploiement : Docker + Docker Compose, Render (voir ci-dessus)
+| Couche | Technos |
+|--------|---------|
+| Serveur | Node.js (ESM), Express, Socket.io v4, sql.js |
+| Display | Phaser 3, Vite |
+| Mobile | HTML5, CSS, Nipple.js |
+| Ops | Docker Compose, GitHub Actions |
+
+---
+
+## Classement & données
+
+Stats persistées dans **`data/leaderboard.db`** par défaut (`DB_PATH` ou `:memory:` pour les tests — voir [.env.example](.env.example)).  
+API : `GET /api/leaderboard`, `GET /api/leaderboard/player/:name`, etc.
+
+---
+
+## Projet étudiant & crédits
+
+Développé dans un cadre **BUT Informatique** (parcours réseaux / déploiement / sécurité) — objectif : mise en œuvre concrète de **TCP/IP**, **WebSocket**, **séparation MVC**, et **expérience utilisateur** sur grand écran + mobiles.
+
+Assets graphiques tiers (sprites, packs) restent soumis à **leurs licences** respectives (dossiers type `kenney_*` si présents, voir fichiers `License.txt` associés).
+
+---
+
+## Licence
+
+Ajoutez un fichier `LICENSE` à la racine (ex. MIT) si vous publiez le code en open source ; sinon respectez les règles de votre établissement pour un dépôt « projet étudiant ».
