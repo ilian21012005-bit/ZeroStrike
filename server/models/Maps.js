@@ -29,25 +29,25 @@
 // t_base    : 'XXXXXXXXXX............XXXXXXXXXX'  10+12+10=32
 // midcover  : 'XX......XXXXX..XX..XXXXX......XX'  2+6+5+2+2+2+5+6+2=32
 
-/** MAP 1 : DUST STRIKE — Dust 2 (3 couloirs classiques)
- *  B@c3  CT@c15-16  A@c28
- *  Pinch symétrique en haut et en bas, caisse centrale au mid.
+/** MAP 1 : DUST STRIKE — inspiré Dust 2 (3 voies : B | mid | A)
+ *  B col ~3  ·  CT ~15-16  ·  A ~28  ·  T bas (r15-16)
+ *  Gauche : tunnels B / short · Centre : mid + porte · Droite : long A + caisses
  */
 export const dustStrikeGrid = [
   'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r0  bordure
-  'XX.B....XXXXX..CC..XXXXX....A.XX', // r1  sites + CT
-  'XX............................XX', // r2  zone de rotation CT (libre)
-  'XX............................XX', // r3
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r4  pinch haut
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r5
-  'XX......XXXXX......XXXXX......XX', // r6  couloirs ouverts
-  'XX......XXXXX..XX..XXXXX......XX', // r7  caisse centrale (cover)
+  'XX.B....XXXXX..CC..XXXXX....A.XX', // r1  sites bombe + CT
+  'XX............................XX', // r2  rotation CT
+  'XX.XXXX..XXXX......XXXX..XXXX.XX', // r3  tunnels B / short A (murs)
+  'XX.X....XXXXX......XXXXX....X.XX', // r4
+  'XX.X....XXXXX......XXXXX....X.XX', // r5
+  'XX.XXXX..XXXX..XX..XXXX..XXXX.XX', // r6  mid + cover central
+  'XX......XXXXX......XXXXX......XX', // r7
   'XX......XXXXX......XXXXX......XX', // r8
-  'XX......XXXXX..XX..XXXXX......XX', // r9  caisse
-  'XX......XXXXX......XXXXX......XX', // r10
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r11 pinch bas
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r12
-  'XX............................XX', // r13 zone d'approche T (libre)
+  'XX.XXXX..XXXX......XXXX..XXXX.XX', // r9  cat / caisses
+  'XX.X....XXXXX......XXXXX....X.XX', // r10
+  'XX.X....XXXXX......XXXXX....X.XX', // r11
+  'XX.XXXX..XXXX......XXXX..XXXX.XX', // r12
+  'XX............................XX', // r13  approche T
   'XX............................XX', // r14
   'XXXXXXXXXX....TT....XXXXXXXXXXXX', // r15 spawn T
   'XXXXXXXXXX............XXXXXXXXXX', // r16
