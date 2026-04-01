@@ -282,7 +282,7 @@ function initJoysticks(socket) {
     }
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
-    const angle = Math.atan2(vy, vx);
+    const angle = Math.atan2(vy, -vx); // inversion gauche↔droite
     const force = Math.max(0, Math.min(1, dist / MAX_DIST_PX));
     socket.emit('input_move', { angle: Number.isFinite(angle) ? angle : 0, force });
   });
@@ -302,13 +302,13 @@ function initJoysticks(socket) {
     lockY: false
   });
 
-  // Visée : vecteur (comme left stick)
+  // Visée : vecteur (comme left stick) — inversion gauche↔droite
   rightStick.on('move', (evt, data) => {
     if (!socket?.connected) return;
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
     if (Math.abs(vx) < 0.01 && Math.abs(vy) < 0.01) return;
-    const angle = Math.atan2(vy, vx);
+    const angle = Math.atan2(vy, -vx);
     socket.emit('input_aim', { angle: Number.isFinite(angle) ? angle : 0 });
   });
 }
@@ -990,5 +990,15 @@ export function initGameController(socket, initialUI) {
         }
       });
     }
+  }, { passive: false });
+
+  // Bouton RETOUR ARRIÈRE (quitter le lobby pour changer de nom/team)
+  const lobbyBackBtn = document.getElementById('mobile-back-btn');
+  lobbyBackBtn?.addEventListener('pointerdown', (e) => {
+    e?.preventDefault();
+    if (navigator.vibrate) navigator.vibrate(30);
+    clearStoredSession();
+    socket.disconnect();
+    window.location.reload();
   }, { passive: false });
 }

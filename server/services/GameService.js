@@ -57,7 +57,6 @@ export class GameService {
     this.currentMapData = null;
     this.walls = [];
     this.powerUpManager = null;
-    this.displayConnected = false;
     this.roundState = RoundState.LOBBY;
     this.phaseTime = 0;   // compte à rebours de la phase courante (s)
     this.roundTime = ROUND_DURATION;
@@ -123,8 +122,12 @@ export class GameService {
     this.roundKills = { ATT: 0, DEF: 0 };
   }
 
+  /** Au moins un client /display connecté (évite un booléen faux négatif si plusieurs onglets). */
+  hasDisplayClients() {
+    return !!(this.displayNamespace && this.displayNamespace.sockets.size > 0);
+  }
+
   onDisplayConnect(socket) {
-    this.displayConnected = true;
     // Annuler le timer de grâce si le display se reconnecte à temps
     if (this._displayGraceTimer) {
       clearTimeout(this._displayGraceTimer);
@@ -135,7 +138,11 @@ export class GameService {
       this.displayHostId = socket.id;
       console.log('[GameService] Display hôte enregistré:', socket.id);
     }
-    socket.emit('map_data', { walls: this.walls, bombSites: this.currentMapData.bombSites || [] });
+    socket.emit('map_data', {
+      walls: this.walls,
+      bombSites: this.currentMapData.bombSites || [],
+      freeCells: this.currentMapData.freeCells || []
+    });
     socket.emit('state_update', this.buildState());
   }
 
@@ -210,7 +217,11 @@ export class GameService {
         this.markDirty();
 
         this.displayNamespace.emit('map_chosen', { mapId: chosenId, voteCounts: counts });
-        this.displayNamespace.emit('map_data', { walls: this.walls, bombSites: this.currentMapData.bombSites || [] });
+        this.displayNamespace.emit('map_data', {
+          walls: this.walls,
+          bombSites: this.currentMapData.bombSites || [],
+          freeCells: this.currentMapData.freeCells || []
+        });
 
         setTimeout(() => {
           this.startRound();
@@ -264,7 +275,6 @@ export class GameService {
   }
 
   onDisplayDisconnect(socket) {
-    this.displayConnected = false;
     if (socket && this.displayHostId === socket.id) {
       this.displayHostId = null;
       console.log('[GameService] Display hôte déconnecté — timer de grâce 30 s');
@@ -272,7 +282,7 @@ export class GameService {
       // Laisser 30 s au display pour revenir avant de terminer la session
       this._displayGraceTimer = setTimeout(() => {
         this._displayGraceTimer = null;
-        if (!this.displayConnected && this.roundState !== 'LOBBY') {
+        if (!this.hasDisplayClients() && this.roundState !== 'LOBBY') {
           console.log('[GameService] Display absent > 30 s — session terminée');
           this.mobileNamespace.emit('session_ended', { reason: 'display_left' });
           this.forceBackToLobby('auto-reset');
@@ -1407,7 +1417,7 @@ export class GameService {
   broadcastState() {
     this._stateDirty = false;
     const fullState = this.buildState();
-    if (this.displayConnected) {
+    if (this.hasDisplayClients()) {
       this.displayNamespace.emit('state_update', fullState);
     }
     // Mini état lobby pour les mobiles

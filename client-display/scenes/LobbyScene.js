@@ -84,7 +84,6 @@ export default class LobbyScene extends Phaser.Scene {
     this.drawPlayerList(width, height);
     this.drawMapVoteBlocks(width, height);
     this.drawMobileUrl(width, height);
-    this.setupGameStartListeners();
     this.updatePlayerList();
   }
 
@@ -97,7 +96,13 @@ export default class LobbyScene extends Phaser.Scene {
 
   connectSocket(width, height) {
     this.socket = getOrCreateDisplaySocket(this.registry);
+    this._enteringGameScene = false;
+    this.socket.off('map_data');
     this.socket.on('map_data', (data) => this.registry.set('mapData', data));
+    // Enregistrer tout de suite (avant state_update) : évite de rater game_starting si l’événement
+    // arrive pendant le reste de create() (lourd) ou si le paquet est perdu côté client.
+    this.setupGameStartListeners();
+    this.socket.off('state_update');
     this.socket.on('state_update', (state) => {
       this.lobbyState = state;
       // Synchroniser l'état local des paramètres avec ce que le serveur a réellement
@@ -116,18 +121,41 @@ export default class LobbyScene extends Phaser.Scene {
       if (this.a11yOverlay && state.roundState !== 'LOBBY') {
         this.closeAccessibility();
       }
+      this.maybeEnterGameSceneFromServerState(state);
     });
   }
 
+  /**
+   * Bascule vers GameScene (une seule fois). Utilisé par game_starting et en secours par state_update.
+   */
+  goToGameSceneFromLobby() {
+    if (this._enteringGameScene) return;
+    this._enteringGameScene = true;
+    this.socket.off('countdown');
+    this.socket.off('map_chosen');
+    this.socket.off('game_starting');
+    try {
+      this.scene.start('GameScene');
+    } catch (err) {
+      console.error('[LobbyScene] Échec lancement GameScene:', err);
+      this._enteringGameScene = false;
+    }
+  }
+
+  /** Si game_starting a été manqué, le premier state en phase de manche suffit à ouvrir la vue jeu. */
+  maybeEnterGameSceneFromServerState(state) {
+    const rs = state?.roundState;
+    if (rs !== 'BUY_PHASE' && rs !== 'ACTION_PHASE' && rs !== 'ROUND_END') return;
+    this.goToGameSceneFromLobby();
+  }
+
   setupGameStartListeners() {
+    this.socket.off('countdown');
+    this.socket.off('map_chosen');
+    this.socket.off('game_starting');
     this.socket.on('countdown', (n) => this.showCountdown(n));
     this.socket.on('map_chosen', (data) => this.onMapChosen(data));
-    this.socket.on('game_starting', () => {
-      this.socket.off('countdown');
-      this.socket.off('map_chosen');
-      this.socket.off('game_starting');
-      this.scene.start('GameScene');
-    });
+    this.socket.on('game_starting', () => this.goToGameSceneFromLobby());
   }
 
   drawBackground(width, height) {

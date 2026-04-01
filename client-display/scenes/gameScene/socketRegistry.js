@@ -4,10 +4,16 @@
 import * as Hud from './hud.js';
 import * as Effects from './effects.js';
 import * as HeroEffects from './heroEffects.js';
+import * as MapLayer from './mapLayer.js';
 import { onStateUpdate } from './stateUpdate.js';
 
 export function registerGameSceneSockets(scene) {
   const s = scene.socket;
+  s.off('map_data');
+  s.on('map_data', (data) => {
+    scene.registry.set('mapData', data);
+    MapLayer.drawWalls(scene);
+  });
   s.off('state_update');
   s.on('state_update', (state) => onStateUpdate(scene, state));
   s.on('sound_event', (payload) => Effects.onSoundEvent(scene, payload));

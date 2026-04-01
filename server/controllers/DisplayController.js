@@ -4,6 +4,19 @@
  */
 import { registerSocketMetricsHandler } from '../utils/observability.js';
 
+/**
+ * Hôte projecteur : soit le socket enregistré s'il est encore connecté,
+ * sinon promotion du socket courant (onglet hôte fermé → autre onglet peut lancer).
+ */
+function ensureDisplayHost(displayNamespace, gameService, socket) {
+  const hid = gameService.displayHostId;
+  if (hid != null && displayNamespace.sockets.has(hid) && hid !== socket.id) {
+    return false;
+  }
+  gameService.displayHostId = socket.id;
+  return true;
+}
+
 export function registerDisplayController(displayNamespace, gameService) {
   displayNamespace.on('connection', (socket) => {
     console.log('[Display] Client connecté:', socket.id);
@@ -12,7 +25,7 @@ export function registerDisplayController(displayNamespace, gameService) {
     // map_data est envoyé dans onDisplayConnect
 
     socket.on('start_game', () => {
-      if (socket.id !== gameService.displayHostId) return;
+      if (!ensureDisplayHost(displayNamespace, gameService, socket)) return;
       if (gameService.roundState === 'LOBBY') gameService.startGameWithVote();
     });
 
@@ -25,12 +38,12 @@ export function registerDisplayController(displayNamespace, gameService) {
 
     // Paramètres de partie : uniquement le premier display connecté (hôte projecteur)
     socket.on('update_settings', (data) => {
-      if (socket.id !== gameService.displayHostId) return;
+      if (!ensureDisplayHost(displayNamespace, gameService, socket)) return;
       gameService.updateSettings(data);
     });
 
     socket.on('force_lobby', (cb) => {
-      if (socket.id !== gameService.displayHostId) {
+      if (!ensureDisplayHost(displayNamespace, gameService, socket)) {
         if (typeof cb === 'function') cb({ ok: false, error: 'not_display_host' });
         return;
       }

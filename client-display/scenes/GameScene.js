@@ -43,13 +43,8 @@ export default class GameScene extends Phaser.Scene {
 
     const floorKey = this.textures.exists('dark_floor') ? 'dark_floor'
       : (this.textures.exists('dg_tile') ? 'dg_tile' : null);
-    if (floorKey) {
-      const floor = add(this.add.tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, floorKey));
-      floor.setDepth(-10);
-      if (floorKey === 'dg_tile') floor.setTint(0x1a1a2e);
-    } else {
-      add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x05050a)).setDepth(-10);
-    }
+    // Fond de base sombre (sous les tiles Kenney)
+    add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x2a2a1e)).setDepth(-12);
     if (this.textures.exists('dg_tiles_cracked') || this.textures.exists('dg_tiles')) {
       MapLayer.drawFloorVariants(this, add);
     }
@@ -65,9 +60,9 @@ export default class GameScene extends Phaser.Scene {
     this.matchOverlay = null;
 
     this.socket = getOrCreateDisplaySocket(this.registry);
-    registerGameSceneSockets(this);
-
+    // Premier rendu carte avant les handlers socket (évite doublons si map_data arrive tout de suite)
     MapLayer.drawWalls(this);
+    registerGameSceneSockets(this);
     MapLayer.drawDecorations(this);
     MapLayer.drawBombZone(this);
     Hud.createHUD(this);

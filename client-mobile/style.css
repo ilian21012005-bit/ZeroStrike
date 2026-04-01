@@ -894,6 +894,26 @@ body {
   justify-content: space-between;
   margin-bottom: 4px;
 }
+.lobby-back-btn {
+  background: rgba(255,100,100,0.15);
+  border: 1px solid rgba(255,100,100,0.4);
+  color: #ff6666;
+  border-radius: 4px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  margin-right: 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s, background 0.1s;
+}
+.lobby-back-btn:active {
+  background: rgba(255,100,100,0.3);
+  transform: scale(0.9);
+}
 .lobby-title {
   font-size: 1.1rem;
   color: #fff;

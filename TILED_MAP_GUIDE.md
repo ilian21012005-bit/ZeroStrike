@@ -23,7 +23,7 @@
 
 ## 1. Installer Tiled
 
-1. Va sur **https://www.mapeditor.org/**
+1. Va sur **[mapeditor.org](https://www.mapeditor.org/)**
 2. Clique **"Download Tiled"** → version **Windows Installer** (.exe)
 3. Installe normalement (gratuit, open-source)
 4. Lance Tiled
@@ -34,7 +34,7 @@
 
 Dans `D:\ZeroStrike\kenney_scribble-dungeons\` tu as :
 
-```
+```text
 Tilesheet/
   tilesheet.png      ← 896×704px, 154 tuiles de 64×64px (14 colonnes × 11 lignes)
   tilesheet@2.png    ← Version double résolution (optionnel)
@@ -48,6 +48,7 @@ PNG/Default (64px)/  ← Toutes les tuiles individuelles en PNG si besoin
 ```
 
 **Paramètres du jeu :**
+
 - Canvas logique : **1920 × 1080 px**
 - Taille d'une cellule : **60 × 60 px**
 - Grille de la map : **32 colonnes × 18 lignes**
@@ -60,7 +61,7 @@ PNG/Default (64px)/  ← Toutes les tuiles individuelles en PNG si besoin
 Dans Tiled : **File → New → New Map**
 
 | Paramètre | Valeur |
-|---|---|
+| --- | --- |
 | Orientation | Orthogonal |
 | Tile layer format | CSV |
 | Tile render order | Right Down |
@@ -79,9 +80,11 @@ Clique **OK** → une grille 32×18 apparaît.
 
 1. Dans le panneau **Tilesets** (en bas à droite) → clique le `+` (New Tileset)
 2. **"Based on existing tileset file"** → Browse → sélectionne :
-   ```
+
+   ```text
    D:\ZeroStrike\kenney_scribble-dungeons\Tiled\sampleSheet.tsx
    ```
+
 3. Clique **OK**
 
 Tu verras le tileset `tilesheet.png` avec les 154 tuiles apparaître.
@@ -91,7 +94,7 @@ Tu verras le tileset `tilesheet.png` avec les 154 tuiles apparaître.
 
 ### Repère visuel des tuiles importantes
 
-```
+```text
 Ligne 1 (y=0) :  Tuiles de sol (tile, tiles, tiles_cracked, tiles_decorative...)
 Ligne 2 (y=1) :  Murs (wall, wall_corner, wall_edge, wall_half, wall_curve...)
 Ligne 3 (y=2) :  Transitions sol/mur (floor_wall, floor_wall_corner...)
@@ -105,7 +108,7 @@ Ligne 5-8     :  Items (barils, caisses, coffres, escaliers...)
 
 C'est LA partie la plus importante. Crée **4 calques** dans cet ordre (de bas en haut) :
 
-```
+```text
 Layer 4 — Objects    (Object Layer)   ← Spawns, sites de bombe, zones custom
 Layer 3 — Decor      (Tile Layer)     ← Barils, caisses, détails (depth > walls)
 Layer 2 — Walls      (Tile Layer)     ← Murs, obstacles (avec collision)
@@ -151,12 +154,13 @@ Layer 1 — Floor      (Tile Layer)     ← Sol, carrelage, variations
 ### Étape 3 : Architecture Dead Ops (murs intérieurs)
 
 La structure type Dead Ops Arcade :
+
 - **3 couloirs verticaux** (B lane, Mid, A lane)
 - **Pinch points** (étranglements) en haut et en bas
 - **Cover boxes** au milieu
 - **Sites de bombe** dans les coins hauts
 
-```
+```text
 Schéma visuel Dead Ops (32×18) :
 ╔══╦══════╦═════╦══════╦═════╦══════╦══╗
 ║  ║  B   ║     ║ Mid  ║     ║  A   ║  ║  row 0 (border)
@@ -189,7 +193,7 @@ CC  = Caisse couverte mid          [T] = Spawn attaquants (bas)
 ### Conseils Dead Ops Arcade
 
 | Technique | Comment |
-|---|---|
+| --- | --- |
 | **Coins arrondis** | Utilise `wall_curve.png` aux angles intérieurs |
 | **Murs endommagés** | `wall_damaged.png` ou `wall_demolished.png` pour la diversité |
 | **Transitions sol→mur** | `floor_wall.png` sur le calque Floor, juste devant les murs |
@@ -208,22 +212,26 @@ C'est ici qu'on place les **infos logiques** que Phaser va lire.
 2. Utilise l'outil **Rectangle** (raccourci `R`)
 
 #### Site de bombe A
+
 - Dessine un rectangle sur les cellules du site A (environ 3×3 cellules)
 - Dans Properties → Ajoute :
   - `type` = `bombSite`
   - `siteId` = `A`
 
 #### Site de bombe B
+
 - Idem pour le site B :
   - `type` = `bombSite`
   - `siteId` = `B`
 
 #### Spawn CT (Défenseurs)
+
 - Rectangle 2×2 cellules haut-centre :
   - `type` = `spawn`
   - `team` = `DEF`
 
 #### Spawn T (Attaquants)
+
 - Rectangle 2×2 cellules bas-centre :
   - `type` = `spawn`
   - `team` = `ATT`
@@ -241,6 +249,7 @@ C'est ici qu'on place les **infos logiques** que Phaser va lire.
 ### Vérifier l'export
 
 Ouvre `dust_strike.json` dans VS Code — tu dois voir :
+
 ```json
 {
   "height": 18,
@@ -260,9 +269,11 @@ Ouvre `dust_strike.json` dans VS Code — tu dois voir :
 ### Copier aussi le tileset
 
 Le JSON référence `tilesheet.png` — copie-le dans le dossier maps :
-```
+
+```text
 D:\ZeroStrike\public\maps\tilesheet.png
 ```
+
 (ou ajuste le chemin dans le JSON)
 
 ---
@@ -408,7 +419,7 @@ _ensurePlayerLight(playerId, x, y, isDef) {
 ### Sol (Floor layer)
 
 | Tuile | Usage |
-|---|---|
+| --- | --- |
 | `tile.png` | Sol de base (rempli partout) |
 | `tiles.png` | Sol décoré (10-15% des cellules) |
 | `tiles_cracked.png` | Sol fissuré (5-8%, zones de combat) |
@@ -422,7 +433,7 @@ _ensurePlayerLight(playerId, x, y, isDef) {
 ### Murs (Walls layer)
 
 | Tuile | Usage |
-|---|---|
+| --- | --- |
 | `wall.png` | Mur standard (la majorité des murs) |
 | `wall_corner.png` | Coin extérieur (angle 90°) |
 | `wall_curve.png` | Coin arrondi (plus fluide visuellement) |
@@ -435,7 +446,7 @@ _ensurePlayerLight(playerId, x, y, isDef) {
 ### Décors (Decor layer)
 
 | Tuile | Usage |
-|---|---|
+| --- | --- |
 | `barrel.png` / `barrels.png` | Barils (near walls) |
 | `crate.png` | Caisse de transport |
 | `chest.png` | Coffre (near spawns) |
@@ -448,7 +459,7 @@ _ensurePlayerLight(playerId, x, y, isDef) {
 
 ## Workflow recommandé
 
-```
+```text
 1. Ouvre Tiled
 2. Crée map 32×18, tuiles 64×64
 3. Importe sampleSheet.tsx
@@ -471,7 +482,7 @@ _ensurePlayerLight(playerId, x, y, isDef) {
 
 ## Résumé en 1 image
 
-```
+```text
 TILED                           PHASER
 ─────────────────────           ─────────────────────────────
 Floor Layer (tile.png) ──────→  floorLayer.setPipeline('Light2D')
