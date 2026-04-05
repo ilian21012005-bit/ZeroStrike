@@ -49,9 +49,13 @@ describe('RoundStateMachine', () => {
     );
   });
 
-  it('lève une erreur pour BUY_PHASE → LOBBY (retour direct interdit)', () => {
+  it('accepte BUY_PHASE → LOBBY (retour forcé lobby / hôte)', () => {
+    assert.equal(transitionTo(RoundState.BUY_PHASE, RoundState.LOBBY), RoundState.LOBBY);
+  });
+
+  it('lève une erreur pour BUY_PHASE → ROUND_END (saut de phase interdit)', () => {
     assert.throws(
-      () => transitionTo(RoundState.BUY_PHASE, RoundState.LOBBY),
+      () => transitionTo(RoundState.BUY_PHASE, RoundState.ROUND_END),
       /Transition invalide/
     );
   });
