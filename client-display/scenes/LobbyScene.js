@@ -10,25 +10,25 @@ import { UITheme } from '../config/uiTheme.js';
 
 const MAX_PLAYERS = 40;
 
-// Deux cartes + aléatoire — déclinaisons monochrome (froid / neutre)
+// Deux cartes + aléatoire — chaud (bruns/orange) vs neutre (charcoal/silver)
 const VOTE_MAP_DEFS = [
   {
     id:      'dust_strike',
     name:    'DUST STRIKE',
     tag:     'DÉSERT · TACTIQUE',
-    bgFrom:  0x121212,
-    bgTo:    0x1e1e1e,
-    accent:  0xe2e2e6,
-    accentS: '#e2e2e6'
+    bgFrom:  0x241a16,
+    bgTo:    0x5c3d30,
+    accent:  0xff4f00,
+    accentS: '#FF4F00'
   },
   {
     id:      'ascension',
     name:    'ASCENSION',
     tag:     'URBAIN · VERTICAL',
-    bgFrom:  0x0e1016,
-    bgTo:    0x181c24,
-    accent:  0xc4c8d0,
-    accentS: '#c4c8d0'
+    bgFrom:  0x141414,
+    bgTo:    0x3a3a3a,
+    accent:  0xb8b8b8,
+    accentS: '#B8B8B8'
   }
 ];
 
@@ -251,7 +251,7 @@ export default class LobbyScene extends Phaser.Scene {
     const t3 = this.add.text(x + t1.width + t2.width, y, 'Game', {
       fontSize: '52px',
       fontFamily: BO2.font,
-      color: BO2.gray
+      color: '#B85C3E'
     }).setOrigin(0, 0).setDepth(10);
     applyShadow(t3);
   }
@@ -926,7 +926,7 @@ export default class LobbyScene extends Phaser.Scene {
       const isMyVote   = block.mapId === this.myDisplayVote;
 
       // Nom de la carte : orange si choisi, blanc si en tête, jaune si mon vote, gris sinon
-      const col = isChosen ? BO2.orange : (isLeading ? '#ffffff' : (isMyVote ? '#c8c8d0' : BO2.text));
+      const col = isChosen ? BO2.orange : (isLeading ? '#ECE8E4' : (isMyVote ? '#E8A078' : BO2.text));
       block.nameText.setColor(col);
 
       // Opacité du fond : pleine si en tête, légèrement atténuée sinon

@@ -68,11 +68,11 @@ function createProjectileTrail(scene, x, y, angleRad, tint, wid, projectileCount
 
 /** Teinte & taille des balles selon l’arme (identité visuelle sur le projecteur) */
 const PROJ_TINT = {
-  PISTOL: 0xd8d4cc,
-  SMG: 0xeae6de,
-  RIFLE: 0xc8c4bc,
-  SNIPER: 0xb4c4d0,
-  SHOTGUN: 0xc8b4a4
+  PISTOL: 0xece8e4,
+  SMG: 0xc8c4c0,
+  RIFLE: 0xd07050,
+  SNIPER: 0xa8a8b0,
+  SHOTGUN: 0xd9481c
 };
 const PROJ_SCALE = {
   PISTOL: 1,
@@ -113,7 +113,7 @@ export function onStateUpdate(scene, state) {
 
       if (usesSoldier) {
         sprite.setDisplaySize(56, 56);
-        sprite.setTint(isDef ? 0xa8b8c4 : 0xc8b8a8);
+        sprite.setTint(isDef ? 0x9ca0a8 : 0xe07850);
       } else if (usesKenney) {
         sprite.setDisplaySize(52, 52);
       } else if (heroTex) {
@@ -294,7 +294,7 @@ export function onStateUpdate(scene, state) {
       const droneTex = d.ownerTeam === 'DEF' ? 'drone_def' : 'drone_att';
       const sprite = scene.textures.exists(droneTex)
         ? scene.add.image(d.x, d.y, droneTex).setDepth(11).setScale(1.1)
-        : scene.add.circle(d.x, d.y, 14, d.ownerTeam === 'DEF' ? 0x5a6a78 : 0x786860).setDepth(11);
+        : scene.add.circle(d.x, d.y, 14, d.ownerTeam === 'DEF' ? 0x5a5e64 : 0xc44d28).setDepth(11);
       const healthBar = scene.add.graphics().setDepth(11);
       scene.rootScale.add(sprite);
       scene.rootScale.add(healthBar);
@@ -311,7 +311,7 @@ export function onStateUpdate(scene, state) {
     entry.healthBar.setPosition(d.x, d.y - 20);
     entry.healthBar.fillStyle(0x222222, 0.9);
     entry.healthBar.fillRect(-12, -2, 24, 4);
-    entry.healthBar.fillStyle(0x8898a8, 0.95);
+    entry.healthBar.fillStyle(0xff6b35, 0.95);
     entry.healthBar.fillRect(-12, -2, 24 * ratio, 4);
   }
   for (const [id, entry] of scene.streakDogs) {
@@ -344,7 +344,7 @@ export function onStateUpdate(scene, state) {
     scene.streakDrone.healthBar.setPosition(drone.x, drone.y - 22);
     scene.streakDrone.healthBar.fillStyle(0x222222, 0.9);
     scene.streakDrone.healthBar.fillRect(-16, -2, 32, 4);
-    scene.streakDrone.healthBar.fillStyle(0x989088, 0.95);
+    scene.streakDrone.healthBar.fillStyle(0xd9481c, 0.95);
     scene.streakDrone.healthBar.fillRect(-16, -2, 32 * ratio, 4);
   } else {
     if (scene.streakDrone) {
@@ -394,7 +394,7 @@ export function onStateUpdate(scene, state) {
     }
     scene.bombSprite.setPosition(state.bomb.x, state.bomb.y);
     if (!scene.bombOverlay) {
-      scene.bombOverlay = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x2a1818, 0).setDepth(14);
+      scene.bombOverlay = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x3d2018, 0).setDepth(14);
       scene.rootScale.add(scene.bombOverlay);
     }
     {
@@ -405,7 +405,7 @@ export function onStateUpdate(scene, state) {
       scene.bombTimerText = scene.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2, '40', {
         fontSize: '72px',
         fontFamily: 'monospace',
-        color: '#c9a090',
+        color: '#FF6B35',
         stroke: '#0a0a0a',
         strokeThickness: 8
       }).setOrigin(0.5).setDepth(16);

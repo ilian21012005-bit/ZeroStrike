@@ -1,27 +1,49 @@
 /**
- * Thème UI minimaliste (aligné hub public : noir, blanc, gris).
- * Une seule « accent » claire ; équipes DEF/ATT distinguées par froid / chaud très soft.
+ * Palette capsule : noir pur → orange vif → bruns → gris → blanc nacré.
+ * DEF = côté gris (slate/silver), ATT = côté orange chaud.
  */
+export const Palette = {
+  black: '#000000',
+  orangeVivid: '#FF4F00',
+  orangeBurnt: '#D9481C',
+  terracotta: '#B85C3E',
+  chocolate: '#5C3D30',
+  espresso: '#241A16',
+  charcoal: '#1E1E1E',
+  slate: '#6E6E6E',
+  silver: '#B8B8B8',
+  pearl: '#ECE8E4',
+  white: '#FFFFFF',
+  orangeVividHex: 0xff4f00,
+  orangeBurntHex: 0xd9481c,
+  terracottaHex: 0xb85c3e,
+  chocolateHex: 0x5c3d30,
+  espressoHex: 0x241a16,
+  charcoalHex: 0x1e1e1e,
+  slateHex: 0x6e6e6e,
+  silverHex: 0xb8b8b8,
+  pearlHex: 0xece8e4
+};
+
 export const UITheme = {
-  text: '#b0b0b8',
-  white: '#f2f2f2',
-  gray: '#8a8a8e',
-  accent: '#ffffff',
-  accentHex: 0xffffff,
-  accentSoftHex: 0xc8c8d0,
-  panelAlpha: 0.72,
+  text: Palette.silver,
+  white: Palette.pearl,
+  gray: Palette.slate,
+  accent: Palette.orangeVivid,
+  accentHex: Palette.orangeVividHex,
+  accentSoftHex: Palette.orangeBurntHex,
+  panelAlpha: 0.78,
   font: 'Teko',
-  /** Équipes — lisibles sans néon */
-  defHex: 0xb0c4d4,
-  attHex: 0xd4c4b8,
-  defString: '#b0c4d4',
-  attString: '#d4c4b8',
-  /** Sites bombe / danger soft */
-  siteFill: 0xd4b8a8,
-  siteStroke: 0xe8e0dc,
-  bombCore: 0xc9a898,
-  /** HUD */
-  hudStroke: '#0a0a0a',
-  killFeedBorder: 0xffffff,
-  panelDark: 0x0a0a0e
+  /** DEF = neutre froid (gris palette) */
+  defHex: 0x9ca0a8,
+  attHex: 0xff6b35,
+  defString: '#9CA0A8',
+  attString: '#FF6B35',
+  /** Sites / bombe — chauds */
+  siteFill: Palette.terracottaHex,
+  siteStroke: Palette.orangeBurntHex,
+  bombCore: Palette.orangeVividHex,
+  hudStroke: Palette.black,
+  killFeedBorder: Palette.orangeBurntHex,
+  panelDark: Palette.espressoHex
 };

@@ -210,7 +210,7 @@ export function drawBombZone(scene) {
       .setStrokeStyle(3, UITheme.siteStroke, 0.55)
       .setDepth(0.3);
     add(scene.add.text(site.x, site.y, site.id, {
-      fontSize: `${labelPx}px`, fontFamily: 'Arial Black', fontStyle: 'bold', color: '#e8e4e0'
+      fontSize: `${labelPx}px`, fontFamily: 'Arial Black', fontStyle: 'bold', color: '#ECE8E4'
     }).setOrigin(0.5).setAlpha(0.9).setDepth(1));
   }
 }

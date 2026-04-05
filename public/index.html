@@ -3,16 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0a0a0a">
+  <meta name="theme-color" content="#000000">
   <title>Zero Strike</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
+    /* Palette : noir → orange vif → bruns → gris → nacré */
     :root {
-      --white: #f5f5f5;
-      --white-dim: rgba(255, 255, 255, 0.78);
-      --hint: rgba(255, 255, 255, 0.45);
+      --palette-black: #000000;
+      --orange-vivid: #FF4F00;
+      --orange-burnt: #D9481C;
+      --terracotta: #B85C3E;
+      --chocolate: #5C3D30;
+      --espresso: #241A16;
+      --charcoal: #1E1E1E;
+      --slate: #6E6E6E;
+      --silver: #B8B8B8;
+      --pearl: #ECE8E4;
+      --white: #FFFFFF;
+      --white-dim: rgba(236, 232, 228, 0.82);
+      --hint: rgba(184, 184, 184, 0.55);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     .sr-only {
@@ -53,7 +64,7 @@
       position: fixed;
       inset: 0;
       z-index: 0;
-      background: #0a0a0a;
+      background: var(--palette-black);
       overflow: hidden;
     }
     .page-bg img {
@@ -80,7 +91,7 @@
     .page-scrim {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.38);
+      background: linear-gradient(105deg, rgba(0, 0, 0, 0.5) 0%, rgba(36, 26, 22, 0.42) 55%, rgba(0, 0, 0, 0.45) 100%);
       pointer-events: none;
       z-index: 1;
     }
@@ -142,27 +153,27 @@
     .card {
       display: block;
       text-decoration: none;
-      color: var(--white);
-      background: rgba(0, 0, 0, 0.22);
+      color: var(--pearl);
+      background: rgba(36, 26, 22, 0.45);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
-      border: 2px solid rgba(255, 255, 255, 0.9);
+      border: 2px solid rgba(236, 232, 228, 0.55);
       border-radius: 2px;
       padding: 1.5rem 1.35rem;
       transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
       box-shadow: none;
     }
     .card:hover {
-      background: #fff;
-      color: #0c0c0c;
-      border-color: #fff;
+      background: var(--orange-vivid);
+      color: var(--white);
+      border-color: var(--orange-burnt);
       transform: translateY(-2px);
     }
     .card:active {
       transform: translateY(0);
     }
     .card:focus-visible {
-      outline: 2px solid #fff;
+      outline: 2px solid var(--orange-vivid);
       outline-offset: 4px;
     }
     .card h2 {
@@ -182,7 +193,7 @@
       transition: color 0.18s ease;
     }
     .card:hover p {
-      color: #3a3a3a;
+      color: rgba(255, 255, 255, 0.9);
     }
     .hint {
       margin-top: 2rem;
