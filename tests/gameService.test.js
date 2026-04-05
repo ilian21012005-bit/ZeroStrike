@@ -131,6 +131,74 @@ describe('GameService.updateSettings', () => {
   });
 });
 
+describe('GameService.onPlayerJoin — code partie', () => {
+  let gameService;
+
+  function makeSocket(id = 'mob1') {
+    return {
+      id,
+      _emits: [],
+      emit(ev, data) {
+        this._emits.push([ev, data]);
+      },
+      join() {}
+    };
+  }
+
+  beforeEach(() => {
+    const displayNs = createMockNamespaces();
+    const mobileNs = createMockNamespaces();
+    gameService = new GameService(displayNs, mobileNs);
+    gameService.init();
+    gameService.roundState = RoundState.LOBBY;
+    gameService.roomCode = 'ABCDE';
+  });
+
+  it('refuse un premier join sans code', () => {
+    const socket = makeSocket();
+    gameService.onPlayerJoin(socket, { name: 'T', team: 'DEF' });
+    const ui = socket._emits.find((e) => e[0] === 'ui_update');
+    assert.ok(ui);
+    assert.ok(String(ui[1].error).length > 0);
+    assert.equal(gameService.playerService.getAll().length, 0);
+  });
+
+  it('refuse un code incorrect', () => {
+    const socket = makeSocket();
+    gameService.onPlayerJoin(socket, { name: 'T', team: 'DEF', roomCode: 'ZZZZZ' });
+    const ui = socket._emits.find((e) => e[0] === 'ui_update');
+    assert.ok(ui[1].error.includes('incorrect'));
+    assert.equal(gameService.playerService.getAll().length, 0);
+  });
+
+  it('accepte le code correct (casse ignorée côté serveur)', () => {
+    const socket = makeSocket();
+    gameService.onPlayerJoin(socket, { name: 'T', team: 'DEF', roomCode: 'abcde' });
+    const uiErr = socket._emits.find((e) => e[0] === 'ui_update' && e[1].error);
+    assert.equal(uiErr, undefined);
+    assert.equal(gameService.playerService.getAll().length, 1);
+  });
+
+  it('rejoin avec sessionId valide sans code', () => {
+    const sid = 'test-session-rejoin-id';
+    gameService._sessions.set(sid, {
+      sessionId: sid,
+      name: 'R',
+      team: 'DEF',
+      money: 800,
+      currentWeapon: 'RIFLE',
+      expiresAt: Date.now() + 60_000
+    });
+    const socket = makeSocket();
+    gameService.onPlayerJoin(socket, { name: 'Autre', team: 'ATT', sessionId: sid });
+    const uiErr = socket._emits.find((e) => e[0] === 'ui_update' && e[1].error);
+    assert.equal(uiErr, undefined);
+    const players = gameService.playerService.getAll();
+    assert.equal(players.length, 1);
+    assert.equal(players[0].name, 'R');
+  });
+});
+
 describe('GameService._tickBuyPhase', () => {
   let gameService;
 

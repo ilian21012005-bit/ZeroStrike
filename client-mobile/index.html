@@ -29,6 +29,11 @@
       <div class="join-form">
         <p id="join-status" class="join-status" role="status" aria-live="polite"></p>
         <div class="join-field">
+          <label for="room-code-input">CODE PARTIE</label>
+          <input type="text" id="room-code-input" inputmode="text" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="8" placeholder="EX. A2B4C" aria-describedby="room-code-hint">
+          <p id="room-code-hint" class="join-field-hint">Affiché sur l’écran du projecteur (ou prérempli si vous avez scanné le QR).</p>
+        </div>
+        <div class="join-field">
           <label for="name-input">PSEUDO</label>
           <input type="text" id="name-input" placeholder="MAX 12 CARACTÈRES" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
         </div>

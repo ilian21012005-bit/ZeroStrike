@@ -40,6 +40,7 @@ import { applyPresetToSettings, GAME_PRESET_IDS, getGunplayTuning } from '../../
 import * as LeaderboardService from '../database/LeaderboardService.js';
 import { transitionTo, RoundState } from '../state/RoundStateMachine.js';
 import { logStructured } from '../utils/observability.js';
+import { generateRoomCode, normalizeRoomCodeInput } from '../utils/roomCode.js';
 import { randomUUID } from 'crypto';
 
 const COUNTDOWN_SEC = 5;
@@ -109,6 +110,8 @@ export class GameService {
     this.readyPlayers = new Set();
     /** Timer d'auto-démarrage quand tous les joueurs ont appuyé sur Prêt */
     this._autoStartTimeout = null;
+    /** Code affiché sur le display ; requis pour un premier join mobile (rejoin session exempté) */
+    this.roomCode = generateRoomCode(5);
 
     // Sous-services extraits du God Class (dépendent de `this` — instanciés en dernier)
     this.killstreakService = new KillstreakService(this);
@@ -272,6 +275,8 @@ export class GameService {
     }
 
     this.markDirty();
+    // Retour immédiat au lobby (sync champs / profil sans attendre la game loop)
+    this.broadcastState();
   }
 
   onDisplayDisconnect(socket) {
@@ -342,12 +347,24 @@ export class GameService {
     }
   }
 
-  onPlayerJoin(socket, { name, team, sessionId }) {
+  onPlayerJoin(socket, data) {
+    const { name, team, sessionId, roomCode: clientRoomCode } = data || {};
     // Session sauvegardée : rejoin après déconnexion réseau / rechargement de page
     const rawSessionId = typeof sessionId === 'string' ? sessionId.slice(0, 64) : null;
     const savedSession = rawSessionId ? this._sessions.get(rawSessionId) : null;
     const isRejoin = !!savedSession && savedSession.expiresAt > Date.now();
     if (rawSessionId) this._sessions.delete(rawSessionId); // nettoyage systématique
+
+    // Premier join : code partie obligatoire (rejoin avec sessionId valide : pas de code)
+    if (!isRejoin) {
+      const entered = normalizeRoomCodeInput(clientRoomCode);
+      if (!entered || entered !== this.roomCode) {
+        socket.emit('ui_update', {
+          error: entered ? 'Code partie incorrect.' : 'Indiquez le code affiché sur le grand écran.'
+        });
+        return;
+      }
+    }
 
     const validTeam = isRejoin ? savedSession.team : (team === 'ATT' ? 'ATT' : 'DEF');
     // Sanitisation anti-XSS : suppression des caractères HTML, limite 24 caractères
@@ -435,6 +452,7 @@ export class GameService {
           dmKillLimit: this.settings.dmKillLimit ?? DM_KILL_LIMIT_DEFAULT
         }
         : undefined,
+      roomCode: this.roomCode,
       lockedHeroes: this.lockedHeroes,
       playerCount: this.playerService.getAll().length
     });
@@ -1388,6 +1406,7 @@ export class GameService {
       state.voteCounts = this.getVoteCounts();
       state.maps = MAP_LIST.map(m => ({ id: m.id, name: m.name }));
       state.hostId = this.hostId;
+      state.roomCode = this.roomCode;
     }
     return state;
   }
@@ -1427,6 +1446,7 @@ export class GameService {
       maps: fullState.maps,
       hostId: this.hostId,
       settings: fullState.settings,
+      roomCode: this.roomCode,
       lockedHeroes: this.lockedHeroes,
       playerCount: this.playerService.getAll().length
     };

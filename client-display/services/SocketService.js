@@ -50,6 +50,16 @@ export function getHubUrl() {
 }
 
 /**
+ * URL manette avec code partie (QR lobby).
+ * @param {string} roomCode
+ */
+export function getMobileJoinUrlWithRoom(roomCode) {
+  const c = String(roomCode || '').trim();
+  if (!c) return `${getServerUrl()}/mobile`;
+  return `${getServerUrl()}/mobile?r=${encodeURIComponent(c)}`;
+}
+
+/**
  * URL de base pour charger des assets (images, vidéo) depuis le serveur.
  */
 export function getLobbyBaseUrl() {

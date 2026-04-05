@@ -186,6 +186,40 @@ body {
 #name-input::placeholder { color: #555; font-size: 0.75rem; letter-spacing: 2px; }
 #name-input:focus { outline: none; border-bottom-color: var(--theme-accent); background: rgba(255,255,255,0.06); }
 
+#room-code-input {
+  background: rgba(255,255,255,0.04);
+  border: none;
+  border-bottom: 2px solid rgba(255,255,255,0.35);
+  color: var(--theme-accent);
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  padding: 0.65rem 0.4rem;
+  width: 100%;
+  text-align: center;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  transition: border-color 0.2s;
+  -webkit-appearance: none;
+}
+#room-code-input::placeholder {
+  color: #444;
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: none;
+}
+#room-code-input:focus {
+  outline: none;
+  border-bottom-color: var(--theme-accent);
+  background: rgba(255,255,255,0.06);
+}
+
+.join-field-hint {
+  font-size: 0.7rem;
+  color: var(--theme-muted);
+  line-height: 1.35;
+  letter-spacing: 0.5px;
+}
+
 /* Boutons d'équipe */
 #team-buttons {
   display: grid;

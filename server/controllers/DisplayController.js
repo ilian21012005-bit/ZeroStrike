@@ -36,9 +36,9 @@ export function registerDisplayController(displayNamespace, gameService) {
       }
     });
 
-    // Paramètres de partie : uniquement le premier display connecté (hôte projecteur)
+    // Paramètres de partie : tout onglet /display en LOBBY (évite l’onglet « muet » si plusieurs fenêtres)
     socket.on('update_settings', (data) => {
-      if (!ensureDisplayHost(displayNamespace, gameService, socket)) return;
+      if (gameService.roundState !== 'LOBBY') return;
       gameService.updateSettings(data);
     });
 

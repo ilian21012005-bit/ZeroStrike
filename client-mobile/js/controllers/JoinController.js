@@ -15,9 +15,27 @@ const teamDef     = document.getElementById('team-def');
 const teamAtt     = document.getElementById('team-att');
 const joinBtn     = document.getElementById('join-btn');
 const joinStatusEl = document.getElementById('join-status');
+const roomCodeInput = document.getElementById('room-code-input');
 
 const JOIN_CONNECT_TIMEOUT_MS = 22000;
 const REJOIN_TIMEOUT_MS       = 10000;
+
+/** Extrait ?r= ou ?room= pour préremplir le code (lien du QR lobby). */
+function getRoomCodeFromUrl() {
+  try {
+    const p = new URLSearchParams(window.location.search);
+    return (p.get('r') || p.get('room') || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function normalizeClientRoomCode(raw) {
+  return String(raw ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 12);
+}
 
 let selectedTeam   = 'DEF';
 let joinInProgress = false;
@@ -84,6 +102,7 @@ function attemptAutoRejoin(savedSession) {
       name:      savedSession.name,
       team:      savedSession.team,
       sessionId: savedSession.sessionId
+      // rejoin : pas de roomCode requis (session serveur valide)
     });
   });
 
@@ -153,7 +172,8 @@ function setupJoinButton() {
     }, JOIN_CONNECT_TIMEOUT_MS);
 
     socket.on('connect', () => {
-      socket.emit('join_game', { name, team: selectedTeam });
+      const roomCode = normalizeClientRoomCode(roomCodeInput?.value);
+      socket.emit('join_game', { name, team: selectedTeam, roomCode });
     });
 
     socket.once('connect_error', () => {
@@ -184,6 +204,11 @@ function setupJoinButton() {
 // ─── Point d'entrée ───────────────────────────────────────────────────────────
 
 export function initJoinController() {
+  const fromUrl = getRoomCodeFromUrl();
+  if (roomCodeInput && fromUrl) {
+    roomCodeInput.value = fromUrl.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  }
+
   const prefCommentIngame = document.getElementById('pref-comment-ingame');
   if (prefCommentIngame) {
     prefCommentIngame.checked = getCommentBarInCombat();
