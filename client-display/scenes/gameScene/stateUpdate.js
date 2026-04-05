@@ -7,6 +7,7 @@ import { charSlot } from './helpers.js';
 import { getPhaseLabel } from './hud.js';
 import { formatGameModeHudLine } from '../../../shared/gamePresets.js';
 import { isReduceFx } from './reduceFx.js';
+import { UITheme } from '../../config/uiTheme.js';
 
 /** Intervalle entre particules de traînée (ms) — plus bas = traînée plus dense (pas de shotgun : 5 plombs) */
 const TRAIL_EMIT_MS = {
@@ -67,11 +68,11 @@ function createProjectileTrail(scene, x, y, angleRad, tint, wid, projectileCount
 
 /** Teinte & taille des balles selon l’arme (identité visuelle sur le projecteur) */
 const PROJ_TINT = {
-  PISTOL: 0xffdd99,
-  SMG: 0xffff66,
-  RIFLE: 0xff9933,
-  SNIPER: 0x66eeff,
-  SHOTGUN: 0xff6644
+  PISTOL: 0xd8d4cc,
+  SMG: 0xeae6de,
+  RIFLE: 0xc8c4bc,
+  SNIPER: 0xb4c4d0,
+  SHOTGUN: 0xc8b4a4
 };
 const PROJ_SCALE = {
   PISTOL: 1,
@@ -112,7 +113,7 @@ export function onStateUpdate(scene, state) {
 
       if (usesSoldier) {
         sprite.setDisplaySize(56, 56);
-        sprite.setTint(isDef ? 0x88ccff : 0xffaa88);
+        sprite.setTint(isDef ? 0xa8b8c4 : 0xc8b8a8);
       } else if (usesKenney) {
         sprite.setDisplaySize(52, 52);
       } else if (heroTex) {
@@ -121,7 +122,7 @@ export function onStateUpdate(scene, state) {
 
       const shadow = scene.add.ellipse(p.x + 3, p.y + 5, 34, 18, 0x000010, 0.45).setDepth(8);
       const glow = scene.add.circle(p.x, p.y, (usesKenney || usesSoldier) ? 28 : 20,
-        isDef ? 0x00ffff : 0xff4500, 0.18).setDepth(9);
+        isDef ? UITheme.defHex : UITheme.attHex, 0.18).setDepth(9);
       const weaponLine = scene.add.graphics().setDepth(10);
       if (usesKenney || usesSoldier) weaponLine.setAlpha(0);
       const healthBar = scene.add.graphics().setDepth(11);
@@ -293,7 +294,7 @@ export function onStateUpdate(scene, state) {
       const droneTex = d.ownerTeam === 'DEF' ? 'drone_def' : 'drone_att';
       const sprite = scene.textures.exists(droneTex)
         ? scene.add.image(d.x, d.y, droneTex).setDepth(11).setScale(1.1)
-        : scene.add.circle(d.x, d.y, 14, d.ownerTeam === 'DEF' ? 0x0066aa : 0xaa3300).setDepth(11);
+        : scene.add.circle(d.x, d.y, 14, d.ownerTeam === 'DEF' ? 0x5a6a78 : 0x786860).setDepth(11);
       const healthBar = scene.add.graphics().setDepth(11);
       scene.rootScale.add(sprite);
       scene.rootScale.add(healthBar);
@@ -310,7 +311,7 @@ export function onStateUpdate(scene, state) {
     entry.healthBar.setPosition(d.x, d.y - 20);
     entry.healthBar.fillStyle(0x222222, 0.9);
     entry.healthBar.fillRect(-12, -2, 24, 4);
-    entry.healthBar.fillStyle(0x00aaff, 0.95);
+    entry.healthBar.fillStyle(0x8898a8, 0.95);
     entry.healthBar.fillRect(-12, -2, 24 * ratio, 4);
   }
   for (const [id, entry] of scene.streakDogs) {
@@ -327,7 +328,7 @@ export function onStateUpdate(scene, state) {
       const droneTex = drone.ownerTeam === 'DEF' ? 'drone_def' : 'drone_att';
       const sprite = scene.textures.exists(droneTex)
         ? scene.add.image(drone.x, drone.y, droneTex).setDepth(11).setScale(1.5)
-        : scene.add.circle(drone.x, drone.y, 16, drone.ownerTeam === 'DEF' ? 0x0088ff : 0xff6600).setDepth(11);
+        : scene.add.circle(drone.x, drone.y, 16, drone.ownerTeam === 'DEF' ? UITheme.defHex : UITheme.attHex).setDepth(11);
       const healthBar = scene.add.graphics().setDepth(11);
       scene.rootScale.add(sprite);
       scene.rootScale.add(healthBar);
@@ -343,7 +344,7 @@ export function onStateUpdate(scene, state) {
     scene.streakDrone.healthBar.setPosition(drone.x, drone.y - 22);
     scene.streakDrone.healthBar.fillStyle(0x222222, 0.9);
     scene.streakDrone.healthBar.fillRect(-16, -2, 32, 4);
-    scene.streakDrone.healthBar.fillStyle(0xff6600, 0.95);
+    scene.streakDrone.healthBar.fillStyle(0x989088, 0.95);
     scene.streakDrone.healthBar.fillRect(-16, -2, 32 * ratio, 4);
   } else {
     if (scene.streakDrone) {
@@ -387,13 +388,13 @@ export function onStateUpdate(scene, state) {
 
   if (state.bomb?.planted) {
     if (!scene.bombSprite) {
-      scene.bombSprite = scene.add.circle(state.bomb.x, state.bomb.y, 14, 0xff4500, 0.9).setDepth(15);
-      scene.bombSprite.setStrokeStyle(4, 0xff6600, 1);
+      scene.bombSprite = scene.add.circle(state.bomb.x, state.bomb.y, 14, UITheme.bombCore, 0.9).setDepth(15);
+      scene.bombSprite.setStrokeStyle(4, UITheme.siteStroke, 1);
       scene.rootScale.add(scene.bombSprite);
     }
     scene.bombSprite.setPosition(state.bomb.x, state.bomb.y);
     if (!scene.bombOverlay) {
-      scene.bombOverlay = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0xff0000, 0).setDepth(14);
+      scene.bombOverlay = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x2a1818, 0).setDepth(14);
       scene.rootScale.add(scene.bombOverlay);
     }
     {
@@ -404,8 +405,8 @@ export function onStateUpdate(scene, state) {
       scene.bombTimerText = scene.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2, '40', {
         fontSize: '72px',
         fontFamily: 'monospace',
-        color: '#ff4500',
-        stroke: '#000',
+        color: '#c9a090',
+        stroke: '#0a0a0a',
         strokeThickness: 8
       }).setOrigin(0.5).setDepth(16);
       scene.rootScale.add(scene.bombTimerText);

@@ -95,13 +95,12 @@ export default class BootScene extends Phaser.Scene {
   //  POINT D'ENTRÉE : génère tous les assets procéduraux
   // ─────────────────────────────────────────────────────────────────────
   createAllTextures() {
-    // Soldats (DEF = cyan, ATT = orange/rouge)
-    this._createSoldierTex('player_def', '#00e5ff', '#006688', '#0099bb');
-    this._createSoldierTex('player_att', '#ff5500', '#991100', '#cc3300');
+    // Soldats — teintes froid / chaud soft (thème minimaliste)
+    this._createSoldierTex('player_def', '#8aacbc', '#3a4a54', '#6a7a84');
+    this._createSoldierTex('player_att', '#c4b4a8', '#5a4a42', '#9a8a7c');
 
-    // Mini-drones streak
-    this._createDroneTex('drone_def', '#0088ff');
-    this._createDroneTex('drone_att', '#ff4400');
+    this._createDroneTex('drone_def', '#6a8a9c');
+    this._createDroneTex('drone_att', '#b09888');
 
     // Sol tuile répétée (Dead Ops dark grid)
     this._createFloorTile();

@@ -2,9 +2,11 @@
  * Dessine une arme procédurale sur un Graphics Phaser (orientée vers la droite, rotation = 0).
  * Le pivot est au centre du joueur — l'arme s'étend vers la droite.
  */
+import { UITheme } from '../../config/uiTheme.js';
+
 export function drawGun(g, weaponId, isDef) {
   g.clear();
-  const teamColor = isDef ? 0x22ddff : 0xff6633;
+  const teamColor = isDef ? UITheme.defHex : UITheme.attHex;
   const metalDark = 0x1a1a2a;
   const metalMid = 0x2e2e3e;
 
@@ -40,7 +42,7 @@ export function drawGun(g, weaponId, isDef) {
   if (c.scope) {
     g.fillStyle(0x333344, 0.92);
     g.fillRect(startX + Math.floor(c.barrel * 0.28), oy - c.h - 4, Math.floor(c.barrel * 0.28), 4);
-    g.fillStyle(0x4488aa, 0.3);
+    g.fillStyle(0x8898a8, 0.35);
     g.fillRect(startX + Math.floor(c.barrel * 0.3), oy - c.h - 3, Math.floor(c.barrel * 0.12), 2);
   }
 

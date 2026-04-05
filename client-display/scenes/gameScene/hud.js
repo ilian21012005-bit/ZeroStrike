@@ -7,9 +7,10 @@ import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { shake } from './reduceFx.js';
 import { sanitizeHudText } from '../../utils/sanitizeDisplay.js';
 import { formatGameModeHudLine } from '../../../shared/gamePresets.js';
+import { UITheme } from '../../config/uiTheme.js';
 
 const FONT_UI = 'Teko';
-/** Hiérarchie : cyan DEF, orange ATT, neutre lisible, accents cohérents lobby BO2 */
+/** HUD minimaliste : équipes froid / chaud soft */
 const HUD = {
   timerSize: '46px',
   phaseSize: '22px',
@@ -43,15 +44,15 @@ export function onOvertimeStart(scene) {
     fontSize: '38px',
     fontFamily: FONT_UI,
     fontStyle: '700',
-    color: '#ffee88',
-    stroke: '#1a1000',
+    color: '#e8e8ec',
+    stroke: '#0a0a0a',
     strokeThickness: 8
   }).setOrigin(0.5, 0.5).setDepth(100).setAlpha(0.95));
   const sub = add(scene.add.text(w, 152, 'Égalité · dernier point en jeu', {
     fontSize: '22px',
     fontFamily: FONT_UI,
-    color: '#cceeff',
-    stroke: '#000000',
+    color: '#b0b8c0',
+    stroke: '#0a0a0a',
     strokeThickness: 4
   }).setOrigin(0.5, 0.5).setDepth(100).setAlpha(0.9));
   scene.tweens.add({
@@ -76,8 +77,8 @@ export function createHUD(scene) {
     fontSize: '44px',
     fontFamily: FONT_UI,
     fontStyle: '600',
-    color: '#66ffff',
-    stroke: '#002828',
+    color: UITheme.defString,
+    stroke: UITheme.hudStroke,
     strokeThickness: 8
   }).setOrigin(0.5, 0).setShadow(0, 3, '#000000', 12, true, false));
 
@@ -85,8 +86,8 @@ export function createHUD(scene) {
     fontSize: '44px',
     fontFamily: FONT_UI,
     fontStyle: '600',
-    color: '#ff7733',
-    stroke: '#2a0a00',
+    color: UITheme.attString,
+    stroke: UITheme.hudStroke,
     strokeThickness: 8
   }).setOrigin(0.5, 0).setShadow(0, 3, '#000000', 12, true, false));
 
@@ -103,8 +104,8 @@ export function createHUD(scene) {
     fontSize: HUD.phaseSize,
     fontFamily: FONT_UI,
     fontStyle: '400',
-    color: '#9ee8ff',
-    stroke: '#000000',
+    color: '#b8bcc4',
+    stroke: UITheme.hudStroke,
     strokeThickness: 5
   }).setOrigin(0.5, 0).setShadow(0, 2, '#000000', 6, true, false));
 
@@ -121,20 +122,20 @@ export function createHUD(scene) {
   scene.killFeedContainer.setScrollFactor(0);
   const kfW = 520;
   const kfH = 268;
-  const kfBackdrop = scene.add.rectangle(0, 0, kfW, kfH, 0x050914, 0.62).setOrigin(1, 1).setStrokeStyle(2, 0xff6600, 0.45);
+  const kfBackdrop = scene.add.rectangle(0, 0, kfW, kfH, UITheme.panelDark, 0.62).setOrigin(1, 1).setStrokeStyle(2, UITheme.killFeedBorder, 0.35);
   scene.killFeedContainer.addAt(kfBackdrop, 0);
   scene.killFeed = [];
   scene.commentFeed = [];
 
-  const quitBg = add(scene.add.rectangle(90, h - 28, 156, 36, 0x1a0000, 0.82).setDepth(100));
+  const quitBg = add(scene.add.rectangle(90, h - 28, 156, 36, 0x1a1818, 0.82).setDepth(100));
   const quitText = add(scene.add.text(90, h - 28, '⏹ QUITTER', {
     fontSize: '17px',
     fontFamily: 'monospace',
-    color: '#ff4444'
+    color: '#c89890'
   }).setOrigin(0.5, 0.5).setDepth(101));
   quitBg.setInteractive({ useHandCursor: true });
-  quitBg.on('pointerover', () => quitBg.setFillStyle(0x440000, 0.95));
-  quitBg.on('pointerout', () => quitBg.setFillStyle(0x1a0000, 0.82));
+  quitBg.on('pointerover', () => quitBg.setFillStyle(0x2a2424, 0.95));
+  quitBg.on('pointerout', () => quitBg.setFillStyle(0x1a1818, 0.82));
   let quitClicks = 0;
   let quitTimer = null;
   quitBg.on('pointerdown', () => {
@@ -163,8 +164,8 @@ export function onMatchEnd(scene, data) {
   scene.matchOverlayText = add(scene.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2, `VICTOIRE ${winner}`, {
     fontSize: '80px',
     fontFamily: 'monospace',
-    color: data?.winner === 'ATT' ? '#ff4500' : '#00ffff',
-    stroke: '#000',
+    color: data?.winner === 'ATT' ? UITheme.attString : UITheme.defString,
+    stroke: '#0a0a0a',
     strokeThickness: 12
   }).setOrigin(0.5).setDepth(91));
 }
@@ -198,7 +199,7 @@ export function refreshCommentFeed(scene) {
         fontSize: HUD.commentSize,
         fontFamily: FONT_UI,
         fontStyle: '400',
-        color: '#b8e8ff',
+        color: '#c8ccd4',
         stroke: '#000000',
         strokeThickness: 4
       }).setOrigin(1, 1).setShadow(0, 1, '#000000', 4, true, false);
@@ -229,7 +230,7 @@ export function fetchKillFeedGif(scene, weapon) {
       img.style.height = '80px';
       img.style.objectFit = 'cover';
       img.style.borderRadius = '4px';
-      img.style.border = '2px solid #ff6600';
+      img.style.border = '2px solid rgba(255,255,255,0.45)';
       const el = scene.add.dom(GAME_WIDTH - 100, GAME_HEIGHT - 120, img).setDepth(95);
       scene._killFeedGifDom = el;
       scene.time.delayedCall(3500, () => {

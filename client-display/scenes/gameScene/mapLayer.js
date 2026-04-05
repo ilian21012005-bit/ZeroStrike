@@ -11,6 +11,7 @@
  *  - Isolé → dg_wall_half (petit carré symétrique)
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
+import { UITheme } from '../../config/uiTheme.js';
 
 /** Taille de cellule déduite des murs serveur (32×18 → 60, 80×45 → 24, …). */
 export function inferMapCellSize(mapData) {
@@ -205,11 +206,11 @@ export function drawBombZone(scene) {
   for (const site of bombSites) {
     const r = site.radius || 55;
     const size = r * 2;
-    add(scene.add.rectangle(site.x, site.y, size, size, 0xff4400, 0.18))
-      .setStrokeStyle(3, 0xff6600, 0.85)
+    add(scene.add.rectangle(site.x, site.y, size, size, UITheme.siteFill, 0.2))
+      .setStrokeStyle(3, UITheme.siteStroke, 0.55)
       .setDepth(0.3);
     add(scene.add.text(site.x, site.y, site.id, {
-      fontSize: `${labelPx}px`, fontFamily: 'Arial Black', fontStyle: 'bold', color: '#ff5500'
+      fontSize: `${labelPx}px`, fontFamily: 'Arial Black', fontStyle: 'bold', color: '#e8e4e0'
     }).setOrigin(0.5).setAlpha(0.9).setDepth(1));
   }
 }

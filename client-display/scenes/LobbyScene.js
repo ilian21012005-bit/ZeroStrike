@@ -1,45 +1,45 @@
 /**
- * LobbyScene - Menu hôte style Call of Duty BO2 (Vue)
- * Joueurs à droite, choix des maps, Lancer la partie. Utilise SocketService pour le contrôleur réseau.
+ * LobbyScene - Menu hôte projecteur (thème minimaliste, aligné hub public).
  */
 import QRCode from 'qrcode';
 import { getOrCreateDisplaySocket, getHubUrl } from '../services/SocketService.js';
 import * as AudioManager from '../utils/AudioManager.js';
 import { loadDisplayPreferences, saveDisplayPreferences } from '../utils/displayPreferences.js';
 import { applyPresetToSettings, PRESET_BUNDLES } from '../../shared/gamePresets.js';
+import { UITheme } from '../config/uiTheme.js';
 
 const MAX_PLAYERS = 40;
 
-// Seules 2 cartes + aléatoire sont proposées au vote (style BO2)
+// Deux cartes + aléatoire — déclinaisons monochrome (froid / neutre)
 const VOTE_MAP_DEFS = [
   {
     id:      'dust_strike',
     name:    'DUST STRIKE',
     tag:     'DÉSERT · TACTIQUE',
-    bgFrom:  0x1a0b00,
-    bgTo:    0x3a1a00,
-    accent:  0xFF6600,
-    accentS: '#FF6600'
+    bgFrom:  0x121212,
+    bgTo:    0x1e1e1e,
+    accent:  0xe2e2e6,
+    accentS: '#e2e2e6'
   },
   {
     id:      'ascension',
     name:    'ASCENSION',
     tag:     'URBAIN · VERTICAL',
-    bgFrom:  0x00111f,
-    bgTo:    0x001e3a,
-    accent:  0x0099ff,
-    accentS: '#0099ff'
+    bgFrom:  0x0e1016,
+    bgTo:    0x181c24,
+    accent:  0xc4c8d0,
+    accentS: '#c4c8d0'
   }
 ];
 
 const BO2 = {
-  text:       '#dddddd',
-  white:      '#ffffff',
-  gray:       '#aaaaaa',
-  orange:     '#FF6600',
-  orangeHex:  0xFF6600,
-  panelAlpha: 0.7,
-  font:       'Teko'
+  text:       UITheme.text,
+  white:      UITheme.white,
+  gray:       UITheme.gray,
+  orange:     UITheme.accent,
+  orangeHex:  UITheme.accentHex,
+  panelAlpha: UITheme.panelAlpha,
+  font:       UITheme.font
 };
 
 function applyShadow(obj) {
@@ -251,7 +251,7 @@ export default class LobbyScene extends Phaser.Scene {
     const t3 = this.add.text(x + t1.width + t2.width, y, 'Game', {
       fontSize: '52px',
       fontFamily: BO2.font,
-      color: BO2.orange
+      color: BO2.gray
     }).setOrigin(0, 0).setDepth(10);
     applyShadow(t3);
   }
@@ -926,7 +926,7 @@ export default class LobbyScene extends Phaser.Scene {
       const isMyVote   = block.mapId === this.myDisplayVote;
 
       // Nom de la carte : orange si choisi, blanc si en tête, jaune si mon vote, gris sinon
-      const col = isChosen ? BO2.orange : (isLeading ? '#ffffff' : (isMyVote ? '#ffcc00' : BO2.text));
+      const col = isChosen ? BO2.orange : (isLeading ? '#ffffff' : (isMyVote ? '#c8c8d0' : BO2.text));
       block.nameText.setColor(col);
 
       // Opacité du fond : pleine si en tête, légèrement atténuée sinon
@@ -1081,8 +1081,8 @@ export default class LobbyScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(102);
     applyShadow(loadingText);
 
-    const closeBtn = this.add.rectangle(panelX, panelY + panelH / 2 - 36, 140, 36, BO2.orangeHex, 0.9)
-      .setStrokeStyle(2, 0xffaa44)
+    const closeBtn = this.add.rectangle(panelX, panelY + panelH / 2 - 36, 140, 36, BO2.orangeHex, 0.95)
+      .setStrokeStyle(2, 0xbbbbbb)
       .setInteractive({ useHandCursor: true })
       .setDepth(102);
     const closeText = this.add.text(panelX, panelY + panelH / 2 - 36, 'FERMER', {
