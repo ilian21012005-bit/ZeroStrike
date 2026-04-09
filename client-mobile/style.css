@@ -89,7 +89,7 @@ body {
 .hud-ammo-sep,
 .hud-ammo-res,
 #killstreak-display,
-.map-card-votes,
+.map-pick-count,
 .lobby-badge {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -986,127 +986,155 @@ body {
   letter-spacing: 0.5px;
 }
 
-/* Section vote de map */
+/* Section vote de map — liste simple + palette Zero Strike (:root) */
 .map-vote-section {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 8px 14px 6px;
-  gap: 6px;
+  padding: 6px 12px 4px;
+  gap: 8px;
   min-height: 0;
+  background:
+    linear-gradient(var(--theme-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--theme-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 .map-vote-label {
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   letter-spacing: 3px;
-  color: var(--theme-muted);
+  text-transform: uppercase;
+  color: var(--orange-burnt);
   font-weight: 700;
+  text-shadow: 0 0 10px rgba(255, 79, 0, 0.15);
 }
-.map-vote-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr 60px;
-  gap: 6px;
+.map-vote-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   flex: 1;
-  align-items: stretch;
+  justify-content: center;
 }
 
-/* Cartes vote de map */
+/* Ligne = une carte cliquable */
 .map-card {
   position: relative;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  border-radius: 7px;
-  border: 2px solid rgba(255,255,255,0.08);
-  padding: 8px 8px 6px;
-  cursor: pointer;
-  overflow: hidden;
-  transition: border-color 0.15s, background 0.15s;
-  min-height: 70px;
-  text-align: left;
-}
-.map-card-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.6;
-  z-index: 0;
-}
-.map-card .map-card-body,
-.map-card .map-card-votes {
-  position: relative;
-  z-index: 1;
-}
-.map-card:active { filter: brightness(1.2); }
-
-/* Dust Strike */
-.map-dust {
-  background: linear-gradient(135deg, rgba(92,61,48,0.92), rgba(36,26,22,0.95));
-  border-left: 3px solid var(--orange-vivid);
-}
-.map-dust.voted { border-color: var(--orange-burnt); box-shadow: 0 0 14px rgba(255,79,0,0.25); }
-
-/* Ascension */
-.map-ascension {
-  background: linear-gradient(135deg, rgba(40,40,40,0.95), rgba(20,20,20,0.98));
-  border-left: 3px solid var(--theme-text);
-}
-.map-ascension.voted { border-color: #B8B8B8; box-shadow: 0 0 12px rgba(184,184,184,0.15); }
-
-/* Random (petit) */
-.map-random {
-  background: rgba(14,14,20,0.9);
-  border-left: 3px solid #444;
-  display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s, background 0.15s, transform 0.08s, box-shadow 0.15s;
+}
+.map-card:active {
+  transform: scale(0.99);
+}
+
+.map-pick-text {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
-.map-random.voted { border-color: #aaa; box-shadow: 0 0 10px rgba(170,170,170,0.2); }
-.map-random-icon { font-size: 1.6rem; color: #555; line-height: 1; }
+.map-pick-name {
+  font-family: var(--font-ui);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: var(--theme-text);
+  line-height: 1.15;
+}
+.map-pick-sub {
+  font-size: 0.65rem;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--theme-muted);
+}
 
-.map-card-body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-.map-card-name {
-  font-size: 0.72rem;
+.map-pick-count {
+  flex-shrink: 0;
+  min-width: 2rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
   font-weight: 700;
-  letter-spacing: 1px;
-  color: #ddd;
-  line-height: 1.2;
-}
-.map-card-sub {
-  font-size: 0.56rem;
-  color: #555;
-  letter-spacing: 1px;
-  margin-top: 2px;
-}
-.map-card-votes {
-  font-size: 1rem;
-  font-weight: 700;
+  text-align: center;
   color: var(--theme-money);
-  text-align: right;
-  line-height: 1;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid color-mix(in srgb, var(--theme-money) 35%, transparent);
 }
-.map-random .map-card-votes { text-align: center; font-size: 0.85rem; }
 
-/* Indicateur que le joueur a voté pour cette carte */
-.map-card.voted .map-card-name { color: #fff; }
-
-/* Barre "en tête" en bas de carte */
-.map-card.leading::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: currentColor;
-  border-radius: 0 0 5px 5px;
+/* Dust Strike : bruns / désert (chocolate, terracotta) + orange vif */
+.map-dust {
+  border-left: 3px solid var(--orange-vivid);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--chocolate) 70%, transparent), rgba(24, 18, 14, 0.92));
+  border-color: color-mix(in srgb, var(--terracotta) 40%, transparent);
 }
-.map-dust.leading::after  { background: var(--orange-vivid); }
-.map-ascension.leading::after { background: #B8B8B8; }
-.map-random.leading::after  { background: #aaa; }
+.map-dust:active {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--chocolate) 85%, transparent), rgba(32, 22, 18, 0.95));
+}
+.map-dust.voted {
+  border-color: color-mix(in srgb, var(--orange-burnt) 75%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--terracotta) 35%, transparent), color-mix(in srgb, var(--chocolate) 55%, transparent));
+  box-shadow: 0 0 14px rgba(255, 79, 0, 0.18);
+}
+.map-dust.voted .map-pick-name {
+  color: var(--theme-text);
+}
+
+/* Ascension : charbon + argent défense (--theme-def) */
+.map-ascension {
+  border-left: 3px solid var(--theme-def);
+  background: linear-gradient(135deg, rgba(42, 40, 44, 0.92), rgba(16, 16, 20, 0.96));
+  border-color: color-mix(in srgb, var(--theme-def) 22%, transparent);
+}
+.map-ascension:active {
+  background: linear-gradient(135deg, rgba(52, 50, 54, 0.95), rgba(22, 22, 26, 0.98));
+}
+.map-ascension.voted {
+  border-color: color-mix(in srgb, var(--theme-def) 55%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--theme-def) 18%, transparent), rgba(28, 28, 32, 0.94));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--theme-def) 20%, transparent);
+}
+.map-ascension.voted .map-pick-name {
+  color: var(--theme-text);
+}
+
+/* Aléatoire : noir profond + tons neutres de la palette */
+.map-random {
+  border-left: 3px solid var(--theme-muted);
+  background: linear-gradient(135deg, rgba(28, 26, 24, 0.9), rgba(8, 8, 12, 0.96));
+  border-color: color-mix(in srgb, var(--theme-muted) 28%, transparent);
+}
+.map-random:active {
+  background: linear-gradient(135deg, rgba(36, 34, 32, 0.92), rgba(14, 14, 18, 0.98));
+}
+.map-random.voted {
+  border-color: color-mix(in srgb, var(--theme-muted) 50%, transparent);
+  background: color-mix(in srgb, var(--theme-muted) 12%, rgba(10, 10, 14, 0.92));
+}
+.map-random.voted .map-pick-name {
+  color: var(--theme-text);
+}
+
+/* En tête des votes : accent par carte (cohérent display / hub) */
+.map-dust.leading {
+  box-shadow: inset 3px 0 0 0 var(--orange-vivid), 0 0 12px rgba(255, 79, 0, 0.12);
+}
+.map-ascension.leading {
+  box-shadow: inset 3px 0 0 0 var(--theme-phase-act);
+}
+.map-random.leading {
+  box-shadow: inset 3px 0 0 0 color-mix(in srgb, var(--terracotta) 65%, var(--theme-muted));
+}
 
 /* Attente lancement */
 .lobby-waiting {

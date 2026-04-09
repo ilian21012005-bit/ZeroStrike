@@ -179,32 +179,30 @@
           <div id="mobile-lobby-settings" class="lobby-settings-line"></div>
         </div>
 
-        <!-- Cartes vote de map -->
+        <!-- Choix de carte (liste simple, grand confort tactile) -->
         <div class="map-vote-section">
-          <div class="map-vote-label">◆ VOTE DE MAP</div>
-          <div class="map-vote-grid">
-            <button class="map-card map-dust" data-mapid="dust_strike">
-              <img class="map-card-img" src="/map/dust2_game_radar_1b998342f2.webp" alt="Dust Strike">
-              <div class="map-card-body">
-                <div class="map-card-name">DUST STRIKE</div>
-                <div class="map-card-sub">DÉSERT</div>
-              </div>
-              <div class="map-card-votes" id="vote-count-dust">0</div>
+          <div class="map-vote-label">Choisir la carte</div>
+          <div class="map-vote-list" role="group" aria-label="Vote carte">
+            <button type="button" class="map-card map-dust" data-mapid="dust_strike">
+              <span class="map-pick-text">
+                <span class="map-pick-name">Dust Strike</span>
+                <span class="map-pick-sub">Désert</span>
+              </span>
+              <span class="map-pick-count" id="vote-count-dust">0</span>
             </button>
-            <button class="map-card map-ascension" data-mapid="ascension">
-              <img class="map-card-img" src="/map/original-5e4687f48d9b78a3dbf3b596b27d0767.webp" alt="Ascension">
-              <div class="map-card-body">
-                <div class="map-card-name">ASCENSION</div>
-                <div class="map-card-sub">URBAIN</div>
-              </div>
-              <div class="map-card-votes" id="vote-count-ascension">0</div>
+            <button type="button" class="map-card map-ascension" data-mapid="ascension">
+              <span class="map-pick-text">
+                <span class="map-pick-name">Ascension</span>
+                <span class="map-pick-sub">Urbain</span>
+              </span>
+              <span class="map-pick-count" id="vote-count-ascension">0</span>
             </button>
-            <button class="map-card map-random" data-mapid="random">
-              <span class="map-random-icon">?</span>
-              <div class="map-card-body">
-                <div class="map-card-name">ALÉATOIRE</div>
-              </div>
-              <div class="map-card-votes" id="vote-count-random">0</div>
+            <button type="button" class="map-card map-random" data-mapid="random">
+              <span class="map-pick-text">
+                <span class="map-pick-name">Aléatoire</span>
+                <span class="map-pick-sub">Parmi les cartes</span>
+              </span>
+              <span class="map-pick-count" id="vote-count-random">0</span>
             </button>
           </div>
         </div>

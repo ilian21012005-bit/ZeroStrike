@@ -37,8 +37,24 @@ function normalizeClientRoomCode(raw) {
     .slice(0, 12);
 }
 
+/**
+ * Émet join_game dès que le transport est prêt (évite la course si déjà connecté).
+ * @param {import('socket.io-client').Socket} socket
+ * @param {Record<string, unknown>} payload
+ */
+function emitJoinWhenReady(socket, payload) {
+  const send = () => {
+    socket.emit('join_game', payload);
+  };
+  if (socket.connected) send();
+  else socket.once('connect', send);
+}
+
 let selectedTeam   = 'DEF';
 let joinInProgress = false;
+
+/** Reconnexion auto en cours : annulation si l'utilisateur clique sur Rejoindre */
+let autoRejoinAbort = null;
 
 // ─── Équipe sélectionnée ─────────────────────────────────────────────────────
 
@@ -56,35 +72,47 @@ function setupTeamButtons() {
   teamDef?.classList.add('selected');
 }
 
+function stopAutoRejoin() {
+  if (typeof autoRejoinAbort !== 'function') return;
+  autoRejoinAbort();
+  autoRejoinAbort = null;
+}
+
 // ─── Rejoin automatique ───────────────────────────────────────────────────────
 
 /**
  * Tente un rejoin silencieux avec la session sauvegardée.
- * En cas d'échec, pré-remplit le formulaire et laisse l'utilisateur valider.
+ * Le bouton « Rejoindre » reste actif : un clic annule cette tentative et lance une connexion manuelle.
  */
 function attemptAutoRejoin(savedSession) {
-  if (joinBtn) {
-    joinBtn.disabled = true;
-    joinBtn.classList.add('join-btn--waiting');
-  }
-  if (joinStatusEl) joinStatusEl.textContent = 'Reconnexion en cours…';
+  stopAutoRejoin();
+
+  if (joinStatusEl) joinStatusEl.textContent = 'Reconnexion en cours… (ou appuyez sur Rejoindre pour le code)';
 
   const socket = createMobileSocket();
   let settled = false;
 
-  const abort = (msg = '') => {
+  const finish = () => {
+    autoRejoinAbort = null;
+  };
+
+  const abort = (msg = '', clearSession = true) => {
     if (settled) return;
     settled = true;
     clearTimeout(rejoinTimer);
-    socket.off('session_confirmed');
-    socket.off('session_expired');
-    socket.off('ui_update');
-    socket.off('connect_error');
-    socket.disconnect();
-    clearStoredSession();
-    if (joinBtn)  { joinBtn.disabled = false; joinBtn.classList.remove('join-btn--waiting'); }
-    if (joinStatusEl) joinStatusEl.textContent = msg;
-    // Pré-remplir le formulaire avec les données sauvegardées
+    socket.off('session_confirmed', onSessionConfirmed);
+    socket.off('ui_update', onUiUpdate);
+    socket.off('connect_error', onConnectError);
+    try {
+      socket.disconnect();
+    } catch { /* */ }
+    finish();
+    if (clearSession) clearStoredSession();
+    if (joinBtn) {
+      joinBtn.disabled = false;
+      joinBtn.classList.remove('join-btn--waiting');
+    }
+    if (joinStatusEl && msg !== '') joinStatusEl.textContent = msg;
     if (nameInput && savedSession.name) nameInput.value = savedSession.name;
     if (savedSession.team === 'ATT') {
       selectedTeam = 'ATT';
@@ -93,44 +121,67 @@ function attemptAutoRejoin(savedSession) {
     }
   };
 
+  autoRejoinAbort = () => abort('', true);
+
   const rejoinTimer = setTimeout(() => {
-    abort('Serveur injoignable — veuillez rejoindre manuellement.');
+    abort('Délai dépassé — saisissez le code et rejoignez.', true);
   }, REJOIN_TIMEOUT_MS);
 
-  socket.on('connect', () => {
-    socket.emit('join_game', {
-      name:      savedSession.name,
-      team:      savedSession.team,
-      sessionId: savedSession.sessionId
-      // rejoin : pas de roomCode requis (session serveur valide)
-    });
-  });
-
-  socket.once('session_confirmed', ({ sessionId }) => {
-    // Mettre à jour la session (sessionId ne change pas sur rejoin, mais on rafraîchit par sécurité)
+  function onSessionConfirmed({ sessionId }) {
     saveSession(sessionId, savedSession.name, savedSession.team);
-  });
+  }
 
-  socket.once('session_expired', () => {
-    abort('Session expirée — veuillez vous reconnecter.');
-  });
-
-  socket.once('ui_update', (data) => {
+  function onUiUpdate(data) {
     if (settled) return;
     settled = true;
     clearTimeout(rejoinTimer);
-    if (data.error) {
-      abort(data.error);
+    socket.off('session_confirmed', onSessionConfirmed);
+    socket.off('ui_update', onUiUpdate);
+    socket.off('connect_error', onConnectError);
+    finish();
+
+    if (data?.error) {
+      try {
+        socket.disconnect();
+      } catch { /* */ }
+      clearStoredSession();
+      if (joinBtn) {
+        joinBtn.disabled = false;
+        joinBtn.classList.remove('join-btn--waiting');
+      }
+      if (joinStatusEl) joinStatusEl.textContent = String(data.error);
+      if (nameInput && savedSession.name) nameInput.value = savedSession.name;
+      if (savedSession.team === 'ATT') {
+        selectedTeam = 'ATT';
+        teamAtt?.classList.add('selected');
+        teamDef?.classList.remove('selected');
+      }
       return;
     }
+
     joinScreen?.classList.add('hidden');
     gameScreen?.classList.remove('hidden');
     if (joinStatusEl) joinStatusEl.textContent = '';
+    if (joinBtn) {
+      joinBtn.disabled = false;
+      joinBtn.classList.remove('join-btn--waiting');
+    }
     initGameController(socket, data);
-  });
+  }
 
-  socket.once('connect_error', () => {
-    abort('Impossible de joindre le serveur (réseau / pare-feu).');
+  function onConnectError() {
+    abort('Impossible de joindre le serveur (réseau / pare-feu).', true);
+  }
+
+  socket.once('session_confirmed', onSessionConfirmed);
+  socket.on('ui_update', onUiUpdate);
+  socket.once('connect_error', onConnectError);
+
+  /* Un seul emit (évite le throttle 500 ms serveur si double join_game) */
+  emitJoinWhenReady(socket, {
+    name:      savedSession.name,
+    team:      savedSession.team,
+    sessionId: savedSession.sessionId
   });
 }
 
@@ -138,6 +189,13 @@ function attemptAutoRejoin(savedSession) {
 
 function setupJoinButton() {
   joinBtn?.addEventListener('click', async () => {
+    /* Annule une reconnexion auto bloquée et force le flux manuel avec code partie */
+    if (autoRejoinAbort) {
+      stopAutoRejoin();
+      clearStoredSession();
+      if (joinStatusEl) joinStatusEl.textContent = 'Connexion…';
+    }
+
     if (joinInProgress) return;
     joinInProgress = true;
     joinBtn.disabled = true;
@@ -171,17 +229,14 @@ function setupJoinButton() {
       resetJoinForm();
     }, JOIN_CONNECT_TIMEOUT_MS);
 
-    socket.on('connect', () => {
-      const roomCode = normalizeClientRoomCode(roomCodeInput?.value);
-      socket.emit('join_game', { name, team: selectedTeam, roomCode });
-    });
+    const roomCode = normalizeClientRoomCode(roomCodeInput?.value);
+    emitJoinWhenReady(socket, { name, team: selectedTeam, roomCode });
 
     socket.once('connect_error', () => {
       if (joinStatusEl) joinStatusEl.textContent = 'Impossible de joindre le serveur (réseau / pare-feu).';
       resetJoinForm();
     });
 
-    // Stocker le sessionId assigné par le serveur
     socket.once('session_confirmed', ({ sessionId }) => {
       saveSession(sessionId, name, selectedTeam);
     });
@@ -220,7 +275,6 @@ export function initJoinController() {
   setupTeamButtons();
   setupJoinButton();
 
-  // Tentative de rejoin automatique si une session est sauvegardée
   const savedSession = getStoredSession();
   if (savedSession?.sessionId) {
     attemptAutoRejoin(savedSession);

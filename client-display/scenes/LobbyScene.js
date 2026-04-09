@@ -120,8 +120,9 @@ export default class LobbyScene extends Phaser.Scene {
     this.socket.off('state_update');
     this.socket.on('state_update', (state) => {
       this.lobbyState = state;
-      // Synchroniser l'état local des paramètres avec ce que le serveur a réellement
-      if (state.settings) {
+      // Synchroniser les paramètres avec le serveur — sauf si le panneau est ouvert (sinon chaque
+      // state_update ~30 Hz écrase S&D/DM et les champs avant « APPLIQUER »).
+      if (state.settings && !this.settingsOverlay) {
         Object.assign(this.settingsState, state.settings);
         if (this._lobbySettingsRefresh) this._lobbySettingsRefresh();
       }
