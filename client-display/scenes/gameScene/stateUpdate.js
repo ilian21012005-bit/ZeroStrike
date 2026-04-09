@@ -104,27 +104,23 @@ export function onStateUpdate(scene, state) {
       const heroKey = p.heroId ? `hero_${p.heroId}` : null;
       const heroTex = heroKey && scene.textures.exists(heroKey + '_stand') ? heroKey + '_stand' : null;
       const texKey = heroTex
-        || (scene.textures.exists('soldier_hd') ? 'soldier_hd' : (scene.textures.exists(kenneyKey) ? kenneyKey : procKey));
+        || (scene.textures.exists(kenneyKey) ? kenneyKey : procKey);
 
       const usesKenney = texKey === kenneyKey;
-      const usesSoldier = texKey === 'soldier_hd';
 
       const sprite = scene.add.image(p.x, p.y, texKey).setDepth(10);
 
-      if (usesSoldier) {
-        sprite.setDisplaySize(56, 56);
-        sprite.setTint(isDef ? 0x9ca0a8 : 0xe07850);
-      } else if (usesKenney) {
+      if (usesKenney) {
         sprite.setDisplaySize(52, 52);
       } else if (heroTex) {
         sprite.setDisplaySize(52, 52); // Match kenney base scale for procedural 49x43 frames
       }
 
       const shadow = scene.add.ellipse(p.x + 3, p.y + 5, 34, 18, 0x000010, 0.45).setDepth(8);
-      const glow = scene.add.circle(p.x, p.y, (usesKenney || usesSoldier) ? 28 : 20,
+      const glow = scene.add.circle(p.x, p.y, usesKenney ? 28 : 20,
         isDef ? UITheme.defHex : UITheme.attHex, 0.18).setDepth(9);
       const weaponLine = scene.add.graphics().setDepth(10);
-      if (usesKenney || usesSoldier) weaponLine.setAlpha(0);
+      if (usesKenney) weaponLine.setAlpha(0);
       const healthBar = scene.add.graphics().setDepth(11);
       scene.rootScale.add(shadow);
       scene.rootScale.add(sprite);

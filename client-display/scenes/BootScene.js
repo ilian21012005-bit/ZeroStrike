@@ -71,11 +71,6 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('obj_sandbag',      '/objects/sandbag.png');
     this.load.image('obj_barricade',    '/objects/barricade.png');
 
-    // ── Nouveaux Assets Gritty HD ──────────────────────────────────────────────
-    this.load.image('soldier_hd', '/assets/images/characters/soldier_hd.png');
-    this.load.image('dark_floor', '/assets/images/tiles/dark_floor.png');
-    this.load.image('metal_wall', '/assets/images/tiles/metal_wall.png');
-
     // Erreurs silencieuses : si un asset est absent il tombera sur le fallback procédural
     this.load.on('loaderror', (file) => {
       console.warn(`[BootScene] Asset absent (fallback procédural) : ${file.src}`);

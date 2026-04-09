@@ -41,8 +41,7 @@ export default class GameScene extends Phaser.Scene {
 
     const add = (obj) => { this.rootScale.add(obj); return obj; };
 
-    const floorKey = this.textures.exists('dark_floor') ? 'dark_floor'
-      : (this.textures.exists('dg_tile') ? 'dg_tile' : null);
+    const floorKey = this.textures.exists('dg_tile') ? 'dg_tile' : null;
     // Fond de base sombre (sous les tiles Kenney)
     add(this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x2a2a1e)).setDepth(-12);
     if (this.textures.exists('dg_tiles_cracked') || this.textures.exists('dg_tiles')) {
