@@ -11,7 +11,7 @@
   <title>Zero Strike — Manette</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Rajdhani:wght@400;600&family=Teko:wght@600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -36,28 +36,6 @@
         <div class="join-field">
           <label for="name-input">PSEUDO</label>
           <input type="text" id="name-input" placeholder="MAX 12 CARACTÈRES" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
-        </div>
-
-        <div class="join-field join-field-checkbox">
-          <label class="join-checkbox-label" for="pref-comment-ingame">
-            <input type="checkbox" id="pref-comment-ingame" />
-            <span>Chat visible pendant le combat</span>
-          </label>
-          <p class="join-checkbox-hint">Désactivé par défaut pour libérer l’écran (messages toujours possibles en achat / pause).</p>
-        </div>
-
-        <div class="join-field">
-          <label>ÉQUIPE</label>
-          <div id="team-buttons">
-            <button id="team-def" class="team-btn team-def">
-              <span class="team-icon">🛡</span>
-              <span class="team-name">DÉFENSE</span>
-            </button>
-            <button id="team-att" class="team-btn team-att">
-              <span class="team-icon">⚔</span>
-              <span class="team-name">ATTAQUE</span>
-            </button>
-          </div>
         </div>
 
         <button id="join-btn">
@@ -102,14 +80,6 @@
           <h3>◆ SÉLECTION DE HÉROS</h3>
           <div id="hero-grid" class="hero-grid"></div>
         </div>
-      </div>
-
-      <!-- Vote de map (pendant le lobby) -->
-      <div id="vote-maps" class="hidden">
-        <span id="vote-label">VOTE MAP</span>
-        <button id="vote-dust" class="vote-btn vote-dust">DUST STRIKE</button>
-        <button id="vote-ascension" class="vote-btn vote-ascension">ASCENSION</button>
-        <button id="vote-random" class="vote-btn vote-random">?</button>
       </div>
 
       <!-- Joysticks -->
@@ -171,7 +141,7 @@
         <div class="lobby-top">
           <div class="lobby-title-row">
             <div style="display: flex; align-items: center; padding-left: 48px;">
-              <button id="mobile-back-btn" class="lobby-back-btn" type="button" title="Quitter pour changer de nom/équipe">◀</button>
+              <button id="mobile-back-btn" class="lobby-back-btn" type="button" title="Quitter pour changer de pseudo">◀</button>
               <h2 class="lobby-title">LOBBY</h2>
             </div>
             <span id="mobile-lobby-player-count" class="lobby-badge"></span>
@@ -183,25 +153,48 @@
         <div class="map-vote-section">
           <div class="map-vote-label">Choisir la carte</div>
           <div class="map-vote-list" role="group" aria-label="Vote carte">
-            <button type="button" class="map-card map-dust" data-mapid="dust_strike">
-              <span class="map-pick-text">
-                <span class="map-pick-name">Dust Strike</span>
-                <span class="map-pick-sub">Désert</span>
+            <button type="button" class="map-card map-dist2" data-mapid="dist2">
+              <span class="map-thumb-wrap" aria-hidden="true">
+                <img class="map-thumb" src="/map/Dist2.png" alt="">
               </span>
-              <span class="map-pick-count" id="vote-count-dust">0</span>
+              <span class="map-pick-text">
+                <span class="map-pick-name">DIST2</span>
+                <span class="map-pick-sub">Search &amp; destroy</span>
+              </span>
+              <span class="map-pick-count" id="vote-count-dist2">0</span>
             </button>
             <button type="button" class="map-card map-ascension" data-mapid="ascension">
+              <span class="map-thumb-wrap" aria-hidden="true">
+                <img class="map-thumb" src="/map/Ascension.png" alt="">
+              </span>
               <span class="map-pick-text">
-                <span class="map-pick-name">Ascension</span>
-                <span class="map-pick-sub">Urbain</span>
+                <span class="map-pick-name">ASCENSION</span>
+                <span class="map-pick-sub">Search &amp; destroy</span>
               </span>
               <span class="map-pick-count" id="vote-count-ascension">0</span>
             </button>
-            <button type="button" class="map-card map-random" data-mapid="random">
-              <span class="map-pick-text">
-                <span class="map-pick-name">Aléatoire</span>
-                <span class="map-pick-sub">Parmi les cartes</span>
+            <button type="button" class="map-card map-maven" data-mapid="maven">
+              <span class="map-thumb-wrap" aria-hidden="true">
+                <img class="map-thumb" src="/map/Maven.png" alt="">
               </span>
+              <span class="map-pick-text">
+                <span class="map-pick-name">MAVEN</span>
+                <span class="map-pick-sub">Search &amp; destroy</span>
+              </span>
+              <span class="map-pick-count" id="vote-count-maven">0</span>
+            </button>
+            <button type="button" class="map-card map-chadigo" data-mapid="chadigo">
+              <span class="map-thumb-wrap" aria-hidden="true">
+                <img class="map-thumb" src="/map/Chadigo.png" alt="">
+              </span>
+              <span class="map-pick-text">
+                <span class="map-pick-name">CHADIGO</span>
+                <span class="map-pick-sub">Search &amp; destroy</span>
+              </span>
+              <span class="map-pick-count" id="vote-count-chadigo">0</span>
+            </button>
+            <button type="button" class="map-card map-random map-random-row" data-mapid="random" aria-label="Vote carte aléatoire">
+              <span class="map-thumb-wrap map-thumb-random">Aléatoire</span>
               <span class="map-pick-count" id="vote-count-random">0</span>
             </button>
           </div>
@@ -222,10 +215,12 @@
         </div>
       </div>
 
-      <!-- Barre commentaire (affiché sur le display) -->
-      <div id="comment-bar" class="comment-bar">
-        <input type="text" id="comment-input" placeholder="Message..." maxlength="60" autocomplete="off">
-        <button id="comment-send" type="button" title="Envoyer">➤</button>
+      <!-- Chat → affiché uniquement sur le grand écran (pas aux autres mobiles) -->
+      <div id="mobile-chat-dock" class="mobile-chat-dock">
+        <div id="comment-bar" class="comment-bar">
+          <input type="text" id="comment-input" placeholder="Au grand écran…" maxlength="60" autocomplete="off" enterkeyhint="send">
+          <button id="comment-send" type="button" title="Envoyer au grand écran">➤</button>
+        </div>
       </div>
 
       <!-- Bouton plein écran -->

@@ -4,6 +4,7 @@
  * Héros top-down personnalisés (plus de Y Bot / X Bot).
  */
 import { getLobbyBaseUrl } from '../services/SocketService.js';
+import { HERO_ASSET_IDS } from '../../shared/heroIds.js';
 
 const CHAR_PATH = '/characters/';
 
@@ -19,10 +20,14 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('game_map_dust', '/map/dust2_game_radar_1b998342f2.webp');
     this.load.image('map_thumb_dust', '/map/dust2_game_radar_1b998342f2.webp');
     this.load.image('map_thumb_ascension', '/map/original-5e4687f48d9b78a3dbf3b596b27d0767.webp');
-    // ── Sprites héros (Battlefront-style) ───────────────────────────────────
-    const HEROES = ['gojo', 'sukuna', 'megumi', 'mahito', 'jogo', 'hakari', 'higuruma', 'yuta', 'tanjiro', 'zoro', 'ichigo', 'toji', 'jotaro', 'dio', 'naruto', 'itachi', 'goku', 'killua', 'luffy'];
+    /* Miniatures vote lobby (fichiers dans /map/) */
+    this.load.image('map_lobby_dist2', '/map/Dist2.png');
+    this.load.image('map_lobby_ascension', '/map/Ascension.png');
+    this.load.image('map_lobby_maven', '/map/Maven.png');
+    this.load.image('map_lobby_chadigo', '/map/Chadigo.png');
+    // ── Sprites héros (stand / run / competence) — ids alignés sur shared/heroIds.js ──
     const HERO_POSES = ['stand', 'run', 'competence'];
-    for (const h of HEROES) {
+    for (const h of HERO_ASSET_IDS) {
       for (const pose of HERO_POSES) {
         this.load.image(`hero_${h}_${pose}`, CHAR_PATH + `hero_${h}_${pose}.png`);
       }

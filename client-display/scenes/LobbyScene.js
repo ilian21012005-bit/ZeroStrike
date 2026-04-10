@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { getOrCreateDisplaySocket, getMobileJoinUrlWithRoom } from '../services/SocketService.js';
 import * as AudioManager from '../utils/AudioManager.js';
 import { loadDisplayPreferences, saveDisplayPreferences } from '../utils/displayPreferences.js';
+import { sanitizeHudText } from '../utils/sanitizeDisplay.js';
 import { applyPresetToSettings, PRESET_BUNDLES } from '../../shared/gamePresets.js';
 import { UITheme, Palette } from '../config/uiTheme.js';
 
@@ -25,25 +26,31 @@ function buildSettingsServerPayload(state) {
   };
 }
 
-// Deux cartes + aléatoire — chaud (bruns/orange) vs neutre (charcoal/silver)
+/** Cartes votables (ids = server MAP_LIST) + clé texture preload BootScene map_lobby_* */
 const VOTE_MAP_DEFS = [
   {
-    id:      'dust_strike',
-    name:    'DUST STRIKE',
-    tag:     'DÉSERT · TACTIQUE',
-    bgFrom:  0x241a16,
-    bgTo:    0x5c3d30,
-    accent:  0xff4f00,
-    accentS: '#FF4F00'
+    id:       'dist2',
+    name:     'DIST2',
+    tag:      'SEARCH & DESTROY',
+    thumbKey: 'map_lobby_dist2'
   },
   {
-    id:      'ascension',
-    name:    'ASCENSION',
-    tag:     'URBAIN · VERTICAL',
-    bgFrom:  0x141414,
-    bgTo:    0x3a3a3a,
-    accent:  0xb8b8b8,
-    accentS: '#B8B8B8'
+    id:       'ascension',
+    name:     'ASCENSION',
+    tag:      'SEARCH & DESTROY',
+    thumbKey: 'map_lobby_ascension'
+  },
+  {
+    id:       'maven',
+    name:     'MAVEN',
+    tag:      'SEARCH & DESTROY',
+    thumbKey: 'map_lobby_maven'
+  },
+  {
+    id:       'chadigo',
+    name:     'CHADIGO',
+    tag:      'SEARCH & DESTROY',
+    thumbKey: 'map_lobby_chadigo'
   }
 ];
 
@@ -58,6 +65,9 @@ const BO2 = {
   fontUi:     UITheme.fontUi
 };
 
+/** Blanc pur lobby (le `white` du thème reste nacré ailleurs). */
+const LOBBY_WHITE = Palette.white;
+
 function applyShadow(obj) {
   if (obj.setShadow) obj.setShadow(2, 2, 'rgba(0,0,0,0.8)', 4);
 }
@@ -71,13 +81,19 @@ export default class LobbyScene extends Phaser.Scene {
     const { width, height } = this.cameras.main;
     this.lobbyState = { players: [], roundState: 'LOBBY', voteCounts: {}, maps: [] };
     this.mapBlocks = [];
-    this.myDisplayVote = null; // vote émis depuis le display (hôte)
+    /** Réservé si un jour le display vote ; aujourd’hui vote uniquement sur mobile (panneau cartes visuel). */
+    this.myDisplayVote = null;
     this.countdownText = null;
     this.chosenMapId = null;
     this.settingsOverlay = null;
     this.a11yOverlay = null;
     this.playerActionOverlay = null;
     this.startDeniedText = null;
+    /** Messages mobiles (affichés ici uniquement, pas sur les autres manettes) */
+    this.lobbyCommentFeed = [];
+    this._lobbyCommentLineObjs = [];
+    /** Dernier état « peut lancer » pour ne pas recâbler le bouton à chaque state_update */
+    this._lastStartCanStart = undefined;
     this.leftMenu = null;
     this.settingsState = {
       mode: 'SND',
@@ -90,6 +106,8 @@ export default class LobbyScene extends Phaser.Scene {
     this.leftZoneWidth = width * 0.30;
     this.rightZoneWidth = 350;
     this.leftZoneX = paddingLeft;
+    /** Bord gauche unique pour titre, menu et vote map (alignement visuel). */
+    this.leftAlignX = this.leftZoneX;
     this.rightZoneX = width - paddingRight - this.rightZoneWidth;
 
     const dp = loadDisplayPreferences();
@@ -104,13 +122,49 @@ export default class LobbyScene extends Phaser.Scene {
     this.drawMapVoteBlocks(width, height);
     this.drawMobileUrl(width, height);
     this.updatePlayerList();
+
+    this._onLobbyResize = (gameSize) => {
+      const w = gameSize?.width ?? this.cameras.main.width;
+      const h = gameSize?.height ?? this.cameras.main.height;
+      this._resizeLobbyBackground(w, h);
+    };
+    this.scale.off('resize', this._onLobbyResize);
+    this.scale.on('resize', this._onLobbyResize);
+    this._resizeLobbyBackground(width, height);
   }
 
   drawVignette(width, height) {
     const g = this.add.graphics().setDepth(5);
-    g.fillStyle(0x000000, 0.5);
-    g.fillRect(0, 0, width, height);
-    this.add.rectangle(width / 2, height / 2, width + 200, height + 200, 0x140a00, 0.3).setDepth(5);
+    /* Teinte chaude très légère sur la vidéo (éviter saturation orange type « filtre »). */
+    const tint = this.add.rectangle(width / 2, height / 2, width + 200, height + 200, 0x0c0a08, 0.12).setDepth(5);
+    this._vignetteGfx = g;
+    this._vignetteTint = tint;
+    this._resizeLobbyBackground(width, height);
+  }
+
+  _resizeLobbyBackground(width, height) {
+    if (this._vignetteGfx) {
+      this._vignetteGfx.clear();
+      this._vignetteGfx.fillStyle(0x000000, 0.5);
+      this._vignetteGfx.fillRect(0, 0, width, height);
+    }
+    if (this._vignetteTint) {
+      this._vignetteTint.setPosition(width / 2, height / 2);
+      this._vignetteTint.setSize(width + 200, height + 200);
+    }
+    if (this._lobbyBgVideo) {
+      this._lobbyBgVideo.setPosition(width / 2, height / 2);
+      const el = this._lobbyBgVideo.getVideo ? this._lobbyBgVideo.getVideo() : this._lobbyBgVideo.video;
+      const vw = el?.videoWidth || width;
+      const vh = el?.videoHeight || height;
+      const scale = Math.max(width / vw, height / vh);
+      this._lobbyBgVideo.setDisplaySize(vw * scale, vh * scale);
+    }
+    if (this._lobbyCommentLineObjs?.length) {
+      this._lobbyCommentLineObjs.forEach((line, i) => {
+        line.setPosition(width - 14, height - 20 - i * 22);
+      });
+    }
   }
 
   connectSocket(width, height) {
@@ -159,6 +213,37 @@ export default class LobbyScene extends Phaser.Scene {
       const req = data?.required ?? 0;
       this.showStartDenied(`JOUEURS PRÊTS: ${r}/${req} — TOUS DOIVENT ÊTRE PRÊTS`);
     });
+
+    this.socket.off('player_comment');
+    this.socket.on('player_comment', ({ name, text }) => {
+      const n = sanitizeHudText(String(name ?? ''), 28);
+      const t = sanitizeHudText(String(text ?? ''), 72);
+      if (!t) return;
+      this.lobbyCommentFeed.unshift({ name: n, text: t });
+      if (this.lobbyCommentFeed.length > 5) this.lobbyCommentFeed.pop();
+      this.refreshLobbyCommentFeed();
+    });
+  }
+
+  refreshLobbyCommentFeed() {
+    const { width, height } = this.cameras.main;
+    if (!this._lobbyCommentLineObjs.length) {
+      for (let i = 0; i < 5; i++) {
+        const line = this.add.text(width - 14, height - 20 - i * 22, '', {
+          fontSize: '14px',
+          fontFamily: BO2.fontUi,
+          color: LOBBY_WHITE,
+          stroke: '#000000',
+          strokeThickness: 3
+        }).setOrigin(1, 1).setDepth(92);
+        applyShadow(line);
+        this._lobbyCommentLineObjs.push(line);
+      }
+    }
+    this._lobbyCommentLineObjs.forEach((line, i) => {
+      const e = this.lobbyCommentFeed[i];
+      line.setText(e ? `${e.name}: ${e.text}` : '');
+    });
   }
 
   showStartDenied(msg) {
@@ -167,7 +252,7 @@ export default class LobbyScene extends Phaser.Scene {
       this.startDeniedText = this.add.text(width / 2, 112, '', {
         fontSize: '20px',
         fontFamily: BO2.fontUi,
-        color: BO2.orange
+        color: LOBBY_WHITE
       }).setOrigin(0.5, 0.5).setDepth(90);
       applyShadow(this.startDeniedText);
     }
@@ -192,6 +277,7 @@ export default class LobbyScene extends Phaser.Scene {
     this.socket.off('countdown');
     this.socket.off('map_chosen');
     this.socket.off('game_starting');
+    this.socket.off('player_comment');
     try {
       this.scene.start('GameScene');
     } catch (err) {
@@ -233,6 +319,7 @@ export default class LobbyScene extends Phaser.Scene {
     const videoKey = this.registry.get('lobbyVideoKey');
     if (videoKey && this.cache.video.exists(videoKey)) {
       const vid = this.add.video(width / 2, height / 2, videoKey).setDepth(-1);
+      this._lobbyBgVideo = vid;
       vid.setMute(true);
       vid.on(Phaser.GameObjects.Events.VIDEO_CREATED, (video, vw, vh) => {
         setVideoCover(video, vw, vh);
@@ -260,6 +347,7 @@ export default class LobbyScene extends Phaser.Scene {
     const videoUrl = this.registry.get('lobbyVideoUrl');
     if (videoUrl) {
       const vid = this.add.video(width / 2, height / 2).setDepth(-1);
+      this._lobbyBgVideo = vid;
       vid.setMute(true);
       vid.on(Phaser.GameObjects.Events.VIDEO_CREATED, (video, vw, vh) => {
         setVideoCover(video, vw, vh);
@@ -290,36 +378,48 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   drawTitle(width, height) {
-    const x = this.leftZoneX;
+    const x = this.leftAlignX;
     const y = 48;
-    const t1 = this.add.text(x, y, 'ZERO STRIKE', {
-      fontSize: '52px',
-      fontFamily: BO2.fontTitle,
-      color: BO2.white
-    }).setOrigin(0, 0).setDepth(10);
-    applyShadow(t1);
+    const titleFont = { fontSize: '52px', fontFamily: BO2.fontTitle };
 
-    // Dégradé blanc -> bronze (#B85C3E) sur le titre (CanvasGradient)
+    // Même ligne, même taille : « ZERO STRIKE / » + « CODE … » (code mis à jour via state_update)
+    const prefixStr = 'ZERO STRIKE / ';
+    const tPrefix = this.add.text(x, y, prefixStr, {
+      ...titleFont,
+      color: LOBBY_WHITE
+    }).setOrigin(0, 0).setDepth(10);
+    applyShadow(tPrefix);
+
+    // Dégradé uniquement sur le préfixe (le code reste blanc franc)
     try {
-      const ctx = t1.context;
+      const ctx = tPrefix.context;
       if (ctx && typeof ctx.createLinearGradient === 'function') {
-        const g = ctx.createLinearGradient(0, 0, Math.max(1, t1.width), 0);
-        g.addColorStop(0, BO2.white);
-        g.addColorStop(0.4, '#B85C3E');
-        g.addColorStop(1, '#B85C3E');
-        t1.setFill(g);
-        t1.updateText();
+        const g = ctx.createLinearGradient(0, 0, Math.max(1, tPrefix.width), 0);
+        g.addColorStop(0, LOBBY_WHITE);
+        g.addColorStop(0.18, '#FFF6F0');
+        g.addColorStop(0.42, '#FFC9A8');
+        g.addColorStop(0.68, Palette.orangeVivid);
+        g.addColorStop(1, Palette.orangeBurnt);
+        tPrefix.setFill(g);
+        tPrefix.updateText();
       }
     } catch {
-      // fallback silencieux: blanc
-      t1.setColor(BO2.white);
+      tPrefix.setColor(LOBBY_WHITE);
     }
+
+    this._lobbyTitlePrefix = tPrefix;
+    this.lobbyRoomCodeText = this.add.text(x + tPrefix.width, y, 'CODE ···', {
+      ...titleFont,
+      color: LOBBY_WHITE
+    }).setOrigin(0, 0).setDepth(10);
+    applyShadow(this.lobbyRoomCodeText);
   }
 
   drawLeftMenu(width, height) {
-    const leftX = this.leftZoneX;
+    const ax = this.leftAlignX;
     const gap = 12;
     const triSize = 8;
+    const triX = ax - triSize - gap;
     let y = 140;
 
     const items = [
@@ -334,15 +434,18 @@ export default class LobbyScene extends Phaser.Scene {
       const tri = this.add.graphics().setDepth(11);
       tri.fillStyle(BO2.orangeHex, 1);
       tri.fillTriangle(0, -4, triSize, -4, triSize / 2, 4);
-      tri.setPosition(leftX, y).setVisible(false);
-      const text = this.add.text(leftX + triSize + gap, y, item.label, {
+      tri.setPosition(triX, y).setVisible(false);
+      const text = this.add.text(ax, y, item.label, {
         fontSize: '32px',
         fontFamily: BO2.fontUi,
-        color: BO2.gray
+        color: LOBBY_WHITE
       }).setOrigin(0, 0.5).setDepth(11);
       applyShadow(text);
 
-      const zone = this.add.rectangle(leftX, y, this.leftZoneWidth, 40, 0x000000, 0)
+      // Hitbox = triangle + libellé (+ petite marge), pas toute la colonne gauche
+      const zonePadR = 14;
+      const zoneW = (ax - triX) + text.width + zonePadR;
+      const zone = this.add.rectangle(triX, y, zoneW, 40, 0x000000, 0)
         .setOrigin(0, 0.5)
         .setInteractive({ useHandCursor: true })
         .setDepth(10);
@@ -352,7 +455,7 @@ export default class LobbyScene extends Phaser.Scene {
       });
       zone.on('pointerout', () => {
         tri.setVisible(false);
-        text.setColor(BO2.gray);
+        text.setColor(LOBBY_WHITE);
       });
       if (item.action) zone.on('pointerdown', item.action);
       this.leftMenu[item.key] = { tri, text, zone };
@@ -376,7 +479,7 @@ export default class LobbyScene extends Phaser.Scene {
     const title = this.add.text(0, -128, 'AFFICHAGE & AUDIO', {
       fontSize: '26px',
       fontFamily: BO2.fontUi,
-      color: BO2.white
+      color: LOBBY_WHITE
     }).setOrigin(0.5, 0.5);
     applyShadow(title);
     container.add(title);
@@ -397,7 +500,7 @@ export default class LobbyScene extends Phaser.Scene {
     const cbLabel = this.add.text(-175, cbY, 'Réduire flashs, particules et secousses', {
       fontSize: '16px',
       fontFamily: BO2.fontUi,
-      color: BO2.text
+      color: LOBBY_WHITE
     }).setOrigin(0, 0.5);
     applyShadow(cbLabel);
     container.add([cb, cbMark, cbLabel]);
@@ -418,7 +521,7 @@ export default class LobbyScene extends Phaser.Scene {
     const cbRLabel = this.add.text(-175, roomY, 'Mode salle (vidéoprojecteur) — vignette légère, sans assombrissement MULTIPLY', {
       fontSize: '14px',
       fontFamily: BO2.fontUi,
-      color: BO2.text,
+      color: LOBBY_WHITE,
       wordWrap: { width: 360 }
     }).setOrigin(0, 0.5);
     applyShadow(cbRLabel);
@@ -431,13 +534,13 @@ export default class LobbyScene extends Phaser.Scene {
     const volHint = this.add.text(0, 18, 'Volume effets sonores', {
       fontSize: '15px',
       fontFamily: BO2.fontUi,
-      color: BO2.gray
+      color: LOBBY_WHITE
     }).setOrigin(0.5, 0.5);
     applyShadow(volHint);
     const volText = this.add.text(0, 82, `${Math.round(vol * 100)} %`, {
       fontSize: '20px',
       fontFamily: BO2.fontUi,
-      color: BO2.white
+      color: LOBBY_WHITE
     }).setOrigin(0.5, 0.5);
     applyShadow(volText);
     container.add([volHint, bar, fill, volText]);
@@ -462,7 +565,7 @@ export default class LobbyScene extends Phaser.Scene {
       const btnText = this.add.text(offsetX, btnY, label, {
         fontSize: '17px',
         fontFamily: BO2.fontUi,
-        color: BO2.white
+        color: LOBBY_WHITE
       }).setOrigin(0.5, 0.5);
       applyShadow(btnText);
       btnBg.setInteractive({ useHandCursor: true });
@@ -504,12 +607,12 @@ export default class LobbyScene extends Phaser.Scene {
     const title = this.add.text(0, -h / 2 + 22, 'PARAMÈTRES DE PARTIE', {
       fontSize: '24px',
       fontFamily: BO2.fontUi,
-      color: BO2.white
+      color: LOBBY_WHITE
     }).setOrigin(0.5, 0.5);
     applyShadow(title);
     container.add(title);
 
-    const labelConfig = { fontSize: '16px', fontFamily: BO2.fontUi, color: BO2.text };
+    const labelConfig = { fontSize: '16px', fontFamily: BO2.fontUi, color: LOBBY_WHITE };
     const inputBgColor = 0x111111;
     const presetDefs = [
       { id: 'FUN', label: 'FUN' },
@@ -572,7 +675,7 @@ export default class LobbyScene extends Phaser.Scene {
       const t = this.add.text(cx, fy, sym, {
         fontSize: '16px',
         fontFamily: BO2.fontUi,
-        color: BO2.white
+        color: LOBBY_WHITE
       }).setOrigin(0.5, 0.5);
       applyShadow(t);
       btnBg.setInteractive({ useHandCursor: true });
@@ -606,7 +709,7 @@ export default class LobbyScene extends Phaser.Scene {
       const text = this.add.text(box.x, box.y, String(this.settingsState[f.key]), {
         fontSize: '15px',
         fontFamily: BO2.fontUi,
-        color: BO2.white
+        color: LOBBY_WHITE
       }).setOrigin(0.5, 0.5);
       applyShadow(text);
       container.add(text);
@@ -651,7 +754,7 @@ export default class LobbyScene extends Phaser.Scene {
     const modeLabel = this.add.text(-w / 2 + 16, -h / 2 + 52, 'Mode jeu', {
       fontSize: '14px',
       fontFamily: BO2.fontUi,
-      color: BO2.gray
+      color: LOBBY_WHITE
     }).setOrigin(0, 0.5);
     applyShadow(modeLabel);
     container.add(modeLabel);
@@ -670,7 +773,7 @@ export default class LobbyScene extends Phaser.Scene {
       const btnText = this.add.text(bx, by, md.label, {
         fontSize: '13px',
         fontFamily: BO2.fontUi,
-        color: BO2.white
+        color: LOBBY_WHITE
       }).setOrigin(0.5, 0.5);
       applyShadow(btnText);
       btnBg.setInteractive({ useHandCursor: true });
@@ -692,7 +795,7 @@ export default class LobbyScene extends Phaser.Scene {
     const presetLabel = this.add.text(-w / 2 + 16, -h / 2 + 88, 'Profil', {
       fontSize: '14px',
       fontFamily: BO2.fontUi,
-      color: BO2.gray
+      color: LOBBY_WHITE
     }).setOrigin(0, 0.5);
     applyShadow(presetLabel);
     container.add(presetLabel);
@@ -711,7 +814,7 @@ export default class LobbyScene extends Phaser.Scene {
       const btnText = this.add.text(bx, by, pd.label, {
         fontSize: '13px',
         fontFamily: BO2.fontUi,
-        color: BO2.white
+        color: LOBBY_WHITE
       }).setOrigin(0.5, 0.5);
       applyShadow(btnText);
       btnBg.setInteractive({ useHandCursor: true });
@@ -741,7 +844,7 @@ export default class LobbyScene extends Phaser.Scene {
       const btnText = this.add.text(offsetX, btnY, label, {
         fontSize: '18px',
         fontFamily: BO2.fontUi,
-        color: BO2.white
+        color: LOBBY_WHITE
       }).setOrigin(0.5, 0.5);
       applyShadow(btnText);
       btnBg.setInteractive({ useHandCursor: true });
@@ -786,7 +889,7 @@ export default class LobbyScene extends Phaser.Scene {
     this.playerListTitle = this.add.text(listX, listY, '0 Joueurs (40 Max)', {
       fontSize: '22px',
       fontFamily: BO2.fontUi,
-      color: BO2.white
+      color: LOBBY_WHITE
     }).setDepth(10);
     applyShadow(this.playerListTitle);
 
@@ -819,7 +922,10 @@ export default class LobbyScene extends Phaser.Scene {
     const ready = requiredPlayers.filter(p => p && p.isReady).length;
     const canStart = state.roundState === 'LOBBY' && players.length >= 2 && ready >= required;
  
-    this.playerListTitle.setText(`${players.length} Joueurs (40 Max)  —  PRÊTS: ${ready}/${required}`);
+    this.playerListTitle.setText(
+      `${players.length} Joueurs (40 Max)  —  PRÊTS: ${ready}/${required}` +
+      (canStart ? '  —  Cliquez LANCER LA PARTIE' : '')
+    );
     this.refreshStartButton(canStart);
 
     this.playerListContainer.removeAll(true);
@@ -844,18 +950,18 @@ export default class LobbyScene extends Phaser.Scene {
     for (let i = 0; i < rowCount; i++) {
       const y = i * rowHeight;
       const g = this.add.graphics();
-      g.fillStyle(Palette.orangeBurntHex, 0.16);
+      g.fillStyle(Palette.orangeBurntHex, 0.07);
       g.fillRect(0, y, listW, rowHeight);
-      g.fillStyle(Palette.terracottaHex, 0.1);
+      g.fillStyle(0x2a2826, 0.35);
       g.fillRect(0, y, listW, rowHeight);
-      g.lineStyle(1, BO2.orangeHex, 0.12);
+      g.lineStyle(1, 0x555555, 0.2);
       g.lineBetween(0, y + rowHeight, listW, y + rowHeight);
       this.playerListContainer.add(g);
 
       const p = players[i];
       if (p) {
         const isHost = state.hostId ? p.id === state.hostId : i === 0;
-        const nameColor = isHost ? BO2.orange : BO2.white;
+        const nameColor = isHost ? BO2.orange : LOBBY_WHITE;
         const label = (p.team === 'ATT' ? 'ATT' : (p.team === 'DEF' ? 'DEF' : ''));
         const name = (p.name || 'Joueur').toUpperCase();
         const leftText = label ? `[${label}] ` : '';
@@ -873,7 +979,7 @@ export default class LobbyScene extends Phaser.Scene {
         const leftPart = this.add.text(8, y + rowHeight / 2, leftText, {
           fontSize: '16px',
           fontFamily: BO2.fontUi,
-          color: BO2.gray
+          color: LOBBY_WHITE
         }).setOrigin(0, 0.5);
         applyShadow(leftPart);
         // Décalage après le point
@@ -887,7 +993,7 @@ export default class LobbyScene extends Phaser.Scene {
         const scorePart = this.add.text(listW - 8, y + rowHeight / 2, score, {
           fontSize: '16px',
           fontFamily: BO2.fontUi,
-          color: BO2.gray
+          color: LOBBY_WHITE
         }).setOrigin(1, 0.5);
         applyShadow(scorePart);
 
@@ -909,10 +1015,28 @@ export default class LobbyScene extends Phaser.Scene {
     const item = this.leftMenu?.start;
     if (!item) return;
     const enabled = !!canStart;
-    item.text.setColor(enabled ? BO2.gray : '#555555');
-    // empêcher pointerdown quand disabled
-    item.zone.removeAllListeners('pointerdown');
-    if (enabled) item.zone.on('pointerdown', () => this.startGame());
+    // Ne pas recâbler à chaque tick serveur : sinon survol / triangle clignotent ou se réinitialisent.
+    if (this._lastStartCanStart === enabled) return;
+    this._lastStartCanStart = enabled;
+
+    // Réinitialiser complètement : sinon pointerover/out restent actifs quand désactivé
+    // et forcent l’orange au survol par-dessus le gris « impossible ».
+    item.zone.removeAllListeners();
+    item.zone.disableInteractive();
+    item.tri.setVisible(false);
+    item.text.setColor(enabled ? LOBBY_WHITE : '#666666');
+    if (!enabled) return;
+
+    item.zone.setInteractive({ useHandCursor: true });
+    item.zone.on('pointerover', () => {
+      item.tri.setVisible(true);
+      item.text.setColor(BO2.orange);
+    });
+    item.zone.on('pointerout', () => {
+      item.tri.setVisible(false);
+      item.text.setColor(LOBBY_WHITE);
+    });
+    item.zone.on('pointerdown', () => this.startGame());
   }
 
   openPlayerActions(player) {
@@ -934,7 +1058,7 @@ export default class LobbyScene extends Phaser.Scene {
     const title = this.add.text(0, -54, (player.name || 'Joueur').toUpperCase(), {
       fontSize: '18px',
       fontFamily: BO2.fontUi,
-      color: BO2.white
+      color: LOBBY_WHITE
     }).setOrigin(0.5, 0.5);
     applyShadow(title);
     container.add(title);
@@ -959,7 +1083,7 @@ export default class LobbyScene extends Phaser.Scene {
       this.playerActionOverlay = null;
     });
 
-    mkBtn('ANNULER', 44, BO2.gray, () => {
+    mkBtn('ANNULER', 44, LOBBY_WHITE, () => {
       container.destroy(true);
       this.playerActionOverlay = null;
     });
@@ -975,8 +1099,9 @@ export default class LobbyScene extends Phaser.Scene {
     const BOT = 42;
     const panelW = Math.min(Math.max(300, this.leftZoneWidth), 440);
     const innerW = panelW;
-    const panelH = PAD + HEADER_H + 3 * ROW_H;
-    const sx = this.leftZoneX;
+    const mapRowCount = VOTE_MAP_DEFS.length;
+    const panelH = PAD + HEADER_H + (mapRowCount + 1) * ROW_H;
+    const sx = this.leftAlignX;
     const sy = height - panelH - BOT;
 
     const back = this.add.graphics().setDepth(48);
@@ -984,22 +1109,27 @@ export default class LobbyScene extends Phaser.Scene {
     back.fillRect(sx, sy, panelW, panelH);
 
     const headerY = sy + PAD + HEADER_H / 2;
-    this.voteCountdownText = this.add.text(sx + 8, headerY, 'TEMPS RESTANT: —', {
+    this.voteCountdownText = this.add.text(sx, headerY, 'TEMPS RESTANT: —', {
       fontSize: '14px',
       fontFamily: BO2.fontUi,
-      color: BO2.white,
+      color: LOBBY_WHITE,
       letterSpacing: 1
     }).setOrigin(0, 0.5).setDepth(50);
 
     let rowY = sy + PAD + HEADER_H;
-    this._drawBo2MapVoteRow(VOTE_MAP_DEFS[0], {
-      rowLabel: 'NEXT', x: sx, y: rowY, w: innerW, h: ROW_H, showDivider: true
-    });
-    rowY += ROW_H;
-    this._drawBo2MapVoteRow(VOTE_MAP_DEFS[1], {
-      rowLabel: 'PREV', x: sx, y: rowY, w: innerW, h: ROW_H, showDivider: true
-    });
-    rowY += ROW_H;
+    for (let i = 0; i < mapRowCount; i++) {
+      const def = VOTE_MAP_DEFS[i];
+      const rowLabel = String(i + 1).padStart(2, '0');
+      this._drawBo2MapVoteRow(def, {
+        rowLabel,
+        x: sx,
+        y: rowY,
+        w: innerW,
+        h: ROW_H,
+        showDivider: true
+      });
+      rowY += ROW_H;
+    }
     this._drawBo2RandomVoteRow({
       x: sx, y: rowY, w: innerW, h: ROW_H, showDivider: false
     });
@@ -1014,14 +1144,18 @@ export default class LobbyScene extends Phaser.Scene {
   _drawBo2MapVoteRow(def, { rowLabel, x, y, w, h, showDivider }) {
     const SQ = 30;
     const depth = 50;
-    const thumbKey = `map_thumb_${def.id === 'dust_strike' ? 'dust' : def.id}`;
 
-    let rowImage = null;
-    if (this.textures.exists(thumbKey)) {
-      rowImage = this.add.image(x + w / 2, y + h / 2, thumbKey).setDepth(depth - 1);
-      const scale = Math.max(w / rowImage.width, h / rowImage.height);
-      rowImage.setScale(scale);
-      rowImage.setAlpha(0.42);
+    let rowThumb = null;
+    if (def.thumbKey && this.textures.exists(def.thumbKey)) {
+      rowThumb = this.add.image(x + w / 2, y + h / 2, def.thumbKey).setDepth(depth - 2);
+      const scale = Math.max(w / rowThumb.width, h / rowThumb.height);
+      rowThumb.setScale(scale);
+      const maskG = this.add.graphics().setDepth(depth - 3);
+      maskG.fillStyle(0xffffff);
+      maskG.fillRect(x, y, w, h);
+      maskG.setVisible(false);
+      rowThumb.setMask(maskG.createGeometryMask());
+      rowThumb.setAlpha(0.78);
     }
 
     const g = this.add.graphics().setDepth(depth);
@@ -1037,27 +1171,27 @@ export default class LobbyScene extends Phaser.Scene {
     const voteText = this.add.text(boxLeft + SQ / 2, ny, '0', {
       fontSize: '16px',
       fontFamily: BO2.fontTitle,
-      color: BO2.white
+      color: LOBBY_WHITE
     }).setOrigin(0.5, 0.5).setDepth(depth + 2);
 
     this.add.text(boxLeft + SQ + 10, ny, rowLabel, {
       fontSize: '15px',
       fontFamily: BO2.fontTitle,
-      color: BO2.white,
+      color: LOBBY_WHITE,
       fontStyle: 'bold'
     }).setOrigin(0, 0.5).setDepth(depth + 2);
 
     const nameText = this.add.text(x + w - 10, y + h / 2 - 9, def.name, {
       fontSize: '17px',
       fontFamily: BO2.fontTitle,
-      color: BO2.white,
+      color: LOBBY_WHITE,
       fontStyle: 'bold'
     }).setOrigin(1, 0.5).setDepth(depth + 2);
 
     const tagText = this.add.text(x + w - 10, y + h / 2 + 11, def.tag.toUpperCase(), {
       fontSize: '10px',
       fontFamily: BO2.fontUi,
-      color: '#c8c8c8',
+      color: LOBBY_WHITE,
       letterSpacing: 0.5
     }).setOrigin(1, 0.5).setDepth(depth + 2);
 
@@ -1069,21 +1203,13 @@ export default class LobbyScene extends Phaser.Scene {
 
     const leadingBorder = this.add.graphics().setDepth(depth + 2);
 
-    const hitZone = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x000000, 0)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(depth + 4);
-    hitZone.on('pointerdown', () => {
-      if (this.socket?.connected) {
-        this.socket.emit('vote_map', { mapId: def.id });
-        this.myDisplayVote = def.id;
-        this.refreshMapBlockSelection();
-      }
-    });
+    /* Pas de clic sur le display : le vote se fait sur les mobiles. */
 
     this.mapBlocks.push({
       mapId: def.id,
       bg: g,
-      rowImage,
+      rowThumb,
+      rowImage: null,
       nameText,
       tagText,
       voteText,
@@ -1107,7 +1233,7 @@ export default class LobbyScene extends Phaser.Scene {
     const depth = 50;
 
     const g = this.add.graphics().setDepth(depth);
-    g.fillGradientStyle(0x1a1512, 0x1a1512, 0x2a2218, 0x2a2218, 1, 1, 1, 1);
+    g.fillGradientStyle(0x121416, 0x121416, 0x1c1e22, 0x1c1e22, 1, 1, 1, 1);
     g.fillRect(x, y, w, h);
     g.fillStyle(0x000000, 0.25);
     g.fillRect(x, y, w, h);
@@ -1121,27 +1247,27 @@ export default class LobbyScene extends Phaser.Scene {
     const voteText = this.add.text(boxLeft + SQ / 2, ny, '0', {
       fontSize: '16px',
       fontFamily: BO2.fontTitle,
-      color: BO2.white
+      color: LOBBY_WHITE
     }).setOrigin(0.5, 0.5).setDepth(depth + 2);
 
     this.add.text(boxLeft + SQ + 10, ny, 'RANDOM', {
       fontSize: '15px',
       fontFamily: BO2.fontTitle,
-      color: BO2.white,
+      color: LOBBY_WHITE,
       fontStyle: 'bold'
     }).setOrigin(0, 0.5).setDepth(depth + 2);
 
     const nameText = this.add.text(x + w - 10, y + h / 2 - 9, 'MAP CLASSIFIED', {
       fontSize: '17px',
       fontFamily: BO2.fontTitle,
-      color: BO2.white,
+      color: LOBBY_WHITE,
       fontStyle: 'bold'
     }).setOrigin(1, 0.5).setDepth(depth + 2);
 
     const tagText = this.add.text(x + w - 10, y + h / 2 + 11, 'MODE CLASSIFIED', {
       fontSize: '10px',
       fontFamily: BO2.fontUi,
-      color: '#c8c8c8',
+      color: LOBBY_WHITE,
       letterSpacing: 0.5
     }).setOrigin(1, 0.5).setDepth(depth + 2);
 
@@ -1153,16 +1279,7 @@ export default class LobbyScene extends Phaser.Scene {
 
     const leadingBorder = this.add.graphics().setDepth(depth + 2);
 
-    const hitZone = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x000000, 0)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(depth + 4);
-    hitZone.on('pointerdown', () => {
-      if (this.socket?.connected) {
-        this.socket.emit('vote_map', { mapId: 'random' });
-        this.myDisplayVote = 'random';
-        this.refreshMapBlockSelection();
-      }
-    });
+    /* Pas de clic sur le display (ligne RANDOM = lecture seule). */
 
     this.mapBlocks.push({
       mapId: 'random',
@@ -1218,21 +1335,25 @@ export default class LobbyScene extends Phaser.Scene {
       const isLeading = block.mapId === leadingId && maxVotes > 0;
       const isMyVote  = block.mapId === this.myDisplayVote;
 
-      // Lisibilité type BO2 : blancs / gris, sans orange
-      let titleCol = '#a8a8a8';
-      let subCol = '#7a7a7a';
+      // Texte bien lisible : blanc franc quand actif / en tête, léger gris sinon (pas « boue »)
+      let titleCol = '#D8D8D8';
+      let subCol = '#C0C0C0';
       if (isChosen || isLeading) {
-        titleCol = '#ffffff';
-        subCol = '#d0d0d0';
+        titleCol = LOBBY_WHITE;
+        subCol = '#F2F2F2';
       } else if (isMyVote) {
-        titleCol = '#e8e8e8';
-        subCol = '#b0b0b0';
+        titleCol = '#F5F5F5';
+        subCol = '#E0E0E0';
       }
       block.nameText.setColor(titleCol);
       if (block.tagText) block.tagText.setColor(subCol);
 
-      if (block.bg) block.bg.setAlpha(isLeading ? 0.38 : 0.52);
-      if (block.rowImage) block.rowImage.setAlpha(isLeading ? 0.52 : 0.38);
+      if (block.bg) block.bg.setAlpha(isLeading ? 0.32 : 0.52);
+      if (block.rowThumb) {
+        block.rowThumb.setAlpha(
+          isLeading ? 1 : isMyVote ? 0.92 : isChosen ? 0.88 : 0.78
+        );
+      }
 
       if (block.leadingBorder) {
         block.leadingBorder.clear();
@@ -1274,7 +1395,7 @@ export default class LobbyScene extends Phaser.Scene {
    */
   syncLobbyRoomJoin(roomCode, width, height) {
     if (!roomCode || !this.lobbyRoomCodeText) return;
-    this.lobbyRoomCodeText.setText(`CODE  ${roomCode}`);
+    this.lobbyRoomCodeText.setText(`CODE ${roomCode}`);
     if (roomCode === this._lastLobbyQrRoom) return;
     this._lastLobbyQrRoom = roomCode;
 
@@ -1322,60 +1443,31 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   drawMobileUrl(width, height) {
-    /* Cadre QR en bas d’écran ; code + QR fournis après le premier state_update serveur. */
+    /* QR en bas d’écran + cadre discret (contenu généré après state_update). */
     const bottomMargin = 36;
     const qrDisplay = 168;
-    const cardPad = 14;
-    const cardW = qrDisplay + cardPad * 2;
-    const cardH = qrDisplay + cardPad * 2;
-    const cardCenterY = height - bottomMargin - cardH / 2;
-    const qrCenterY = cardCenterY;
-    const cardTop = cardCenterY - cardH / 2;
-    const gapHintAboveCard = 14;
-    const hintY = cardTop - gapHintAboveCard;
-    const codeY = hintY - 22;
-    const titleY = codeY - 30;
+    const qrCenterY = height - bottomMargin - qrDisplay / 2;
+    const qrPad = 10;
+    const frameW = qrDisplay + qrPad * 2;
+    const frameH = qrDisplay + qrPad * 2;
+    const frameX = width / 2 - frameW / 2;
+    const frameY = qrCenterY - frameH / 2;
 
     this._lobbyQrDisplaySize = qrDisplay;
     this._lobbyQrCenterY = qrCenterY;
     this._lastLobbyQrRoom = null;
 
-    const title = this.add.text(width / 2, titleY, 'REJOINDRE LA PARTIE', {
-      fontSize: '19px',
-      fontFamily: BO2.fontUi,
-      color: BO2.orange
-    }).setOrigin(0.5, 1).setDepth(11);
-    applyShadow(title);
-
-    this.lobbyRoomCodeText = this.add.text(width / 2, codeY, 'CODE  ···', {
-      fontSize: '22px',
-      fontFamily: BO2.fontUi,
-      color: BO2.white,
-      letterSpacing: 6
-    }).setOrigin(0.5, 1).setDepth(11);
-    applyShadow(this.lobbyRoomCodeText);
-
-    const hint = this.add.text(width / 2, hintY, 'Scannez le QR ou ouvrez la manette et saisissez le code.', {
-      fontSize: '12px',
-      fontFamily: BO2.fontUi,
-      color: BO2.gray,
-      align: 'center',
-      wordWrap: { width: Math.min(480, width - 100) }
-    }).setOrigin(0.5, 1).setDepth(11);
-    applyShadow(hint);
-
-    const cardX = width / 2 - cardW / 2;
-    const cardY = cardTop;
-    const cardGfx = this.add.graphics().setDepth(9);
-    cardGfx.fillStyle(0x06060c, 0.92);
-    cardGfx.fillRoundedRect(cardX, cardY, cardW, cardH, 14);
-    cardGfx.lineStyle(2, BO2.orangeHex, 0.55);
-    cardGfx.strokeRoundedRect(cardX, cardY, cardW, cardH, 14);
+    const qrFrame = this.add.graphics().setDepth(9);
+    qrFrame.fillStyle(0x000000, 0.35);
+    qrFrame.fillRoundedRect(frameX, frameY, frameW, frameH, 10);
+    qrFrame.lineStyle(1, 0xffffff, 0.4);
+    qrFrame.strokeRoundedRect(frameX + 0.5, frameY + 0.5, frameW - 1, frameH - 1, 10);
+    this.lobbyQrFrame = qrFrame;
 
     this.lobbyQrPlaceholder = this.add.text(width / 2, qrCenterY, 'QR…', {
       fontSize: '14px',
       fontFamily: BO2.fontUi,
-      color: BO2.gray
+      color: LOBBY_WHITE
     }).setOrigin(0.5, 0.5).setDepth(10);
 
     if (this.lobbyState?.roomCode) {
@@ -1422,7 +1514,7 @@ export default class LobbyScene extends Phaser.Scene {
     const title = this.add.text(panelX, panelY - panelH / 2 + 28, 'CLASSEMENT', {
       fontSize: '26px',
       fontFamily: BO2.fontTitle,
-      color: BO2.orange
+      color: LOBBY_WHITE
     }).setOrigin(0.5).setDepth(102);
     applyShadow(title);
 
@@ -1430,14 +1522,14 @@ export default class LobbyScene extends Phaser.Scene {
       'RANG  NOM              K    D    K/D    V    L   PLANT DEFUSE  WIN%', {
       fontSize: '13px',
       fontFamily: BO2.fontUi,
-      color: BO2.gray
+      color: LOBBY_WHITE
     }).setOrigin(0, 0).setDepth(102);
     applyShadow(header);
 
     const loadingText = this.add.text(panelX, panelY, 'CHARGEMENT...', {
       fontSize: '16px',
       fontFamily: BO2.fontUi,
-      color: BO2.gray
+      color: LOBBY_WHITE
     }).setOrigin(0.5).setDepth(102);
     applyShadow(loadingText);
 
@@ -1484,7 +1576,7 @@ export default class LobbyScene extends Phaser.Scene {
         const emptyT = this.add.text(0, 0, 'AUCUNE STATISTIQUE ENREGISTRÉE.', {
           fontSize: '14px',
           fontFamily: BO2.fontUi,
-          color: BO2.gray
+          color: LOBBY_WHITE
         });
         applyShadow(emptyT);
         rowsContainer.add(emptyT);
@@ -1509,7 +1601,8 @@ export default class LobbyScene extends Phaser.Scene {
           {
             fontSize: '13px',
             fontFamily: BO2.fontUi,
-            color: i < 3 ? BO2.orange : BO2.white
+            color: LOBBY_WHITE,
+            fontStyle: i < 3 ? 'bold' : 'normal'
           }
         ).setOrigin(0, 0);
         applyShadow(line);

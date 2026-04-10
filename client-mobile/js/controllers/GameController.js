@@ -3,7 +3,6 @@
  * Reçoit game_phase, ui_update, context_update et envoie input_move, input_aim, input_action, shop_buy
  */
 import nipplejs from 'nipplejs';
-import { getCommentBarInCombat } from '../../utils/mobilePreferences.js';
 import { setupDisconnectOverlay } from './connectionUi.js';
 import { getStoredSession, saveSession, clearStoredSession } from '../../utils/session.js';
 
@@ -117,18 +116,19 @@ const _joinScreen  = document.getElementById('join-screen');
 const _gameScreen  = document.getElementById('game-screen');
 const _joinStatusEl = document.getElementById('join-status');
 
-// Cartes de vote de map hardcodées dans le HTML
-const mapCardDust      = document.querySelector('.map-card.map-dust');
-const mapCardAscension = document.querySelector('.map-card.map-ascension');
-const mapCardRandom    = document.querySelector('.map-card.map-random');
-const voteCountDust      = document.getElementById('vote-count-dust');
-const voteCountAscension = document.getElementById('vote-count-ascension');
-const voteCountRandom    = document.getElementById('vote-count-random');
+/** Ordre des cartes lobby (ids = serveur MAP_LIST + random) */
+const MAP_VOTE_IDS = ['dist2', 'ascension', 'maven', 'chadigo', 'random'];
+
+function getLobbyMapVoteCards() {
+  return document.querySelectorAll('#mobile-lobby .map-vote-list .map-card[data-mapid]');
+}
 
 let isHost = false;
 let currentRoundState = 'LOBBY';
 let myHeroId = null;
 let myMapVote = null; // mapId pour lequel ce joueur a voté
+/** Derniers compteurs reçus du serveur (pour rafraîchir l’UI sans tout remettre à 0 au tap) */
+let _lobbyVoteCountsCache = {};
 
 // Héros avec pouvoir B défini
 const HEROES_WITH_B_POWER = new Set(['gojo', 'jotaro', 'itachi', 'goku', 'killua', 'luffy', 'naruto', 'dio', 'sukuna', 'toji', 'megumi', 'mahito', 'jogo', 'hakari', 'higuruma', 'yuta', 'tanjiro', 'zoro', 'ichigo']);
@@ -314,26 +314,30 @@ function initJoysticks(socket) {
 }
 
 /** Met à jour les cartes de vote du lobby (vote actif, en tête, compteurs) */
-function syncLobbyMapCards(voteCounts = {}) {
-  const cards = [
-    { el: mapCardDust,      id: 'dust_strike', countEl: voteCountDust },
-    { el: mapCardAscension, id: 'ascension',   countEl: voteCountAscension },
-    { el: mapCardRandom,    id: 'random',      countEl: voteCountRandom }
-  ];
+function syncLobbyMapCards(voteCounts) {
+  if (voteCounts != null && typeof voteCounts === 'object') {
+    _lobbyVoteCountsCache = { ...voteCounts };
+  }
+  const counts = _lobbyVoteCountsCache;
 
-  // Trouver la carte en tête
+  const cards = MAP_VOTE_IDS.map((id) => ({
+    id,
+    el: document.querySelector(`#mobile-lobby .map-card[data-mapid="${id}"]`),
+    countEl: document.getElementById(`vote-count-${id}`)
+  }));
+
   let maxVotes = 0;
   let leadingId = null;
   cards.forEach(({ id }) => {
-    const n = voteCounts[id] ?? 0;
+    const n = counts[id] ?? 0;
     if (n > maxVotes) { maxVotes = n; leadingId = id; }
   });
 
   cards.forEach(({ el, id, countEl }) => {
     if (!el) return;
-    const n = voteCounts[id] ?? 0;
+    const n = counts[id] ?? 0;
     if (countEl) countEl.textContent = String(n);
-    el.classList.toggle('voted',   id === myMapVote);
+    el.classList.toggle('voted', id === myMapVote);
     el.classList.toggle('leading', id === leadingId && maxVotes > 0);
   });
 }
@@ -363,19 +367,6 @@ function buildShopWeapons(socket) {
     shopWeaponsEl.appendChild(btn);
   }
   refreshShopButtons();
-}
-
-const commentBarEl = document.getElementById('comment-bar');
-
-/**
- * Affiche ou masque la barre commentaire pendant ACTION_PHASE selon la préférence locale.
- * (En lobby, le masquage est géré par le CSS :has(#mobile-lobby).)
- */
-function syncCommentBarVisibility(roundState) {
-  if (!commentBarEl) return;
-  const showInCombat = getCommentBarInCombat();
-  const hideForCombat = roundState === 'ACTION_PHASE' && !showInCombat;
-  commentBarEl.classList.toggle('comment-bar--hidden-action', hideForCombat);
 }
 
 function initCommentBar(socket) {
@@ -495,35 +486,14 @@ function initButtons(socket) {
 
   buildShopWeapons(socket);
 
-  // Vote de map — petits boutons dans #vote-maps (visible pendant la partie / hors lobby)
-  const voteDust = document.getElementById('vote-dust');
-  const voteAscension = document.getElementById('vote-ascension');
-  const voteRandom = document.getElementById('vote-random');
-  const syncSmallVoteButtons = (mapId) => {
-    voteDust?.classList.toggle('selected', mapId === 'dust_strike');
-    voteAscension?.classList.toggle('selected', mapId === 'ascension');
-    voteRandom?.classList.toggle('selected', mapId === 'random');
-  };
-  const voteMap = (mapId) => (e) => {
-    e?.preventDefault();
-    socket?.emit('vote_map', { mapId });
-    myMapVote = mapId;
-    syncSmallVoteButtons(mapId);
-    syncLobbyMapCards();
-  };
-  voteDust?.addEventListener('pointerdown', voteMap('dust_strike'), { passive: false });
-  voteAscension?.addEventListener('pointerdown', voteMap('ascension'), { passive: false });
-  voteRandom?.addEventListener('pointerdown', voteMap('random'), { passive: false });
-
-  // Vote de map — grandes cartes dans le lobby
-  [mapCardDust, mapCardAscension, mapCardRandom].forEach((card) => {
-    if (!card) return;
+  // Vote de map — cartes lobby (miniatures + compteurs)
+  getLobbyMapVoteCards().forEach((card) => {
     card.addEventListener('pointerdown', (e) => {
       e?.preventDefault();
       const mapId = card.dataset.mapid;
+      if (!mapId) return;
       socket?.emit('vote_map', { mapId });
       myMapVote = mapId;
-      syncSmallVoteButtons(mapId);
       syncLobbyMapCards();
     }, { passive: false });
   });
@@ -566,7 +536,7 @@ function setupSocketListeners(socket) {
   // Mise à jour du sessionId sauvegardé (confirmé par le serveur après rejoin)
   socket.on('session_confirmed', ({ sessionId }) => {
     const saved = getStoredSession();
-    if (saved && sessionId) saveSession(sessionId, saved.name, saved.team);
+    if (saved && sessionId) saveSession(sessionId, saved.name, saved.team ?? 'LOBBY');
   });
 
   // Fin de session : display hôte parti ou partie terminée → retour à l'écran de connexion
@@ -586,7 +556,8 @@ function setupSocketListeners(socket) {
     currentRoundState = 'LOBBY';
     isHost            = false;
     myHeroId          = null;
-    myMapVote         = null;
+    myMapVote = null;
+    _lobbyVoteCountsCache = {};
     currentMoney      = 800;
     currentWeapon     = 'PISTOL';
     currentKillstreak = 0;
@@ -625,7 +596,7 @@ function setupSocketListeners(socket) {
   socket.on('connect', () => {
     const saved = getStoredSession();
     if (!saved?.sessionId) return;
-    socket.emit('join_game', { name: saved.name, team: saved.team, sessionId: saved.sessionId });
+    socket.emit('join_game', { name: saved.name, sessionId: saved.sessionId });
   });
 
   // ── Kill confirmation ────────────────────────────────────────────────────────
@@ -674,7 +645,8 @@ function setupSocketListeners(socket) {
   const matchEndScoresEl   = document.getElementById('match-end-scores');
   const matchEndBodyEl     = document.getElementById('match-end-body');
   socket.on('match_end', ({ winner, scores, scoreboard } = {}) => {
-    const isMyTeam = winner === (getStoredSession()?.team === 'ATT' ? 'ATT' : 'DEF');
+    const myT = getStoredSession()?.team;
+    const isMyTeam = (myT === 'ATT' || myT === 'DEF') && winner === myT;
     if (isMyTeam) _audio.victory(); else _audio.defeat();
     if (matchEndResultEl) {
       const label = winner === 'DEF' ? '🛡 VICTOIRE DÉFENSE' : '⚔ VICTOIRE ATTAQUE';
@@ -714,7 +686,9 @@ function setupSocketListeners(socket) {
   socket.on('ready_update', ({ ready, total, allReady } = {}) => {
     if (readyCountEl) readyCountEl.textContent = `${ready} / ${total} prêts`;
     if (readyStatusEl) readyStatusEl.classList.toggle('all-ready', !!allReady);
-    if (readyCountEl && allReady) readyCountEl.textContent = 'Démarrage dans 2s !';
+    if (readyCountEl && allReady) {
+      readyCountEl.textContent = 'Tous prêts — lancez sur le grand écran';
+    }
   });
 
   // ── Ping / latence ────────────────────────────────────────────────────────────
@@ -825,6 +799,10 @@ function setupSocketListeners(socket) {
   // ── ui_update : mise à jour HUD + masquage death overlay au respawn ─────────
   socket.on('ui_update', (data) => {
     updateUI(data);
+    const st = getStoredSession();
+    if (st?.sessionId && (data.team === 'ATT' || data.team === 'DEF')) {
+      saveSession(st.sessionId, st.name, data.team);
+    }
     // Masquer l'écran de mort dès que le joueur est de nouveau en vie
     if (data.isDead === false) {
       if (_respawnCountdown) { clearInterval(_respawnCountdown); _respawnCountdown = null; }
@@ -883,11 +861,6 @@ function setupSocketListeners(socket) {
       }
     }
 
-    // Vote map : uniquement en lobby (évite l'écran \"choix map\" pendant une reconnexion en cours de manche)
-    document.getElementById('vote-maps')?.classList.toggle('hidden', roundState !== 'LOBBY');
-
-    syncCommentBarVisibility(roundState);
-
     if (roundState === 'ACTION_PHASE') {
       if (!contextPollInterval) {
         contextPollInterval = setInterval(() => socket.emit('get_context'), 500);
@@ -923,10 +896,10 @@ function setupSocketListeners(socket) {
 
     if (roundState === 'LOBBY') {
       mobileLobbyEl?.classList.remove('hidden');
-      syncCommentBarVisibility(roundState);
     } else {
       mobileLobbyEl?.classList.add('hidden');
-      syncCommentBarVisibility(roundState);
+      // Secours : lobby_state inclut roundState à chaque broadcast ; aligne le shop si game_phase manque.
+      setShopVisible(roundState === 'BUY_PHASE');
       return;
     }
 
@@ -960,14 +933,16 @@ function setupSocketListeners(socket) {
 export function initGameController(socket, initialUI) {
   // Reconnexion : forcer un état UI neutre avant les events serveur
   mobileLobbyEl?.classList.add('hidden');
-  document.getElementById('vote-maps')?.classList.add('hidden');
 
   if (initialUI) {
     updateUI(initialUI);
-    if (initialUI.roundState === 'BUY_PHASE') setShopVisible(true);
     if (initialUI.roundState) {
       currentRoundState = initialUI.roundState;
-      syncCommentBarVisibility(initialUI.roundState);
+      setShopVisible(initialUI.roundState === 'BUY_PHASE');
+    }
+    const st = getStoredSession();
+    if (st?.sessionId && (initialUI.team === 'ATT' || initialUI.team === 'DEF')) {
+      saveSession(st.sessionId, st.name, initialUI.team);
     }
   }
   setupSocketListeners(socket);
@@ -1005,7 +980,7 @@ export function initGameController(socket, initialUI) {
     }
   }, { passive: false });
 
-  // Bouton RETOUR ARRIÈRE (quitter le lobby pour changer de nom/team)
+  // Bouton RETOUR ARRIÈRE (quitter le lobby pour changer de nom / code partie)
   const lobbyBackBtn = document.getElementById('mobile-back-btn');
   lobbyBackBtn?.addEventListener('pointerdown', (e) => {
     e?.preventDefault();

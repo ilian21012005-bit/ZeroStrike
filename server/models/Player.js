@@ -9,7 +9,8 @@ export class Player {
   constructor(id, name, team = 'DEF') {
     this.id = id;
     this.name = name || `Player_${id.slice(0, 6)}`;
-    this.team = team; // 'DEF' | 'ATT'
+    /** 'LOBBY' = en attente d’assignation ; 'ATT' | 'DEF' en partie */
+    this.team = team;
     /** Identifiant de session stable entre reconnexions (attribué par GameService) */
     this.sessionId = null;
     this.x = 0;

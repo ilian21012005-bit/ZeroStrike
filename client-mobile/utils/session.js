@@ -2,14 +2,15 @@
  * Utilitaires de persistance de session joueur (localStorage).
  * La session permet le rejoin automatique après rechargement ou reconnexion réseau.
  *
- * Format stocké : { sessionId: string, name: string, team: 'DEF' | 'ATT' }
+ * Format stocké : { sessionId, name, team? }
+ * team : 'LOBBY' en file d’attente ; 'ATT' | 'DEF' une fois assigné par le serveur.
  */
 
 const SESSION_KEY = 'zs_session';
 
 /**
  * Retourne la session sauvegardée, ou null si absente / corrompue.
- * @returns {{ sessionId: string, name: string, team: string } | null}
+ * @returns {{ sessionId: string, name: string, team?: string } | null}
  */
 export function getStoredSession() {
   try {
@@ -27,9 +28,9 @@ export function getStoredSession() {
  * Sauvegarde une session en localStorage.
  * @param {string} sessionId
  * @param {string} name
- * @param {string} team
+ * @param {string} [team] — défaut 'LOBBY' si omis
  */
-export function saveSession(sessionId, name, team) {
+export function saveSession(sessionId, name, team = 'LOBBY') {
   try {
     localStorage.setItem(SESSION_KEY, JSON.stringify({ sessionId, name, team }));
   } catch {

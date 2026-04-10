@@ -63,3 +63,12 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+
+---
+
+## Zero Strike — redémarrage serveur
+
+Après **toute modification** de code (serveur, clients, ou config lue au démarrage) : **redémarrer le serveur Node** pour que l’utilisateur voie le comportement à jour.
+
+- Libérer le port **3000** si besoin, puis `npm start` depuis la racine du repo (ou laisser `npm run dev` si c’est ce qu’il utilise).
+- Ne pas se contenter de « l’utilisateur peut relancer » : exécuter le redémarrage dans l’environnement intégré quand c’est possible.

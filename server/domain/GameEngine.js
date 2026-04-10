@@ -19,6 +19,7 @@ import {
   STREAK_MINI_DRONE_HP, STREAK_DRONE_HP,
   DM_KILL_LIMIT_DEFAULT,
   MAP_LOBBY_VOTE_DISPLAY_SEC,
+  LOBBY_PRESTART_COUNTDOWN_SEC,
   LOSS_STREAK_BONUS,
   OVERTIME_BONUS_MONEY,
   MOVE_INACCURACY_MAX_RAD,
@@ -43,7 +44,7 @@ export class GameEngine {
     this.playerService = new PlayerService();
     this.projectileService = new ProjectileService(this.playerService);
  
-    this.currentMapId = 'dust_strike';
+    this.currentMapId = 'dist2';
     this.currentMapData = null;
     this.walls = [];
     // Power-ups (domaine): spawn/expire sans I/O, effets d'affichage via DomainEffect.
@@ -93,7 +94,6 @@ export class GameEngine {
     // Clés standardisées:
     // - countdown
     // - display_grace
-    // - auto_start
     // - auto_reset
     // - respawn:<playerId>
  
@@ -116,11 +116,11 @@ export class GameEngine {
     this._powerUpTimerSec = 0;
     this.roundKills = { ATT: 0, DEF: 0 };
     this._stateDirty = true;
-    this._resetMapVoteDeadline();
+    /* Compte à rebours vote carte : démarre seulement après « Lancer la partie » (start_game). */
     return [];
   }
 
-  /** Remet le délai d’affichage du vote carte (entrée lobby / retour lobby). */
+  /** Démarre / remet le délai d’affichage du vote carte (host a lancé la partie). */
   _resetMapVoteDeadline() {
     this.mapVoteDeadlineMs = this.now() + MAP_LOBBY_VOTE_DISPLAY_SEC * 1000;
   }
@@ -181,8 +181,6 @@ export class GameEngine {
         return this._onAutoResetFire();
       case 'display_grace_fire':
         return this._onDisplayGraceFire();
-      case 'auto_start_fire':
-        return this._onAutoStartFire();
       default:
         return [];
     }
@@ -241,8 +239,61 @@ export class GameEngine {
       streakAvailable: this.killstreakService.getStreakAvailable(player),
       health: player.health,
       maxHealth: player.maxHealth,
+      team: player.team,
       ...extra
     });
+  }
+
+  /** Mélange Fisher–Yates (en place). */
+  _shufflePlayersInPlace(players) {
+    for (let i = players.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [players[i], players[j]] = [players[j], players[i]];
+    }
+  }
+
+  /**
+   * Place un joueur sur un spawn de la carte (DEF = CT, ATT ou LOBBY = T).
+   * @param {import('../models/Player.js').Player} player
+   */
+  _repositionPlayerForMap(player, mapData) {
+    if (!mapData) return;
+    const all = this.playerService.getAll();
+    const useCT = player.team === 'DEF';
+    const points = useCT
+      ? (mapData.spawnCTPoints || [mapData.spawnCT])
+      : (mapData.spawnTPoints || [mapData.spawnT]);
+    const peers = all.filter(p => p.team === player.team);
+    const idx = peers.indexOf(player);
+    const pt = points[Math.max(0, idx) % points.length];
+    player.x = pt.x;
+    player.y = pt.y;
+    player.rot = useCT ? 0 : Math.PI;
+  }
+
+  /**
+   * Répartition aléatoire équilibrée ATT/DEF (écart max 1 joueur), puis reposition + ui_update.
+   * @returns {import('./effects.js').DomainEffect[]}
+   */
+  _assignBalancedTeamsAndNotify() {
+    const effects = [];
+    const list = this.playerService.getAll().slice();
+    const n = list.length;
+    if (n === 0) return effects;
+    this._shufflePlayersInPlace(list);
+    const nAtt = Math.floor(n / 2);
+    for (let i = 0; i < n; i++) {
+      list[i].team = i < nAtt ? 'ATT' : 'DEF';
+    }
+    if (this.currentMapData) {
+      for (const p of list) {
+        this._repositionPlayerForMap(p, this.currentMapData);
+      }
+    }
+    for (const p of list) {
+      effects.push(...this._emitPlayerUpdate(p));
+    }
+    return effects;
   }
  
   /** @returns {import('./effects.js').DomainEffect[]} */
@@ -308,10 +359,16 @@ export class GameEngine {
         required: gate.required
       });
     }
+    const teamFx = this._assignBalancedTeamsAndNotify();
+    /* À partir d’ici : le timer « TEMPS RESTANT » (vote carte) côté display démarre. */
+    this._resetMapVoteDeadline();
     // Démarre un compte à rebours (5..0)
     this.readyPlayers.clear();
     this.markDirty();
-    return [{ type: 'schedule', key: 'countdown', delayMs: 0, action: { type: 'countdown_tick', payload: { n: 5 } } }];
+    return [
+      ...teamFx,
+      { type: 'schedule', key: 'countdown', delayMs: 0, action: { type: 'countdown_tick', payload: { n: LOBBY_PRESTART_COUNTDOWN_SEC } } }
+    ];
   }
  
   _onCountdownTick(n) {
@@ -401,7 +458,13 @@ export class GameEngine {
       }
     }
  
-    const validTeam = isRejoin ? savedSession.team : (team === 'ATT' ? 'ATT' : 'DEF');
+    let validTeam;
+    if (isRejoin && this.roundState !== 'LOBBY') {
+      const t = savedSession.team;
+      validTeam = t === 'ATT' || t === 'DEF' ? t : 'DEF';
+    } else {
+      validTeam = 'LOBBY';
+    }
     const rawName = isRejoin ? savedSession.name : name;
     const safeName = (typeof rawName === 'string' ? rawName : '')
       .replace(/[<>"'&]/g, '')
@@ -428,17 +491,8 @@ export class GameEngine {
       player.ammoReserve = w.reserveMax;
     }
  
-    const all = this.playerService.getAll();
-    const teamPlayers = all.filter(p => p.team === validTeam);
-    const idx = teamPlayers.indexOf(player);
-    const spawnPoints = validTeam === 'DEF'
-      ? (this.currentMapData.spawnCTPoints || [this.currentMapData.spawnCT])
-      : (this.currentMapData.spawnTPoints || [this.currentMapData.spawnT]);
-    const pt = spawnPoints[idx % spawnPoints.length];
-    player.x = pt.x;
-    player.y = pt.y;
-    player.rot = validTeam === 'DEF' ? 0 : Math.PI;
- 
+    this._repositionPlayerForMap(player, this.currentMapData);
+
     if (this.roundState !== 'LOBBY') {
       player.isDead = true;
       player.health = 0;
@@ -460,7 +514,11 @@ export class GameEngine {
       phaseTime: Math.ceil(this.phaseTime),
       roundTime: Math.ceil(this.roundTime)
     }));
- 
+
+    if (this.roundState === 'LOBBY') {
+      socketEmit.push(...this._broadcastReadyState());
+    }
+
     this.markDirty();
     return socketEmit;
   }
@@ -573,17 +631,10 @@ export class GameEngine {
     const readyCount = all.filter(p => this.readyPlayers.has(p.id)).length;
     const allReady = total >= 2 && readyCount >= total;
  
-    const eff = [
+    return [
       ...this._emitNs('display', 'ready_update', { ready: readyCount, total, allReady }),
       ...this._emitNs('mobile', 'ready_update', { ready: readyCount, total, allReady })
     ];
- 
-    if (allReady) {
-      eff.push({ type: 'schedule', key: 'auto_start', delayMs: 2000, action: { type: 'auto_start_fire' } });
-    } else {
-      eff.push({ type: 'cancel_schedule', key: 'auto_start' });
-    }
-    return eff;
   }
  
   _broadcastReadyState() {
@@ -596,16 +647,6 @@ export class GameEngine {
       ...this._emitNs('display', 'ready_update', payload),
       ...this._emitNs('mobile', 'ready_update', payload)
     ];
-  }
- 
-  _onAutoStartFire() {
-    const curr = this.playerService.getAll();
-    const total = curr.length;
-    const ready = curr.filter(p => this.readyPlayers.has(p.id)).length;
-    if (this.roundState === 'LOBBY' && total >= 2 && ready >= total) {
-      return this.startGameWithVote();
-    }
-    return [];
   }
  
   // --- inputs (stubs: on garde la logique, en retirant les socket accès directs plus tard) ---
@@ -866,6 +907,8 @@ export class GameEngine {
       this.roundState = transitionTo(this.roundState, RoundState.ACTION_PHASE);
       this.roundTime = this.settings.roundDuration ?? ROUND_DURATION;
       this.markDirty();
+      // Indispensable : sinon les mobiles ne reçoivent jamais game_phase (marché reste affiché).
+      return this.emitGamePhaseToMobiles();
     }
     return [];
   }
@@ -1135,8 +1178,10 @@ export class GameEngine {
       state.roomCode = this.roomCode;
       state.lockedHeroes = this.lockedHeroes;
       state.playerCount = this.playerService.getAll().length;
-      if (this.mapVoteDeadlineMs == null) this._resetMapVoteDeadline();
-      state.voteTimeLeft = Math.max(0, (this.mapVoteDeadlineMs - this.now()) / 1000);
+      state.voteTimeLeft =
+        this.mapVoteDeadlineMs != null
+          ? Math.max(0, (this.mapVoteDeadlineMs - this.now()) / 1000)
+          : null;
     }
     return state;
   }
@@ -1214,7 +1259,6 @@ export class GameEngine {
     return [
       { type: 'cancel_schedule', key: 'countdown' },
       { type: 'cancel_schedule', key: 'display_grace' },
-      { type: 'cancel_schedule', key: 'auto_start' },
       { type: 'cancel_schedule', key: 'auto_reset' },
       ...this._forceBackToLobbyInternal()
     ];
@@ -1242,15 +1286,24 @@ export class GameEngine {
     this.readyPlayers.clear();
     this.killstreakService.reset();
     this.lockedHeroes = {};
-    this._resetMapVoteDeadline();
+    /* Nouveau lobby : pas de timer vote tant que l’hôte n’a pas recliqué « Lancer la partie ». */
+    this.mapVoteDeadlineMs = null;
     const all = this.playerService.getAll();
     for (const p of all) {
       this._resetPlayerCombatState(p);
+      p.team = 'LOBBY';
       p.money = this.settings.startingMoney ?? 2500;
       p.currentWeapon = 'PISTOL';
       const w = getWeapon(p.currentWeapon);
       p.ammo = w.magSize;
       p.ammoReserve = w.reserveMax;
+    }
+    if (this.currentMapData) {
+      for (const p of all) {
+        this._repositionPlayerForMap(p, this.currentMapData);
+      }
+    }
+    for (const p of all) {
       effects.push(...this._emitPlayerUpdate(p, { roundState: 'LOBBY' }));
     }
     effects.push(...this.emitGamePhaseToMobiles());
@@ -1267,7 +1320,7 @@ export class GameEngine {
     const byTeam = { ATT: [], DEF: [] };
     for (const p of all) {
       if (p.team === 'ATT') byTeam.ATT.push(p.name);
-      else byTeam.DEF.push(p.name);
+      else if (p.team === 'DEF') byTeam.DEF.push(p.name);
     }
     effects.push(...this._stats('recordRoundResult', winner, byTeam));
  

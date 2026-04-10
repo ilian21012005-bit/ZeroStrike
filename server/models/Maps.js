@@ -1,159 +1,44 @@
 /**
- * Grilles ASCII des cartes — monde logique toujours 1920×1080 px.
+ * Grilles des cartes — monde logique toujours 1920×1080 px.
  * ─────────────────────────────────────────────────────────────────────────────
  * Légende  :  X = mur   .= sol libre   A / B = sites bombe (une lettre = un site)
- *             C = spawn CT   T = spawn T   O = obstacle (caisse, collision)
+ *             C = spawn CT (DEF)   T = spawn T (ATT)   O = obstacle (caisse, collision)
  *
- * · Cartes 32×18 → cellules 60×60 (Ascension, Urban, …)
- * · Dust Strike → 80×45 généré (24×24 px/cell), topologie type Dust II, sans Tiled.
+ * Toutes les cartes S&D listées ici sont en 80×45 (cellules 24×24 px), générées en JS.
  */
+import { buildAscensionGrid } from './ascensionGridBuilder.js';
 import { buildDustStrikeGrid } from './dustStrikeGridBuilder.js';
+import { buildHarborStrikeGrid } from './harborStrikeGridBuilder.js';
+import { buildUrbanStrikeGrid } from './urbanStrikeGridBuilder.js';
 
-/** MAP 1 : DUST STRIKE — Dust II (inspiré 1:1 jouable, grille dense 80×45). */
+/** MAP 1 : DUST STRIKE (Dist2) */
 export const dustStrikeGrid = buildDustStrikeGrid();
 
-/** MAP 2 : ASCENSION — Ascent (mid central avec bâtiment)
- *  Mid élargi au centre (zone ouverte + bâtiment 4 cases).
- *  B@c3  CT@c15-16  A@c28
- */
-export const ascensionGrid = [
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r0
-  'XX.B....XXXXX..CC..XXXXX....A.XX', // r1
-  'XX............................XX', // r2
-  'XX............................XX', // r3
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r4  pinch
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r5
-  'XX......XXXXX......XXXXX......XX', // r6
-  'XX......XXXXX.XXXX.XXXXX......XX', // r7  bâtiment central (4 cases)
-  'XX......XXXXX.X..X.XXXXX......XX', // r8  intérieur bâtiment (2 ouvertures)
-  'XX......XXXXX.XXXX.XXXXX......XX', // r9  bâtiment
-  'XX......XXXXX......XXXXX......XX', // r10
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r11
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r12
-  'XX............................XX', // r13
-  'XX............................XX', // r14
-  'XXXXXXXXXX....TT....XXXXXXXXXXXX', // r15
-  'XXXXXXXXXX............XXXXXXXXXX', // r16
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r17
-];
+/** MAP 2 : ASCENSION — mid îlot + sites en profondeur défensive */
+export const ascensionGrid = buildAscensionGrid();
 
-/** MAP 3 : URBAN STRIKE — Zone urbaine (couloirs étroits, virages serrés)
- *  Couloirs plus étroits, obstacles en milieu de route.
- *  B@c3  CT@c15-16  A@c28
- */
-export const urbanStrikeGrid = [
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r0
-  'XX.B....XXXXX..CC..XXXXX....A.XX', // r1
-  'XX............................XX', // r2
-  'XX............................XX', // r3
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r4  pinch (2 cases, col 7-8 / 25-26)
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r5
-  'XX......XXXXX......XXXXX......XX', // r6
-  'XX.XXXX.XXXXX......XXXXX.XXXX.XX', // r7  obstacles dans les couloirs B/A
-  'XX.X....XXXXX......XXXXX....X.XX', // r8
-  'XX.XXXX.XXXXX......XXXXX.XXXX.XX', // r9
-  'XX......XXXXX......XXXXX......XX', // r10
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r11
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r12
-  'XX............................XX', // r13
-  'XX............................XX', // r14
-  'XXXXXXXXXX....TT....XXXXXXXXXXXX', // r15
-  'XXXXXXXXXX............XXXXXXXXXX', // r16
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r17
-];
+/** MAP 3 : MAVEN (Urban) — couloirs resserrés, cover dense */
+export const urbanStrikeGrid = buildUrbanStrikeGrid();
 
-/** MAP 4 : HARBOR STRIKE — Port (asymétrique : B côté bateau, A côté quai)
- *  Le mid a un détour via un container central.
- *  B@c3  CT@c15-16  A@c28
- */
-export const harborStrikeGrid = [
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r0
-  'XX.B....XXXXX..CC..XXXXX....A.XX', // r1
-  'XX............................XX', // r2
-  'XX............................XX', // r3
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r4  pinch
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r5
-  'XX......XXXXX......XXXXX......XX', // r6
-  'XX......XXXXX.XXXXXXXXX.XXX...XX', // r7  container droit (B side plus libre)
-  'XX......XXXXX.X.......X.......XX', // r8
-  'XX......XXXXX.X.......X.......XX', // r9
-  'XX......XXXXX.XXXXXXXXX.......XX', // r10
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r11
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r12
-  'XX............................XX', // r13
-  'XX............................XX', // r14
-  'XXXXXXXXXX....TT....XXXXXXXXXXXX', // r15
-  'XXXXXXXXXX............XXXXXXXXXX', // r16
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r17
-];
-
-/** MAP 5 : FROST STRIKE — Plaines glacées (grands couloirs, ligne de mire longue)
- *  Couloirs larges, peu d'obstacles → sniper/rifle avantagés.
- *  B@c3  CT@c15-16  A@c28
- */
-export const frostStrikeGrid = [
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r0
-  'XX.B....XXXXX..CC..XXXXX....A.XX', // r1
-  'XX............................XX', // r2
-  'XX............................XX', // r3
-  'XXXXXX...XXXX.......XXXX...XXXXX', // r4  pinch léger (3 cases)
-  'XXXXXX...XXXX.......XXXX...XXXXX', // r5
-  'XX......XXXXX......XXXXX......XX', // r6
-  'XX......XXXXX......XXXXX......XX', // r7  pas de cover (visibilité totale)
-  'XX......XXXXX......XXXXX......XX', // r8
-  'XX......XXXXX......XXXXX......XX', // r9
-  'XX......XXXXX......XXXXX......XX', // r10
-  'XXXXXX...XXXX.......XXXX...XXXXX', // r11
-  'XXXXXX...XXXX.......XXXX...XXXXX', // r12
-  'XX............................XX', // r13
-  'XX............................XX', // r14
-  'XXXXXXXXXX....TT....XXXXXXXXXXXX', // r15
-  'XXXXXXXXXX............XXXXXXXXXX', // r16
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r17
-];
-
-/** MAP 6 : TEMPLE STRIKE — Temple (symétrique gauche/droite, multi-routes)
- *  Un pilier central crée 4 passages distincts dans le mid.
- *  B@c3  CT@c15-16  A@c28
- */
-export const templeStrikeGrid = [
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r0
-  'XX.B....XXXXX..CC..XXXXX....A.XX', // r1
-  'XX............................XX', // r2
-  'XX............................XX', // r3
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r4  pinch
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r5
-  'XX......XXXXX......XXXXX......XX', // r6
-  'XX......XXXXX.X..X.XXXXX......XX', // r7  pilier central (2 couloirs de 2)
-  'XX......XXXXX......XXXXX......XX', // r8
-  'XX......XXXXX.X..X.XXXXX......XX', // r9  pilier
-  'XX......XXXXX......XXXXX......XX', // r10
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r11
-  'XXXXXXX..XXXXX......XXXXX..XXXXX', // r12
-  'XX............................XX', // r13
-  'XX............................XX', // r14
-  'XXXXXXXXXX....TT....XXXXXXXXXXXX', // r15
-  'XXXXXXXXXX............XXXXXXXXXX', // r16
-  'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', // r17
-];
+/** MAP 4 : CHADIGO (Harbor) — container mid, sites décalés */
+export const harborStrikeGrid = buildHarborStrikeGrid();
 
 // ─── CONSTANTES DE PARSING ───────────────────────────────────────────────────
 const BOMB_SITE_RADIUS = 55;
-const SPAWN_ZONE_RADIUS = 5;
+/** Rayon (en cases) autour de la première case C/T pour les points de spawn — élargi pour le 20v20. */
+const SPAWN_ZONE_RADIUS = 6;
 
 // ─── LISTE MAÎTRE ────────────────────────────────────────────────────────────
 export const MAP_LIST = [
-  { id: 'dust_strike',   name: 'Dust Strike',   grid: dustStrikeGrid   },
-  { id: 'ascension',     name: 'Ascension',     grid: ascensionGrid    },
-  { id: 'urban_strike',  name: 'Urban Strike',  grid: urbanStrikeGrid  },
-  { id: 'harbor_strike', name: 'Harbor Strike', grid: harborStrikeGrid },
-  { id: 'frost_strike',  name: 'Frost Strike',  grid: frostStrikeGrid  },
-  { id: 'temple_strike', name: 'Temple Strike', grid: templeStrikeGrid },
+  { id: 'dist2',     name: 'Dist2',     grid: dustStrikeGrid   },
+  { id: 'ascension', name: 'Ascension', grid: ascensionGrid    },
+  { id: 'maven',     name: 'Maven',     grid: urbanStrikeGrid  },
+  { id: 'chadigo',   name: 'Chadigo',   grid: harborStrikeGrid },
 ];
 
 /**
  * Parse une grille ASCII → données de carte (murs, sites, spawns, cases libres).
- * Dimensions déduites de la grille (ex. 32×18, 64×36, 80×45) ; monde 1920×1080.
+ * Dimensions déduites de la grille (ex. 80×45) ; monde 1920×1080.
  */
 export function parseGrid(grid) {
   const walls      = [];

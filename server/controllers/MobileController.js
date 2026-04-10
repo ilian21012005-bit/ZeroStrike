@@ -84,6 +84,7 @@ export function registerMobileController(mobileNamespace, gameApp) {
       gameApp.dispatch({ type: 'input_action', payload: { socketId: socket.id, data } });
     }, 50));
 
+    // Relai domaine → display uniquement (pas de broadcast aux autres mobiles).
     socket.on('player_comment', throttle((data) => {
       gameApp.dispatch({ type: 'player_comment', payload: { socketId: socket.id, data } });
     }, 500));

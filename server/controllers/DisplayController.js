@@ -29,12 +29,7 @@ export function registerDisplayController(displayNamespace, gameApp) {
       if (gameApp.engine.roundState === 'LOBBY') gameApp.dispatch({ type: 'start_game' });
     });
 
-    socket.on('vote_map', (data) => {
-      const mapId = data?.mapId;
-      if (mapId && gameApp.engine.roundState === 'LOBBY') {
-        gameApp.dispatch({ type: 'vote_map', payload: { socketId: socket.id, mapId } });
-      }
-    });
+    /* vote_map : uniquement depuis /mobile — le display est lecture seule pour les cartes. */
 
     // Paramètres de partie : tout onglet /display en LOBBY (évite l’onglet « muet » si plusieurs fenêtres)
     socket.on('update_settings', (data) => {

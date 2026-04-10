@@ -242,13 +242,13 @@ C'est ici qu'on place les **infos logiques** que Phaser va lire.
 
 1. **File → Export As** (pas "Save As")
 2. Format : **JSON Map Files (*.json)**
-3. Sauvegarde dans : `D:\ZeroStrike\public\maps\dust_strike.json`
+3. Sauvegarde dans : `D:\ZeroStrike\public\maps\dist2.json` (id carte serveur : `dist2`)
 
 > ⚠️ Utilise **Export As** et non Save, sinon ça sauvegarde en .tmx (format Tiled natif)
 
 ### Vérifier l'export
 
-Ouvre `dust_strike.json` dans VS Code — tu dois voir :
+Ouvre `dist2.json` dans VS Code — tu dois voir :
 
 ```json
 {
@@ -287,7 +287,7 @@ preload() {
   // ... (existant)
 
   // Charger la tilemap JSON
-  this.load.tilemapTiledJSON('map_dust', '/maps/dust_strike.json');
+  this.load.tilemapTiledJSON('map_dust', '/maps/dist2.json');
 
   // Charger l'image tileset (chemin doit correspondre à ce que le JSON indique)
   this.load.image('dungeon_tiles', '/maps/tilesheet.png');
@@ -301,7 +301,7 @@ create() {
   // ... (init existant)
 
   const mapData = this.registry.get('mapData');
-  const mapKey = mapData?.mapId || 'dust_strike';
+  const mapKey = mapData?.mapId || 'dist2';
   const tilemapKey = `map_${mapKey}`;
 
   if (this.cache.tilemap.exists(tilemapKey)) {

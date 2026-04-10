@@ -1,18 +1,14 @@
 /**
- * Contrôleur : écran de connexion (pseudo, équipe, bouton Rejoindre)
- * Au join réussi, affiche l'écran jeu et initialise GameController.
- * Support rejoin automatique via sessionId persisté en localStorage.
+ * Contrôleur : écran de connexion (pseudo, code partie, bouton Rejoindre)
+ * L’équipe ATT/DEF est assignée par le serveur au lancement (tous prêts).
  */
 import { createMobileSocket, getServerUrl } from '../services/SocketService.js';
 import { initGameController } from './GameController.js';
-import { getCommentBarInCombat, setCommentBarInCombat } from '../../utils/mobilePreferences.js';
 import { getStoredSession, saveSession, clearStoredSession } from '../../utils/session.js';
 
 const joinScreen  = document.getElementById('join-screen');
 const gameScreen  = document.getElementById('game-screen');
 const nameInput   = document.getElementById('name-input');
-const teamDef     = document.getElementById('team-def');
-const teamAtt     = document.getElementById('team-att');
 const joinBtn     = document.getElementById('join-btn');
 const joinStatusEl = document.getElementById('join-status');
 const roomCodeInput = document.getElementById('room-code-input');
@@ -50,27 +46,10 @@ function emitJoinWhenReady(socket, payload) {
   else socket.once('connect', send);
 }
 
-let selectedTeam   = 'DEF';
 let joinInProgress = false;
 
 /** Reconnexion auto en cours : annulation si l'utilisateur clique sur Rejoindre */
 let autoRejoinAbort = null;
-
-// ─── Équipe sélectionnée ─────────────────────────────────────────────────────
-
-function setupTeamButtons() {
-  teamDef?.addEventListener('click', () => {
-    selectedTeam = 'DEF';
-    teamDef.classList.add('selected');
-    teamAtt?.classList.remove('selected');
-  });
-  teamAtt?.addEventListener('click', () => {
-    selectedTeam = 'ATT';
-    teamAtt.classList.add('selected');
-    teamDef?.classList.remove('selected');
-  });
-  teamDef?.classList.add('selected');
-}
 
 function stopAutoRejoin() {
   if (typeof autoRejoinAbort !== 'function') return;
@@ -114,11 +93,6 @@ function attemptAutoRejoin(savedSession) {
     }
     if (joinStatusEl && msg !== '') joinStatusEl.textContent = msg;
     if (nameInput && savedSession.name) nameInput.value = savedSession.name;
-    if (savedSession.team === 'ATT') {
-      selectedTeam = 'ATT';
-      teamAtt?.classList.add('selected');
-      teamDef?.classList.remove('selected');
-    }
   };
 
   autoRejoinAbort = () => abort('', true);
@@ -128,7 +102,8 @@ function attemptAutoRejoin(savedSession) {
   }, REJOIN_TIMEOUT_MS);
 
   function onSessionConfirmed({ sessionId }) {
-    saveSession(sessionId, savedSession.name, savedSession.team);
+    // Toujours LOBBY ici : l’équipe réelle vient du 1er ui_update (initGameController).
+    saveSession(sessionId, savedSession.name, 'LOBBY');
   }
 
   function onUiUpdate(data) {
@@ -151,11 +126,6 @@ function attemptAutoRejoin(savedSession) {
       }
       if (joinStatusEl) joinStatusEl.textContent = String(data.error);
       if (nameInput && savedSession.name) nameInput.value = savedSession.name;
-      if (savedSession.team === 'ATT') {
-        selectedTeam = 'ATT';
-        teamAtt?.classList.add('selected');
-        teamDef?.classList.remove('selected');
-      }
       return;
     }
 
@@ -180,7 +150,6 @@ function attemptAutoRejoin(savedSession) {
   /* Un seul emit (évite le throttle 500 ms serveur si double join_game) */
   emitJoinWhenReady(socket, {
     name:      savedSession.name,
-    team:      savedSession.team,
     sessionId: savedSession.sessionId
   });
 }
@@ -230,7 +199,7 @@ function setupJoinButton() {
     }, JOIN_CONNECT_TIMEOUT_MS);
 
     const roomCode = normalizeClientRoomCode(roomCodeInput?.value);
-    emitJoinWhenReady(socket, { name, team: selectedTeam, roomCode });
+    emitJoinWhenReady(socket, { name, roomCode });
 
     socket.once('connect_error', () => {
       if (joinStatusEl) joinStatusEl.textContent = 'Impossible de joindre le serveur (réseau / pare-feu).';
@@ -238,7 +207,7 @@ function setupJoinButton() {
     });
 
     socket.once('session_confirmed', ({ sessionId }) => {
-      saveSession(sessionId, name, selectedTeam);
+      saveSession(sessionId, name, 'LOBBY');
     });
 
     socket.once('ui_update', (data) => {
@@ -264,15 +233,6 @@ export function initJoinController() {
     roomCodeInput.value = fromUrl.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
   }
 
-  const prefCommentIngame = document.getElementById('pref-comment-ingame');
-  if (prefCommentIngame) {
-    prefCommentIngame.checked = getCommentBarInCombat();
-    prefCommentIngame.addEventListener('change', () => {
-      setCommentBarInCombat(prefCommentIngame.checked);
-    });
-  }
-
-  setupTeamButtons();
   setupJoinButton();
 
   // Reset robuste du formulaire quand on revient depuis une session terminée (kicked, display_left, etc.)

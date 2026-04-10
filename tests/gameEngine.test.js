@@ -46,7 +46,23 @@ describe('GameEngine.onPlayerJoin — code partie', () => {
   it('accepte le code correct (casse ignorée)', () => {
     const eff = engine.onPlayerJoin({ socketId: 'mob1', name: 'T', team: 'DEF', roomCode: 'abcde' });
     assert.ok(!eff.some(e => e.type === 'emit_socket' && e.event === 'ui_update' && e.payload?.error));
-    assert.equal(engine.playerService.getAll().length, 1);
+    const players = engine.playerService.getAll();
+    assert.equal(players.length, 1);
+    assert.equal(players[0].team, 'LOBBY');
+  });
+
+  it('rejoin en LOBBY : session avec ATT → joueur LOBBY', () => {
+    const sid = 'sid-lobby';
+    engine._sessions.set(sid, {
+      sessionId: sid,
+      name: 'R',
+      team: 'ATT',
+      money: 800,
+      currentWeapon: 'PISTOL',
+      expiresAt: Date.now() + 60_000
+    });
+    engine.onPlayerJoin({ socketId: 'mob1', sessionId: sid });
+    assert.equal(engine.playerService.getAll()[0].team, 'LOBBY');
   });
 });
  

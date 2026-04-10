@@ -176,7 +176,25 @@ describe('GameService.onPlayerJoin — code partie', () => {
     gameService.onPlayerJoin(socket, { name: 'T', team: 'DEF', roomCode: 'abcde' });
     const uiErr = socket._emits.find((e) => e[0] === 'ui_update' && e[1].error);
     assert.equal(uiErr, undefined);
-    assert.equal(gameService.playerService.getAll().length, 1);
+    const players = gameService.playerService.getAll();
+    assert.equal(players.length, 1);
+    assert.equal(players[0].team, 'LOBBY');
+  });
+
+  it('rejoin en LOBBY ignore l’équipe sauvegardée (ATT → LOBBY)', () => {
+    const sid = 'test-session-lobby-rejoin';
+    gameService._sessions.set(sid, {
+      sessionId: sid,
+      name: 'LobbyR',
+      team: 'ATT',
+      money: 800,
+      currentWeapon: 'PISTOL',
+      expiresAt: Date.now() + 60_000
+    });
+    const socket = makeSocket();
+    gameService.onPlayerJoin(socket, { sessionId: sid });
+    const p = gameService.playerService.getAll()[0];
+    assert.equal(p.team, 'LOBBY');
   });
 
   it('rejoin avec sessionId valide sans code', () => {
@@ -196,6 +214,7 @@ describe('GameService.onPlayerJoin — code partie', () => {
     const players = gameService.playerService.getAll();
     assert.equal(players.length, 1);
     assert.equal(players[0].name, 'R');
+    assert.equal(players[0].team, 'LOBBY');
   });
 });
 

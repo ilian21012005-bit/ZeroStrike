@@ -14,6 +14,9 @@
     "dev:mobile": "vite --config client-mobile/vite.config.js",
     "build:display": "vite build --config client-display/vite.config.js",
     "build:mobile": "vite build --config client-mobile/vite.config.js",
+    "build:display:watch": "vite build --config client-display/vite.config.js --watch",
+    "build:mobile:watch": "vite build --config client-mobile/vite.config.js --watch",
+    "build:watch": "concurrently -c blue,magenta -n display,mobile \"npm run build:display:watch\" \"npm run build:mobile:watch\"",
     "spritesheet": "node scripts/make-spritesheet.js",
     "build": "npm run build:display && npm run build:mobile",
     "test": "node scripts/run-tests.mjs",
@@ -31,6 +34,7 @@
     "sql.js": "^1.11.0"
   },
   "devDependencies": {
+    "concurrently": "^9.2.1",
     "@fontsource/oswald": "^5.2.8",
     "@fontsource/rajdhani": "^5.2.7",
     "@fontsource/teko": "^5.2.7",

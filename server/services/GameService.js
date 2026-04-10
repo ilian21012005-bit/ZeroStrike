@@ -39,7 +39,8 @@ import {
   MOVE_INACCURACY_SNIPER_MULT,
   SPRAY_PER_SHOT_RAD_BASE,
   SPRAY_MAX_RAD_BASE,
-  SPRAY_DECAY_PER_SEC_BASE
+  SPRAY_DECAY_PER_SEC_BASE,
+  LOBBY_PRESTART_COUNTDOWN_SEC
 } from '../config/constants.js';
 import { applyPresetToSettings, GAME_PRESET_IDS, getGunplayTuning } from '../../shared/gamePresets.js';
 import * as LeaderboardService from '../database/LeaderboardService.js';
@@ -48,7 +49,6 @@ import { logStructured } from '../utils/observability.js';
 import { generateRoomCode, normalizeRoomCodeInput } from '../utils/roomCode.js';
 import { randomUUID } from 'crypto';
 
-const COUNTDOWN_SEC = 5;
 const MAP_REVEAL_DELAY_MS = 2500;
 const MATCH_OVER_DELAY_MS = 10000;
 
@@ -59,7 +59,7 @@ export class GameService {
     this.playerService = new PlayerService();
     this.projectileService = new ProjectileService(this.playerService);
     this.stats = LeaderboardService;
-    this.currentMapId = 'dust_strike';
+    this.currentMapId = 'dist2';
     this.currentMapData = null;
     this.walls = [];
     this.powerUpManager = null;
@@ -113,8 +113,6 @@ export class GameService {
     this._displayGraceTimer = null;
     /** Joueurs prêts dans le lobby (socket IDs) */
     this.readyPlayers = new Set();
-    /** Timer d'auto-démarrage quand tous les joueurs ont appuyé sur Prêt */
-    this._autoStartTimeout = null;
     /** Code affiché sur le display ; requis pour un premier join mobile (rejoin session exempté) */
     this.roomCode = generateRoomCode(5);
 
@@ -173,11 +171,51 @@ export class GameService {
     }
   }
 
+  _shufflePlayersInPlace(players) {
+    for (let i = players.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [players[i], players[j]] = [players[j], players[i]];
+    }
+  }
+
+  _repositionPlayerForMap(player) {
+    const mapData = this.currentMapData;
+    if (!mapData) return;
+    const all = this.playerService.getAll();
+    const useCT = player.team === 'DEF';
+    const points = useCT
+      ? (mapData.spawnCTPoints || [mapData.spawnCT])
+      : (mapData.spawnTPoints || [mapData.spawnT]);
+    const peers = all.filter(p => p.team === player.team);
+    const idx = peers.indexOf(player);
+    const pt = points[Math.max(0, idx) % points.length];
+    player.x = pt.x;
+    player.y = pt.y;
+    player.rot = useCT ? 0 : Math.PI;
+  }
+
+  /** Tirage aléatoire équilibré ATT/DEF puis reposition + ui_update mobiles. */
+  _assignBalancedTeams() {
+    const list = this.playerService.getAll().slice();
+    const n = list.length;
+    if (n === 0) return;
+    this._shufflePlayersInPlace(list);
+    const nAtt = Math.floor(n / 2);
+    for (let i = 0; i < n; i++) {
+      list[i].team = i < nAtt ? 'ATT' : 'DEF';
+    }
+    for (const p of list) {
+      this._repositionPlayerForMap(p);
+    }
+    for (const p of list) {
+      this._emitPlayerUpdate(p);
+    }
+  }
+
   async startGameWithVote() {
     if (this.roundState !== 'LOBBY') return;
     if (this._countdownTimeout) return;
-    // Nettoyer l'auto-start prêt et notifier les mobiles
-    if (this._autoStartTimeout) { clearTimeout(this._autoStartTimeout); this._autoStartTimeout = null; }
+    this._assignBalancedTeams();
     this.readyPlayers.clear();
     this._broadcastReadyState();
 
@@ -237,7 +275,7 @@ export class GameService {
         }, MAP_REVEAL_DELAY_MS);
       }
     };
-    emitCountdown(COUNTDOWN_SEC);
+    emitCountdown(LOBBY_PRESTART_COUNTDOWN_SEC);
   }
 
   /**
@@ -371,7 +409,13 @@ export class GameService {
       }
     }
 
-    const validTeam = isRejoin ? savedSession.team : (team === 'ATT' ? 'ATT' : 'DEF');
+    let validTeam;
+    if (isRejoin && this.roundState !== 'LOBBY') {
+      const t = savedSession.team;
+      validTeam = t === 'ATT' || t === 'DEF' ? t : 'DEF';
+    } else {
+      validTeam = 'LOBBY';
+    }
     // Sanitisation anti-XSS : suppression des caractères HTML, limite 24 caractères
     const rawName = isRejoin ? savedSession.name : name;
     const safeName = (typeof rawName === 'string' ? rawName : '')
@@ -406,15 +450,7 @@ export class GameService {
       player.ammoReserve = w.reserveMax;
     }
 
-    const teamPlayers = this.playerService.getAll().filter(p => p.team === validTeam);
-    const idx = teamPlayers.indexOf(player);
-    const spawnPoints = validTeam === 'DEF'
-      ? (this.currentMapData.spawnCTPoints || [this.currentMapData.spawnCT])
-      : (this.currentMapData.spawnTPoints || [this.currentMapData.spawnT]);
-    const pt = spawnPoints[idx % spawnPoints.length];
-    player.x = pt.x;
-    player.y = pt.y;
-    player.rot = validTeam === 'DEF' ? 0 : Math.PI;
+    this._repositionPlayerForMap(player);
 
     // Rejoin en cours de partie : il est connecté tout de suite côté UI,
     // mais il jouera/spawn à la prochaine manche (respawnAllPlayers()).
@@ -750,22 +786,7 @@ export class GameService {
     if (isReady) this.readyPlayers.add(socketId);
     else this.readyPlayers.delete(socketId);
     this._broadcastReadyState();
-    // Auto-démarrage si tous les joueurs sont prêts (min 2)
-    const total = this.playerService.getAll().length;
-    if (total >= 2 && this.readyPlayers.size >= total) {
-      if (this._autoStartTimeout) return;
-      this._autoStartTimeout = setTimeout(() => {
-        this._autoStartTimeout = null;
-        const curr = this.playerService.getAll();
-        if (this.roundState === 'LOBBY' && curr.length >= 2 && this.readyPlayers.size >= curr.length) {
-          this.startGameWithVote();
-        }
-      }, 2000);
-    } else if (this._autoStartTimeout) {
-      // Annuler l'auto-start si quelqu'un se désiste
-      clearTimeout(this._autoStartTimeout);
-      this._autoStartTimeout = null;
-    }
+    // Le lancement se fait uniquement via « Lancer la partie » sur le display (start_game).
   }
 
   _broadcastReadyState() {
@@ -1024,6 +1045,7 @@ export class GameService {
       streakAvailable: this.killstreakService.getStreakAvailable(player),
       health: player.health,
       maxHealth: player.maxHealth,
+      team: player.team,
       ...extra
     });
   }
@@ -1188,7 +1210,7 @@ export class GameService {
       const byTeam = { ATT: [], DEF: [] };
       for (const p of all) {
         if (p.team === 'ATT') byTeam.ATT.push(p.name);
-        else byTeam.DEF.push(p.name);
+        else if (p.team === 'DEF') byTeam.DEF.push(p.name);
       }
       this.stats.recordRoundResult(winner, byTeam);
     }
@@ -1289,17 +1311,22 @@ export class GameService {
     }
     this.inOvertime = false;
     this.readyPlayers.clear();
-    if (this._autoStartTimeout) { clearTimeout(this._autoStartTimeout); this._autoStartTimeout = null; }
     this.killstreakService.reset();
     this.lockedHeroes = {};
     const all = this.playerService.getAll();
     for (const p of all) {
       this._resetPlayerCombatState(p);
+      p.team = 'LOBBY';
       p.money = this.settings.startingMoney ?? 2500;
       p.currentWeapon = 'PISTOL';
       const w = getWeapon(p.currentWeapon);
       p.ammo = w.magSize;
       p.ammoReserve = w.reserveMax;
+    }
+    for (const p of all) {
+      this._repositionPlayerForMap(p);
+    }
+    for (const p of all) {
       this._emitPlayerUpdate(p, { roundState: 'LOBBY' });
     }
     // Forcer la remise en état de l'UI mobile (shop off, lobby on)

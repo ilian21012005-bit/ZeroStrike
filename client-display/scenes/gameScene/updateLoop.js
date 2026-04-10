@@ -3,6 +3,7 @@
  */
 import { LERP_FACTOR } from './constants.js';
 import { isReduceFx } from './reduceFx.js';
+import { updateHeroSpriteFrame } from './heroSprites.js';
 
 export function gameSceneUpdate(scene) {
   for (const [, entry] of scene.players) {
@@ -16,12 +17,18 @@ export function gameSceneUpdate(scene) {
 
     entry.glow.setPosition(sprite.x, sprite.y);
     if (entry.shadow) entry.shadow.setPosition(sprite.x + 3, sprite.y + 5);
-    if (entry.healthBar) entry.healthBar.setPosition(sprite.x, sprite.y - 28);
+    if (entry.healthBar) {
+      const barLift = entry.usesHero ? 36 : 28;
+      entry.healthBar.setPosition(sprite.x, sprite.y - barLift);
+    }
 
     const speed = Math.hypot(sprite.x - prevX, sprite.y - prevY);
     const moving = speed > 0.3;
 
-    if (entry.usesKenney && !entry.heroId) {
+    if (entry.heroId && entry.usesHero) {
+      const nowMs = scene.game.loop.time;
+      updateHeroSpriteFrame(scene, entry, aimBase, moving, nowMs);
+    } else if (entry.usesKenney && !entry.heroId) {
       const nowMs = scene.game.loop.time;
       const WALK_MS = 180;
 
@@ -58,6 +65,7 @@ export function gameSceneUpdate(scene) {
         }
       }
     } else {
+      /* Top-down procédural ou héros sans textures chargées */
       sprite.rotation = Phaser.Math.Angle.RotateTo(sprite.rotation, aimBase, 0.12);
     }
 

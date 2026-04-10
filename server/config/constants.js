@@ -12,6 +12,12 @@
 /** Compte à rebours affiché côté display pour le vote de carte en lobby (cosmétique) */
 export const MAP_LOBBY_VOTE_DISPLAY_SEC = 120;
 
+/**
+ * Secondes affichées (N…0) après « Lancer la partie » sur le grand écran :
+ * tirage des équipes puis compte à rebours avant le choix de carte.
+ */
+export const LOBBY_PRESTART_COUNTDOWN_SEC = 10;
+
 /** Phase de combat : rythme légèrement plus serré qu’un FPS AAA pour garder la tension en LAN */
 export const ROUND_DURATION      = 105;
 export const BUY_PHASE_DURATION  = 14;  // Moins d’attente morte avant l’action

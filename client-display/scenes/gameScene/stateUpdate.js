@@ -8,6 +8,7 @@ import { getPhaseLabel } from './hud.js';
 import { formatGameModeHudLine } from '../../../shared/gamePresets.js';
 import { isReduceFx } from './reduceFx.js';
 import { UITheme } from '../../config/uiTheme.js';
+import { applyHeroDisplaySize } from './heroSprites.js';
 
 /** Intervalle entre particules de traînée (ms) — plus bas = traînée plus dense (pas de shotgun : 5 plombs) */
 const TRAIL_EMIT_MS = {
@@ -107,20 +108,27 @@ export function onStateUpdate(scene, state) {
         || (scene.textures.exists(kenneyKey) ? kenneyKey : procKey);
 
       const usesKenney = texKey === kenneyKey;
+      const usesHero = !!heroTex;
 
       const sprite = scene.add.image(p.x, p.y, texKey).setDepth(10);
 
       if (usesKenney) {
         sprite.setDisplaySize(52, 52);
-      } else if (heroTex) {
-        sprite.setDisplaySize(52, 52); // Match kenney base scale for procedural 49x43 frames
+      } else if (usesHero) {
+        sprite.setOrigin(0.5, 0.88);
+        applyHeroDisplaySize(sprite);
+      } else {
+        sprite.setDisplaySize(52, 52);
       }
 
-      const shadow = scene.add.ellipse(p.x + 3, p.y + 5, 34, 18, 0x000010, 0.45).setDepth(8);
-      const glow = scene.add.circle(p.x, p.y, usesKenney ? 28 : 20,
+      const shadowW = usesHero ? 42 : 34;
+      const shadowH = usesHero ? 22 : 18;
+      const shadow = scene.add.ellipse(p.x + 3, p.y + 5, shadowW, shadowH, 0x000010, 0.45).setDepth(8);
+      const glowR = usesKenney ? 28 : usesHero ? 30 : 20;
+      const glow = scene.add.circle(p.x, p.y, glowR,
         isDef ? UITheme.defHex : UITheme.attHex, 0.18).setDepth(9);
       const weaponLine = scene.add.graphics().setDepth(10);
-      if (usesKenney) weaponLine.setAlpha(0);
+      if (usesKenney || usesHero) weaponLine.setAlpha(0);
       const healthBar = scene.add.graphics().setDepth(11);
       scene.rootScale.add(shadow);
       scene.rootScale.add(sprite);
@@ -134,6 +142,7 @@ export function onStateUpdate(scene, state) {
         weaponLine,
         healthBar,
         usesKenney,
+        usesHero,
         targetX: p.x,
         targetY: p.y,
         targetRot: p.rot,
@@ -146,14 +155,14 @@ export function onStateUpdate(scene, state) {
         stepPhase: 0,
         _poseState: 'gun'
       };
-      drawGun(weaponLine, entry.weapon, isDef);
+      if (!usesKenney && !usesHero) drawGun(weaponLine, entry.weapon, isDef);
       scene.players.set(p.id, entry);
     }
     const maxH = p.maxHealth ?? 100;
     const h = Math.max(0, p.health ?? maxH);
     const ratio = maxH > 0 ? h / maxH : 0;
     entry.healthBar.clear();
-    entry.healthBar.setPosition(p.x, p.y - 28);
+    entry.healthBar.setPosition(p.x, p.y - (entry.usesHero ? 36 : 28));
     entry.healthBar.fillStyle(0x333333, 0.9);
     entry.healthBar.fillRect(-18, -3, 36, 5);
     entry.healthBar.fillStyle(ratio > 0.5 ? 0x00aa00 : ratio > 0.25 ? 0xcc8800 : 0xcc0000, 0.95);
@@ -163,7 +172,7 @@ export function onStateUpdate(scene, state) {
     const newWeapon = p.weapon || 'PISTOL';
     if (newWeapon !== entry.weapon) {
       entry.weapon = newWeapon;
-      if (!entry.usesKenney) drawGun(entry.weaponLine, entry.weapon, entry.isDef);
+      if (!entry.usesKenney && !entry.usesHero) drawGun(entry.weaponLine, entry.weapon, entry.isDef);
     }
     entry.weaponLine.setPosition(p.x, p.y);
     entry.weaponLine.setRotation(p.rot);
@@ -196,28 +205,16 @@ export function onStateUpdate(scene, state) {
       }
       entry._ammo = p.ammo ?? prevAmmo;
     }
-    const moved = Math.hypot(p.x - entry.lastX, p.y - entry.lastY) > 0.5;
     entry.lastX = p.x;
     entry.lastY = p.y;
-    
-    // Animation logique Héros
+
+    /* Tir / compétence : frame competence (géré aussi chaque frame dans updateLoop) */
     if (entry.heroId) {
       const prevAmmo = entry._ammo ?? p.ammo ?? 30;
       if (p.ammo !== undefined && p.ammo < prevAmmo) {
-        entry._shootUntil = nowT + 300; // Utiliser la frame 'competence' brièvement lors d'un tir
+        entry._shootUntil = nowT + 320;
       }
       entry._ammo = p.ammo ?? prevAmmo;
-
-      let targetPose = moved ? 'run' : 'stand';
-      if (entry._shootUntil && nowT < entry._shootUntil) {
-        targetPose = 'competence';
-      }
-      
-      const hKey = `hero_${entry.heroId}_${targetPose}`;
-      if (scene.textures.exists(hKey)) {
-        entry.sprite.setTexture(hKey);
-        entry.sprite.setDisplaySize(52, 52); // Keep it consistent
-      }
     }
 
     if (p.heroId !== entry.heroId) {
@@ -230,8 +227,22 @@ export function onStateUpdate(scene, state) {
       const newTex = heroTex || (scene.textures.exists(kenneyK) ? kenneyK : procK);
       entry.sprite.setTexture(newTex);
       entry.usesKenney = (newTex === kenneyK);
-      if (entry.usesKenney) { entry.sprite.setDisplaySize(52, 52); entry.weaponLine.setAlpha(0); }
-      if (heroTex) { entry.sprite.setDisplaySize(52, 52); entry.weaponLine.setAlpha(0); }
+      entry.usesHero = !!heroTex;
+      entry.sprite.setOrigin(0.5, 0.5);
+      if (entry.usesKenney) {
+        entry.sprite.setDisplaySize(52, 52);
+        entry.weaponLine.setAlpha(0);
+      }
+      if (heroTex) {
+        entry.sprite.setOrigin(0.5, 0.88);
+        applyHeroDisplaySize(entry.sprite);
+        entry.weaponLine.setAlpha(0);
+      }
+      if (!entry.usesKenney && !entry.usesHero) {
+        entry.sprite.setDisplaySize(52, 52);
+        entry.weaponLine.setAlpha(1);
+        drawGun(entry.weaponLine, entry.weapon, entry.isDef);
+      }
     }
     entry.sprite.setAlpha(p.isDead ? 0.25 : 1);
     entry.glow.setAlpha(p.isDead ? 0.08 : 0.22);
