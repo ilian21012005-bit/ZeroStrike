@@ -33,6 +33,11 @@ export const UITheme = {
   accentHex: Palette.orangeVividHex,
   accentSoftHex: Palette.orangeBurntHex,
   panelAlpha: 0.78,
+  /** Lobby / titres « militaires » */
+  fontTitle: 'Oswald',
+  /** Interface lecture (labels, listes, boutons lobby) */
+  fontUi: 'Rajdhani',
+  /** @deprecated Préférer fontUi ; conservé pour HUD jeu (Teko) tant que non migré */
   font: 'Teko',
   /** DEF = neutre froid (gris palette) */
   defHex: 0x9ca0a8,

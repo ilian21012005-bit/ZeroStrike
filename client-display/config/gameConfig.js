@@ -19,6 +19,9 @@ export const phaserConfig = {
   scene: [BootScene, LobbyScene, GameScene],
   scale: {
     mode: Phaser.Scale.RESIZE,
-    autoCenter: Phaser.Scale.CENTER_BOTH
+    // En RESIZE, le canvas doit coller au parent: pas de centrage (évite bandes).
+    autoCenter: Phaser.Scale.NO_CENTER,
+    // Défense en profondeur: force un parent expansé si le navigateur renvoie 0px au boot.
+    expandParent: true
   }
 };

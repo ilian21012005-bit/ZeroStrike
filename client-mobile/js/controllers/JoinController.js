@@ -275,6 +275,16 @@ export function initJoinController() {
   setupTeamButtons();
   setupJoinButton();
 
+  // Reset robuste du formulaire quand on revient depuis une session terminée (kicked, display_left, etc.)
+  // GameController déclenche cet event.
+  window.addEventListener('zs:session_ended', () => {
+    joinInProgress = false;
+    if (joinBtn) {
+      joinBtn.disabled = false;
+      joinBtn.classList.remove('join-btn--waiting');
+    }
+  });
+
   const savedSession = getStoredSession();
   if (savedSession?.sessionId) {
     attemptAutoRejoin(savedSession);

@@ -50,6 +50,21 @@ export function registerDisplayController(displayNamespace, gameApp) {
       gameApp.dispatch({ type: 'force_lobby', payload: { requesterId: socket.id } });
       if (typeof cb === 'function') cb({ ok: true });
     });
+ 
+    // Exclusion joueur (host display uniquement)
+    socket.on('kick_player', (data, cb) => {
+      if (!ensureDisplayHost(displayNamespace, gameApp, socket)) {
+        if (typeof cb === 'function') cb({ ok: false, error: 'not_display_host' });
+        return;
+      }
+      const playerId = data?.playerId;
+      if (!playerId || typeof playerId !== 'string') {
+        if (typeof cb === 'function') cb({ ok: false, error: 'invalid_player' });
+        return;
+      }
+      gameApp.dispatch({ type: 'kick_player', payload: { playerId, by: socket.id } });
+      if (typeof cb === 'function') cb({ ok: true });
+    });
 
     socket.on('get_leaderboard', (data, cb) => {
       try {

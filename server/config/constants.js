@@ -9,6 +9,9 @@
  */
 
 // ── Durées de phase (secondes) ───────────────────────────────────────────────
+/** Compte à rebours affiché côté display pour le vote de carte en lobby (cosmétique) */
+export const MAP_LOBBY_VOTE_DISPLAY_SEC = 120;
+
 /** Phase de combat : rythme légèrement plus serré qu’un FPS AAA pour garder la tension en LAN */
 export const ROUND_DURATION      = 105;
 export const BUY_PHASE_DURATION  = 14;  // Moins d’attente morte avant l’action

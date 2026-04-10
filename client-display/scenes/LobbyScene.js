@@ -6,7 +6,7 @@ import { getOrCreateDisplaySocket, getMobileJoinUrlWithRoom } from '../services/
 import * as AudioManager from '../utils/AudioManager.js';
 import { loadDisplayPreferences, saveDisplayPreferences } from '../utils/displayPreferences.js';
 import { applyPresetToSettings, PRESET_BUNDLES } from '../../shared/gamePresets.js';
-import { UITheme } from '../config/uiTheme.js';
+import { UITheme, Palette } from '../config/uiTheme.js';
 
 const MAX_PLAYERS = 40;
 
@@ -54,7 +54,8 @@ const BO2 = {
   orange:     UITheme.accent,
   orangeHex:  UITheme.accentHex,
   panelAlpha: UITheme.panelAlpha,
-  font:       UITheme.font
+  fontTitle:  UITheme.fontTitle,
+  fontUi:     UITheme.fontUi
 };
 
 function applyShadow(obj) {
@@ -75,6 +76,9 @@ export default class LobbyScene extends Phaser.Scene {
     this.chosenMapId = null;
     this.settingsOverlay = null;
     this.a11yOverlay = null;
+    this.playerActionOverlay = null;
+    this.startDeniedText = null;
+    this.leftMenu = null;
     this.settingsState = {
       mode: 'SND',
       ...PRESET_BUNDLES.FUN
@@ -132,8 +136,12 @@ export default class LobbyScene extends Phaser.Scene {
       }
       if (this.playerListTitle) this.updatePlayerList();
       if (this.mapBlocks.length) this.updateMapVoteCounts(state.voteCounts || {});
-      if (this.voteCountdownText && state.voteTimeLeft != null) {
-        this.voteCountdownText.setText(`TEMPS RESTANT: ${Math.max(0, Math.ceil(state.voteTimeLeft))}`);
+      if (this.voteCountdownText) {
+        const sec = state.voteTimeLeft;
+        const label = sec != null && Number.isFinite(sec)
+          ? String(Math.max(0, Math.ceil(sec)))
+          : '—';
+        this.voteCountdownText.setText(`TEMPS RESTANT: ${label}`);
       }
       if (this.settingsOverlay && state.roundState !== 'LOBBY') {
         this.closeSettings();
@@ -142,6 +150,36 @@ export default class LobbyScene extends Phaser.Scene {
         this.closeAccessibility();
       }
       this.maybeEnterGameSceneFromServerState(state);
+    });
+
+    // Feedback serveur: start refusé (tous les joueurs non prêts)
+    this.socket.off('start_denied');
+    this.socket.on('start_denied', (data) => {
+      const r = data?.ready ?? 0;
+      const req = data?.required ?? 0;
+      this.showStartDenied(`JOUEURS PRÊTS: ${r}/${req} — TOUS DOIVENT ÊTRE PRÊTS`);
+    });
+  }
+
+  showStartDenied(msg) {
+    const { width } = this.cameras.main;
+    if (!this.startDeniedText) {
+      this.startDeniedText = this.add.text(width / 2, 112, '', {
+        fontSize: '20px',
+        fontFamily: BO2.fontUi,
+        color: BO2.orange
+      }).setOrigin(0.5, 0.5).setDepth(90);
+      applyShadow(this.startDeniedText);
+    }
+    this.startDeniedText.setText(String(msg || ''));
+    this.startDeniedText.setAlpha(1);
+    this.tweens.killTweensOf(this.startDeniedText);
+    this.tweens.add({
+      targets: this.startDeniedText,
+      alpha: 0,
+      duration: 1800,
+      ease: 'Sine.easeOut',
+      delay: 900
     });
   }
 
@@ -191,7 +229,7 @@ export default class LobbyScene extends Phaser.Scene {
       vid.on('complete', () => vid.play(true));
     };
 
-    // 1) Vidéo préchargée (BootScene)
+    // Vidéo préchargée (BootScene)
     const videoKey = this.registry.get('lobbyVideoKey');
     if (videoKey && this.cache.video.exists(videoKey)) {
       const vid = this.add.video(width / 2, height / 2, videoKey).setDepth(-1);
@@ -204,8 +242,8 @@ export default class LobbyScene extends Phaser.Scene {
         if (w && h) setVideoCover(video, w, h);
       });
       vid.on(Phaser.GameObjects.Events.VIDEO_ERROR, () => {
-        vid.destroy();
-        this.fallbackLobbyBackground(width, height);
+        // Si la vidéo échoue (rare), on reste sur fond noir (pas de fallback visuel).
+        try { vid.destroy(); } catch {}
       });
       setupLoop(vid);
       vid.play(true);
@@ -218,7 +256,7 @@ export default class LobbyScene extends Phaser.Scene {
       return;
     }
 
-    // 2) Vidéo via loadURL (si préload a échoué)
+    // Vidéo via loadURL (si préload a échoué)
     const videoUrl = this.registry.get('lobbyVideoUrl');
     if (videoUrl) {
       const vid = this.add.video(width / 2, height / 2).setDepth(-1);
@@ -229,14 +267,12 @@ export default class LobbyScene extends Phaser.Scene {
         video.play(true);
       });
       vid.on(Phaser.GameObjects.Events.VIDEO_ERROR, () => {
-        vid.destroy();
-        this.fallbackLobbyBackground(width, height);
+        try { vid.destroy(); } catch {}
       });
       vid.loadURL(videoUrl, true);
       return;
     }
-
-    this.fallbackLobbyBackground(width, height);
+    // Pas de fallback image: fond noir uniquement.
   }
 
   fallbackLobbyBackground(width, height) {
@@ -258,22 +294,26 @@ export default class LobbyScene extends Phaser.Scene {
     const y = 48;
     const t1 = this.add.text(x, y, 'ZERO STRIKE', {
       fontSize: '52px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontTitle,
       color: BO2.white
     }).setOrigin(0, 0).setDepth(10);
     applyShadow(t1);
-    const t2 = this.add.text(x + t1.width, y, ' / ', {
-      fontSize: '52px',
-      fontFamily: BO2.font,
-      color: BO2.white
-    }).setOrigin(0, 0).setDepth(10);
-    applyShadow(t2);
-    const t3 = this.add.text(x + t1.width + t2.width, y, 'Game', {
-      fontSize: '52px',
-      fontFamily: BO2.font,
-      color: '#B85C3E'
-    }).setOrigin(0, 0).setDepth(10);
-    applyShadow(t3);
+
+    // Dégradé blanc -> bronze (#B85C3E) sur le titre (CanvasGradient)
+    try {
+      const ctx = t1.context;
+      if (ctx && typeof ctx.createLinearGradient === 'function') {
+        const g = ctx.createLinearGradient(0, 0, Math.max(1, t1.width), 0);
+        g.addColorStop(0, BO2.white);
+        g.addColorStop(0.4, '#B85C3E');
+        g.addColorStop(1, '#B85C3E');
+        t1.setFill(g);
+        t1.updateText();
+      }
+    } catch {
+      // fallback silencieux: blanc
+      t1.setColor(BO2.white);
+    }
   }
 
   drawLeftMenu(width, height) {
@@ -289,6 +329,7 @@ export default class LobbyScene extends Phaser.Scene {
       { key: 'leaderboard', label: 'CLASSEMENT', action: () => this.openLeaderboard(width, height) }
     ];
 
+    this.leftMenu = {};
     items.forEach((item) => {
       const tri = this.add.graphics().setDepth(11);
       tri.fillStyle(BO2.orangeHex, 1);
@@ -296,7 +337,7 @@ export default class LobbyScene extends Phaser.Scene {
       tri.setPosition(leftX, y).setVisible(false);
       const text = this.add.text(leftX + triSize + gap, y, item.label, {
         fontSize: '32px',
-        fontFamily: BO2.font,
+        fontFamily: BO2.fontUi,
         color: BO2.gray
       }).setOrigin(0, 0.5).setDepth(11);
       applyShadow(text);
@@ -314,6 +355,7 @@ export default class LobbyScene extends Phaser.Scene {
         text.setColor(BO2.gray);
       });
       if (item.action) zone.on('pointerdown', item.action);
+      this.leftMenu[item.key] = { tri, text, zone };
       y += 48;
     });
   }
@@ -333,7 +375,7 @@ export default class LobbyScene extends Phaser.Scene {
 
     const title = this.add.text(0, -128, 'AFFICHAGE & AUDIO', {
       fontSize: '26px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.white
     }).setOrigin(0.5, 0.5);
     applyShadow(title);
@@ -344,7 +386,7 @@ export default class LobbyScene extends Phaser.Scene {
     cb.setInteractive({ useHandCursor: true });
     const cbMark = this.add.text(-200 + 9, cbY, '✓', {
       fontSize: '16px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.orange
     }).setOrigin(0.5, 0.5);
     cbMark.setVisible(reduce);
@@ -354,7 +396,7 @@ export default class LobbyScene extends Phaser.Scene {
     });
     const cbLabel = this.add.text(-175, cbY, 'Réduire flashs, particules et secousses', {
       fontSize: '16px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.text
     }).setOrigin(0, 0.5);
     applyShadow(cbLabel);
@@ -365,7 +407,7 @@ export default class LobbyScene extends Phaser.Scene {
     cbR.setInteractive({ useHandCursor: true });
     const cbRMark = this.add.text(-200 + 9, roomY, '✓', {
       fontSize: '16px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.orange
     }).setOrigin(0.5, 0.5);
     cbRMark.setVisible(room);
@@ -375,7 +417,7 @@ export default class LobbyScene extends Phaser.Scene {
     });
     const cbRLabel = this.add.text(-175, roomY, 'Mode salle (vidéoprojecteur) — vignette légère, sans assombrissement MULTIPLY', {
       fontSize: '14px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.text,
       wordWrap: { width: 360 }
     }).setOrigin(0, 0.5);
@@ -388,13 +430,13 @@ export default class LobbyScene extends Phaser.Scene {
     const fill = this.add.rectangle(-barW / 2, barY, Math.max(8, vol * barW), 16, BO2.orangeHex).setOrigin(0, 0.5);
     const volHint = this.add.text(0, 18, 'Volume effets sonores', {
       fontSize: '15px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.gray
     }).setOrigin(0.5, 0.5);
     applyShadow(volHint);
     const volText = this.add.text(0, 82, `${Math.round(vol * 100)} %`, {
       fontSize: '20px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.white
     }).setOrigin(0.5, 0.5);
     applyShadow(volText);
@@ -419,7 +461,7 @@ export default class LobbyScene extends Phaser.Scene {
       btnBg.setStrokeStyle(2, BO2.orangeHex, 0.85);
       const btnText = this.add.text(offsetX, btnY, label, {
         fontSize: '17px',
-        fontFamily: BO2.font,
+        fontFamily: BO2.fontUi,
         color: BO2.white
       }).setOrigin(0.5, 0.5);
       applyShadow(btnText);
@@ -461,13 +503,13 @@ export default class LobbyScene extends Phaser.Scene {
 
     const title = this.add.text(0, -h / 2 + 22, 'PARAMÈTRES DE PARTIE', {
       fontSize: '24px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.white
     }).setOrigin(0.5, 0.5);
     applyShadow(title);
     container.add(title);
 
-    const labelConfig = { fontSize: '16px', fontFamily: BO2.font, color: BO2.text };
+    const labelConfig = { fontSize: '16px', fontFamily: BO2.fontUi, color: BO2.text };
     const inputBgColor = 0x111111;
     const presetDefs = [
       { id: 'FUN', label: 'FUN' },
@@ -529,7 +571,7 @@ export default class LobbyScene extends Phaser.Scene {
       btnBg.setStrokeStyle(1, 0xffffff, 0.25);
       const t = this.add.text(cx, fy, sym, {
         fontSize: '16px',
-        fontFamily: BO2.font,
+        fontFamily: BO2.fontUi,
         color: BO2.white
       }).setOrigin(0.5, 0.5);
       applyShadow(t);
@@ -563,7 +605,7 @@ export default class LobbyScene extends Phaser.Scene {
 
       const text = this.add.text(box.x, box.y, String(this.settingsState[f.key]), {
         fontSize: '15px',
-        fontFamily: BO2.font,
+        fontFamily: BO2.fontUi,
         color: BO2.white
       }).setOrigin(0.5, 0.5);
       applyShadow(text);
@@ -579,7 +621,7 @@ export default class LobbyScene extends Phaser.Scene {
     container.add(cb);
     const cbMark = this.add.text(cb.x + cbSize / 2, powerY, '✓', {
       fontSize: '16px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.orange
     }).setOrigin(0.5, 0.5);
     cbMark.setVisible(this.settingsState.enablePowerUps);
@@ -608,7 +650,7 @@ export default class LobbyScene extends Phaser.Scene {
 
     const modeLabel = this.add.text(-w / 2 + 16, -h / 2 + 52, 'Mode jeu', {
       fontSize: '14px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.gray
     }).setOrigin(0, 0.5);
     applyShadow(modeLabel);
@@ -627,7 +669,7 @@ export default class LobbyScene extends Phaser.Scene {
       btnBg.setStrokeStyle(2, active ? BO2.orangeHex : 0x444444, active ? 1 : 0.6);
       const btnText = this.add.text(bx, by, md.label, {
         fontSize: '13px',
-        fontFamily: BO2.font,
+        fontFamily: BO2.fontUi,
         color: BO2.white
       }).setOrigin(0.5, 0.5);
       applyShadow(btnText);
@@ -649,7 +691,7 @@ export default class LobbyScene extends Phaser.Scene {
 
     const presetLabel = this.add.text(-w / 2 + 16, -h / 2 + 88, 'Profil', {
       fontSize: '14px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.gray
     }).setOrigin(0, 0.5);
     applyShadow(presetLabel);
@@ -668,7 +710,7 @@ export default class LobbyScene extends Phaser.Scene {
       btnBg.setStrokeStyle(2, active ? BO2.orangeHex : 0x444444, active ? 1 : 0.6);
       const btnText = this.add.text(bx, by, pd.label, {
         fontSize: '13px',
-        fontFamily: BO2.font,
+        fontFamily: BO2.fontUi,
         color: BO2.white
       }).setOrigin(0.5, 0.5);
       applyShadow(btnText);
@@ -698,7 +740,7 @@ export default class LobbyScene extends Phaser.Scene {
       btnBg.setStrokeStyle(2, BO2.orangeHex, 0.8);
       const btnText = this.add.text(offsetX, btnY, label, {
         fontSize: '18px',
-        fontFamily: BO2.font,
+        fontFamily: BO2.fontUi,
         color: BO2.white
       }).setOrigin(0.5, 0.5);
       applyShadow(btnText);
@@ -736,12 +778,14 @@ export default class LobbyScene extends Phaser.Scene {
     const listY = 100;
     const listW = 350;
     const listH = height - 220;
+    // Objectif UX: cellules visibles uniquement si joueurs présents.
+    // On conserve un max 40 joueurs, mais on n'affiche pas 40 lignes vides.
     const rowHeight = 30;
-    const emptyRowCount = 6;
+    const emptyRowCount = 0;
 
     this.playerListTitle = this.add.text(listX, listY, '0 Joueurs (40 Max)', {
       fontSize: '22px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.white
     }).setDepth(10);
     applyShadow(this.playerListTitle);
@@ -761,35 +805,52 @@ export default class LobbyScene extends Phaser.Scene {
     this.playerListLines = [];
     this.playerListRowHeight = rowHeight;
     this.playerListWidth = listW;
+    this.playerListMaxH = listH;
     this.playerListEmptyRows = emptyRowCount;
   }
 
   updatePlayerList() {
     const state = this.lobbyState;
     const players = state.players || [];
-    this.playerListTitle.setText(`${players.length} Joueurs (40 Max)`);
+ 
+    const hostId = state.hostId || null;
+    const requiredPlayers = players.filter(p => p && p.id !== hostId);
+    const required = requiredPlayers.length;
+    const ready = requiredPlayers.filter(p => p && p.isReady).length;
+    const canStart = state.roundState === 'LOBBY' && players.length >= 2 && ready >= required;
+ 
+    this.playerListTitle.setText(`${players.length} Joueurs (40 Max)  —  PRÊTS: ${ready}/${required}`);
+    this.refreshStartButton(canStart);
 
     this.playerListContainer.removeAll(true);
     this.playerListLines = [];
     const listW = this.playerListWidth;
-    const rowHeight = this.playerListRowHeight;
-    const rowCount = Math.max(players.length, this.playerListEmptyRows);
+    const rowCount = Math.min(MAX_PLAYERS, players.length);
+    // Ajuster la hauteur des cellules selon le nombre de joueurs affichés (reste facilement cliquable).
+    const rowHeight = Math.max(20, Math.min(30, Math.floor((this.playerListMaxH || 400) / Math.max(1, rowCount))));
+    this.playerListRowHeight = rowHeight;
+
+    // 0 joueur => 0 cellule visible
+    if (rowCount === 0) {
+      this.playerListPanelBg.setVisible(false);
+      return;
+    }
+    this.playerListPanelBg.setVisible(true);
+    // Ajuster le fond pour couvrir exactement les lignes visibles
+    const listY = 100;
+    this.playerListPanelBg.setPosition(this.rightZoneX + listW / 2, listY + 24 + (rowCount * rowHeight) / 2);
+    this.playerListPanelBg.setSize(listW, rowCount * rowHeight + 8);
 
     for (let i = 0; i < rowCount; i++) {
       const y = i * rowHeight;
       const g = this.add.graphics();
-      g.fillStyle(0x000000, 0.5);
+      g.fillStyle(Palette.orangeBurntHex, 0.16);
       g.fillRect(0, y, listW, rowHeight);
-      g.lineStyle(1, 0xffffff, 0.1);
+      g.fillStyle(Palette.terracottaHex, 0.1);
+      g.fillRect(0, y, listW, rowHeight);
+      g.lineStyle(1, BO2.orangeHex, 0.12);
       g.lineBetween(0, y + rowHeight, listW, y + rowHeight);
       this.playerListContainer.add(g);
-
-      const hit = this.add.rectangle(listW / 2, y + rowHeight / 2, listW, rowHeight, 0x000000, 0)
-        .setOrigin(0.5)
-        .setInteractive({ useHandCursor: true });
-      hit.on('pointerover', () => g.setAlpha(0.85));
-      hit.on('pointerout', () => g.setAlpha(1));
-      this.playerListContainer.add(hit);
 
       const p = players[i];
       if (p) {
@@ -799,134 +860,218 @@ export default class LobbyScene extends Phaser.Scene {
         const name = (p.name || 'Joueur').toUpperCase();
         const leftText = label ? `[${label}] ` : '';
         const score = (p.score != null ? p.score : (p.ping != null ? p.ping : 0)).toString();
+        const readyDotColor = p.isReady ? '#44ff88' : '#666666';
+
+        // Indicateur prêt (●)
+        const dot = this.add.text(8, y + rowHeight / 2, '●', {
+          fontSize: '16px',
+          fontFamily: BO2.fontUi,
+          color: readyDotColor
+        }).setOrigin(0, 0.5);
+        applyShadow(dot);
 
         const leftPart = this.add.text(8, y + rowHeight / 2, leftText, {
           fontSize: '16px',
-          fontFamily: BO2.font,
+          fontFamily: BO2.fontUi,
           color: BO2.gray
         }).setOrigin(0, 0.5);
         applyShadow(leftPart);
-        const namePart = this.add.text(8 + leftPart.width, y + rowHeight / 2, name, {
+        // Décalage après le point
+        leftPart.setX(24);
+        const namePart = this.add.text(24 + leftPart.width, y + rowHeight / 2, name, {
           fontSize: '16px',
-          fontFamily: BO2.font,
+          fontFamily: BO2.fontUi,
           color: nameColor
         }).setOrigin(0, 0.5);
         applyShadow(namePart);
         const scorePart = this.add.text(listW - 8, y + rowHeight / 2, score, {
           fontSize: '16px',
-          fontFamily: BO2.font,
+          fontFamily: BO2.fontUi,
           color: BO2.gray
         }).setOrigin(1, 0.5);
         applyShadow(scorePart);
 
-        this.playerListContainer.add([leftPart, namePart, scorePart]);
+        this.playerListContainer.add([dot, leftPart, namePart, scorePart]);
       }
+
+      // Hitbox pleine ligne: ajoutée en dernier pour être 100% cliquable (cellule entière).
+      const hit = this.add.rectangle(listW / 2, y + rowHeight / 2, listW, rowHeight, 0x000000, 0)
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: !!p });
+      hit.on('pointerover', () => g.setAlpha(0.85));
+      hit.on('pointerout', () => g.setAlpha(1));
+      if (p) hit.on('pointerdown', () => this.openPlayerActions(p));
+      this.playerListContainer.add(hit);
     }
   }
 
-  drawMapVoteBlocks(width, height) {
-    // ══════════════════════════════════════════════════
-    //  Style Call of Duty BO2 : 2 grandes cartes + 1 aléatoire
-    // ══════════════════════════════════════════════════
-    const CARD_W   = 250;
-    const CARD_H   = 178;
-    const RAND_W   = 68;
-    const GAP      = 8;
-    const PAD_BOT  = 52;
-    const sx       = this.leftZoneX;
-    const sy       = height - CARD_H - PAD_BOT;
+  refreshStartButton(canStart) {
+    const item = this.leftMenu?.start;
+    if (!item) return;
+    const enabled = !!canStart;
+    item.text.setColor(enabled ? BO2.gray : '#555555');
+    // empêcher pointerdown quand disabled
+    item.zone.removeAllListeners('pointerdown');
+    if (enabled) item.zone.on('pointerdown', () => this.startGame());
+  }
 
-    // — En-tête section —
-    const hY = sy - 28;
-    const sectionLbl = this.add.text(sx, hY, '◆  VOTE DE MAP', {
-      fontSize: '18px', fontFamily: BO2.font, color: BO2.gray, letterSpacing: 3
-    }).setOrigin(0, 0.5).setDepth(50);
-    applyShadow(sectionLbl);
+  openPlayerActions(player) {
+    if (!player || !this.socket) return;
+    if (this.lobbyState?.roundState !== 'LOBBY') return;
+    // Ne pas ouvrir pour une ligne vide ou si pas d'id
+    if (!player.id) return;
 
-    this.voteCountdownText = this.add.text(sx + CARD_W * 2 + GAP * 2 + RAND_W, hY, '', {
-      fontSize: '16px', fontFamily: BO2.font, color: BO2.orange
-    }).setOrigin(1, 0.5).setDepth(50);
+    if (this.playerActionOverlay) {
+      this.playerActionOverlay.destroy(true);
+      this.playerActionOverlay = null;
+    }
 
-    VOTE_MAP_DEFS.forEach((def, i) => {
-      const cx = sx + i * (CARD_W + GAP);
-      this._drawMapCard(def, cx, sy, CARD_W, CARD_H);
+    const { width } = this.cameras.main;
+    const container = this.add.container(width - 260, 190).setDepth(95);
+    const bg = this.add.rectangle(0, 0, 320, 160, 0x000000, 0.92).setStrokeStyle(2, BO2.orangeHex, 1);
+    container.add(bg);
+
+    const title = this.add.text(0, -54, (player.name || 'Joueur').toUpperCase(), {
+      fontSize: '18px',
+      fontFamily: BO2.fontUi,
+      color: BO2.white
+    }).setOrigin(0.5, 0.5);
+    applyShadow(title);
+    container.add(title);
+
+    const mkBtn = (label, y, color, onClick) => {
+      const r = this.add.rectangle(0, y, 220, 34, 0x111111, 1).setStrokeStyle(1, 0xffffff, 0.15);
+      r.setInteractive({ useHandCursor: true });
+      const t = this.add.text(0, y, label, {
+        fontSize: '16px',
+        fontFamily: BO2.fontUi,
+        color
+      }).setOrigin(0.5, 0.5);
+      applyShadow(t);
+      r.on('pointerdown', onClick);
+      container.add([r, t]);
+    };
+
+    mkBtn('EXCLURE', -4, BO2.orange, () => {
+      this.socket.emit('kick_player', { playerId: player.id });
+      this.showStartDenied(`${(player.name || 'Joueur').toUpperCase()} EXCLU`);
+      container.destroy(true);
+      this.playerActionOverlay = null;
     });
-    const rx = sx + 2 * (CARD_W + GAP);
-    this._drawRandomCard(rx, sy, RAND_W, CARD_H);
+
+    mkBtn('ANNULER', 44, BO2.gray, () => {
+      container.destroy(true);
+      this.playerActionOverlay = null;
+    });
+
+    this.playerActionOverlay = container;
+  }
+
+  drawMapVoteBlocks(width, height) {
+    // Style BO2 épuré : timer en haut à gauche, 3 lignes empilées, séparateurs noirs, peu d’accent couleur
+    const ROW_H = 72;
+    const PAD = 10;
+    const HEADER_H = 28;
+    const BOT = 42;
+    const panelW = Math.min(Math.max(300, this.leftZoneWidth), 440);
+    const innerW = panelW;
+    const panelH = PAD + HEADER_H + 3 * ROW_H;
+    const sx = this.leftZoneX;
+    const sy = height - panelH - BOT;
+
+    const back = this.add.graphics().setDepth(48);
+    back.fillStyle(0x080808, 0.82);
+    back.fillRect(sx, sy, panelW, panelH);
+
+    const headerY = sy + PAD + HEADER_H / 2;
+    this.voteCountdownText = this.add.text(sx + 8, headerY, 'TEMPS RESTANT: —', {
+      fontSize: '14px',
+      fontFamily: BO2.fontUi,
+      color: BO2.white,
+      letterSpacing: 1
+    }).setOrigin(0, 0.5).setDepth(50);
+
+    let rowY = sy + PAD + HEADER_H;
+    this._drawBo2MapVoteRow(VOTE_MAP_DEFS[0], {
+      rowLabel: 'NEXT', x: sx, y: rowY, w: innerW, h: ROW_H, showDivider: true
+    });
+    rowY += ROW_H;
+    this._drawBo2MapVoteRow(VOTE_MAP_DEFS[1], {
+      rowLabel: 'PREV', x: sx, y: rowY, w: innerW, h: ROW_H, showDivider: true
+    });
+    rowY += ROW_H;
+    this._drawBo2RandomVoteRow({
+      x: sx, y: rowY, w: innerW, h: ROW_H, showDivider: false
+    });
+
     this.updateMapVoteCounts(this.lobbyState.voteCounts || {});
     this.refreshMapBlockSelection();
   }
 
-  _drawMapCard(def, x, y, w, h) {
-    const g = this.add.graphics().setDepth(50);
-
-    // Image de preview en fond (si chargée)
+  /**
+   * Ligne carte : aperçu en fond (ligne entière), carré noir + nombre de votes + NEXT/PREV, nom + tag alignés à droite.
+   */
+  _drawBo2MapVoteRow(def, { rowLabel, x, y, w, h, showDivider }) {
+    const SQ = 30;
+    const depth = 50;
     const thumbKey = `map_thumb_${def.id === 'dust_strike' ? 'dust' : def.id}`;
+
+    let rowImage = null;
     if (this.textures.exists(thumbKey)) {
-      const img = this.add.image(x + w / 2, y + h / 2, thumbKey).setDepth(49);
-      img.setDisplaySize(w, h);
-      img.setAlpha(0.65);
+      rowImage = this.add.image(x + w / 2, y + h / 2, thumbKey).setDepth(depth - 1);
+      const scale = Math.max(w / rowImage.width, h / rowImage.height);
+      rowImage.setScale(scale);
+      rowImage.setAlpha(0.42);
     }
 
-    // Overlay dégradé (laisse voir l'image en dessous)
-    g.fillGradientStyle(def.bgFrom, def.bgFrom, def.bgTo, def.bgTo, 0.75, 0.75, 0.5, 0.5);
+    const g = this.add.graphics().setDepth(depth);
+    g.fillStyle(0x000000, 0.52);
     g.fillRect(x, y, w, h);
 
-    // Motif géométrique subtil (lignes diagonales)
-    g.lineStyle(1, def.accent, 0.07);
-    for (let lx = x; lx < x + w + h; lx += 22) {
-      g.lineBetween(lx, y, lx - h, y + h);
+    const boxLeft = x + 10;
+    const ny = y + h / 2;
+    const numG = this.add.graphics().setDepth(depth + 1);
+    numG.fillStyle(0x000000, 1);
+    numG.fillRect(boxLeft, ny - SQ / 2, SQ, SQ);
+
+    const voteText = this.add.text(boxLeft + SQ / 2, ny, '0', {
+      fontSize: '16px',
+      fontFamily: BO2.fontTitle,
+      color: BO2.white
+    }).setOrigin(0.5, 0.5).setDepth(depth + 2);
+
+    this.add.text(boxLeft + SQ + 10, ny, rowLabel, {
+      fontSize: '15px',
+      fontFamily: BO2.fontTitle,
+      color: BO2.white,
+      fontStyle: 'bold'
+    }).setOrigin(0, 0.5).setDepth(depth + 2);
+
+    const nameText = this.add.text(x + w - 10, y + h / 2 - 9, def.name, {
+      fontSize: '17px',
+      fontFamily: BO2.fontTitle,
+      color: BO2.white,
+      fontStyle: 'bold'
+    }).setOrigin(1, 0.5).setDepth(depth + 2);
+
+    const tagText = this.add.text(x + w - 10, y + h / 2 + 11, def.tag.toUpperCase(), {
+      fontSize: '10px',
+      fontFamily: BO2.fontUi,
+      color: '#c8c8c8',
+      letterSpacing: 0.5
+    }).setOrigin(1, 0.5).setDepth(depth + 2);
+
+    if (showDivider) {
+      const div = this.add.graphics().setDepth(depth + 3);
+      div.lineStyle(1, 0x000000, 1);
+      div.lineBetween(x, y + h, x + w, y + h);
     }
 
-    // Barre d'accent gauche (épaisse)
-    g.fillStyle(def.accent, 1);
-    g.fillRect(x, y, 5, h);
+    const leadingBorder = this.add.graphics().setDepth(depth + 2);
 
-    // Surbrillance haut de la carte
-    g.fillGradientStyle(0xffffff, 0xffffff, 0xffffff, 0xffffff, 0.06, 0.06, 0, 0);
-    g.fillRect(x + 5, y, w - 5, 40);
-
-    // Bordure fine
-    g.lineStyle(1, def.accent, 0.2);
-    g.strokeRect(x, y, w, h);
-
-    // Nom de la carte
-    const nameText = this.add.text(x + 18, y + 32, def.name, {
-      fontSize: '32px', fontFamily: BO2.font, color: '#ffffff', stroke: '#000000', strokeThickness: 2
-    }).setOrigin(0, 0.5).setDepth(52);
-    applyShadow(nameText);
-
-    // Sous-titre
-    this.add.text(x + 18, y + 60, def.tag, {
-      fontSize: '13px', fontFamily: BO2.font, color: '#666666'
-    }).setOrigin(0, 0.5).setDepth(52);
-
-    // Badge de votes (fond rond + nombre)
-    const badgeX = x + w - 20;
-    const badgeY = y + 36;
-    const badgeBg = this.add.circle(badgeX, badgeY, 22, def.accent, 0.15).setDepth(52);
-    badgeBg.setStrokeStyle(1.5, def.accent, 0.6);
-    const voteText = this.add.text(badgeX, badgeY, '0', {
-      fontSize: '30px', fontFamily: BO2.font, color: def.accentS
-    }).setOrigin(0.5, 0.5).setDepth(53);
-    applyShadow(voteText);
-    this.add.text(badgeX, y + 62, 'VOTES', {
-      fontSize: '10px', fontFamily: BO2.font, color: '#444444', letterSpacing: 1
-    }).setOrigin(0.5, 0.5).setDepth(52);
-
-    // Barre de progression (bas de carte)
-    const barY = y + h - 14;
-    const barMaxW = w - 28;
-    this.add.rectangle(x + 14, barY, barMaxW, 5, 0x111111, 0.9).setOrigin(0, 0.5).setDepth(52);
-    const barFill = this.add.rectangle(x + 14, barY, 2, 5, def.accent, 1).setOrigin(0, 0.5).setDepth(53);
-
-    // Graphics séparé pour la bordure "en tête" — évite accumulation de strokes
-    const leadingBorder = this.add.graphics().setDepth(51);
-
-    // Zone cliquable pour voter (choix de carte depuis le display)
     const hitZone = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x000000, 0)
       .setInteractive({ useHandCursor: true })
-      .setDepth(54);
+      .setDepth(depth + 4);
     hitZone.on('pointerdown', () => {
       if (this.socket?.connected) {
         this.socket.emit('vote_map', { mapId: def.id });
@@ -936,38 +1081,81 @@ export default class LobbyScene extends Phaser.Scene {
     });
 
     this.mapBlocks.push({
-      mapId: def.id, bg: g, nameText, voteText, barFill, barMaxW,
-      accentColor: def.accent, accentHex: def.accentS, badgeBg, leadingBorder, x, y, w, h, isRandom: false
+      mapId: def.id,
+      bg: g,
+      rowImage,
+      nameText,
+      tagText,
+      voteText,
+      barFill: null,
+      barMaxW: 0,
+      accentColor: 0xffffff,
+      accentHex: '#ffffff',
+      badgeBg: null,
+      leadingBorder,
+      x,
+      y,
+      w,
+      h,
+      isRandom: false
     });
   }
 
-  _drawRandomCard(x, y, w, h) {
-    const g = this.add.graphics().setDepth(50);
-    g.fillStyle(0x0d0d0d, 0.92);
+  /** Ligne aléatoire : fond terne type BO2, gauche votes + RANDOM, droite CLASSIFIED. */
+  _drawBo2RandomVoteRow({ x, y, w, h, showDivider }) {
+    const SQ = 30;
+    const depth = 50;
+
+    const g = this.add.graphics().setDepth(depth);
+    g.fillGradientStyle(0x1a1512, 0x1a1512, 0x2a2218, 0x2a2218, 1, 1, 1, 1);
     g.fillRect(x, y, w, h);
-    g.lineStyle(1, 0x333333, 0.7);
-    g.strokeRect(x, y, w, h);
-    g.fillStyle(0x444444, 1);
-    g.fillRect(x, y, 4, h);
+    g.fillStyle(0x000000, 0.25);
+    g.fillRect(x, y, w, h);
 
-    // Icône "?"
-    const qText = this.add.text(x + w / 2, y + h / 2 - 18, '?', {
-      fontSize: '46px', fontFamily: BO2.font, color: '#555555', stroke: '#222222', strokeThickness: 2
-    }).setOrigin(0.5, 0.5).setDepth(52);
+    const boxLeft = x + 10;
+    const ny = y + h / 2;
+    const numG = this.add.graphics().setDepth(depth + 1);
+    numG.fillStyle(0x000000, 1);
+    numG.fillRect(boxLeft, ny - SQ / 2, SQ, SQ);
 
-    const nameText = this.add.text(x + w / 2, y + h - 36, 'RNDM', {
-      fontSize: '14px', fontFamily: BO2.font, color: '#555555', letterSpacing: 1
-    }).setOrigin(0.5, 0.5).setDepth(52);
+    const voteText = this.add.text(boxLeft + SQ / 2, ny, '0', {
+      fontSize: '16px',
+      fontFamily: BO2.fontTitle,
+      color: BO2.white
+    }).setOrigin(0.5, 0.5).setDepth(depth + 2);
 
-    const voteText = this.add.text(x + w / 2, y + h - 18, '0', {
-      fontSize: '20px', fontFamily: BO2.font, color: BO2.orange
-    }).setOrigin(0.5, 0.5).setDepth(52);
-    applyShadow(voteText);
+    this.add.text(boxLeft + SQ + 10, ny, 'RANDOM', {
+      fontSize: '15px',
+      fontFamily: BO2.fontTitle,
+      color: BO2.white,
+      fontStyle: 'bold'
+    }).setOrigin(0, 0.5).setDepth(depth + 2);
 
-    // Zone cliquable pour voter aléatoire
+    const nameText = this.add.text(x + w - 10, y + h / 2 - 9, 'MAP CLASSIFIED', {
+      fontSize: '17px',
+      fontFamily: BO2.fontTitle,
+      color: BO2.white,
+      fontStyle: 'bold'
+    }).setOrigin(1, 0.5).setDepth(depth + 2);
+
+    const tagText = this.add.text(x + w - 10, y + h / 2 + 11, 'MODE CLASSIFIED', {
+      fontSize: '10px',
+      fontFamily: BO2.fontUi,
+      color: '#c8c8c8',
+      letterSpacing: 0.5
+    }).setOrigin(1, 0.5).setDepth(depth + 2);
+
+    if (showDivider) {
+      const div = this.add.graphics().setDepth(depth + 3);
+      div.lineStyle(1, 0x000000, 1);
+      div.lineBetween(x, y + h, x + w, y + h);
+    }
+
+    const leadingBorder = this.add.graphics().setDepth(depth + 2);
+
     const hitZone = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x000000, 0)
       .setInteractive({ useHandCursor: true })
-      .setDepth(54);
+      .setDepth(depth + 4);
     hitZone.on('pointerdown', () => {
       if (this.socket?.connected) {
         this.socket.emit('vote_map', { mapId: 'random' });
@@ -977,8 +1165,23 @@ export default class LobbyScene extends Phaser.Scene {
     });
 
     this.mapBlocks.push({
-      mapId: 'random', bg: g, nameText, voteText, barFill: null, barMaxW: 0,
-      accentColor: 0x444444, accentHex: '#888888', badgeBg: null, leadingBorder: null, x, y, w, h, isRandom: true
+      mapId: 'random',
+      bg: g,
+      rowImage: null,
+      nameText,
+      tagText,
+      voteText,
+      barFill: null,
+      barMaxW: 0,
+      accentColor: 0xffffff,
+      accentHex: '#ffffff',
+      badgeBg: null,
+      leadingBorder,
+      x,
+      y,
+      w,
+      h,
+      isRandom: true
     });
   }
 
@@ -1011,23 +1214,31 @@ export default class LobbyScene extends Phaser.Scene {
     }
 
     this.mapBlocks.forEach(block => {
-      const isChosen   = block.mapId === this.chosenMapId;
-      const isLeading  = block.mapId === leadingId && maxVotes > 0;
-      const isMyVote   = block.mapId === this.myDisplayVote;
+      const isChosen  = block.mapId === this.chosenMapId;
+      const isLeading = block.mapId === leadingId && maxVotes > 0;
+      const isMyVote  = block.mapId === this.myDisplayVote;
 
-      // Nom de la carte : orange si choisi, blanc si en tête, jaune si mon vote, gris sinon
-      const col = isChosen ? BO2.orange : (isLeading ? '#ECE8E4' : (isMyVote ? '#E8A078' : BO2.text));
-      block.nameText.setColor(col);
+      // Lisibilité type BO2 : blancs / gris, sans orange
+      let titleCol = '#a8a8a8';
+      let subCol = '#7a7a7a';
+      if (isChosen || isLeading) {
+        titleCol = '#ffffff';
+        subCol = '#d0d0d0';
+      } else if (isMyVote) {
+        titleCol = '#e8e8e8';
+        subCol = '#b0b0b0';
+      }
+      block.nameText.setColor(titleCol);
+      if (block.tagText) block.tagText.setColor(subCol);
 
-      // Opacité du fond : pleine si en tête, légèrement atténuée sinon
-      if (block.bg) block.bg.setAlpha(isLeading ? 1 : 0.78);
+      if (block.bg) block.bg.setAlpha(isLeading ? 0.38 : 0.52);
+      if (block.rowImage) block.rowImage.setAlpha(isLeading ? 0.52 : 0.38);
 
-      // Bordure "en tête" : Graphics séparé (évite accumulation de strokes à 30 Hz)
-      if (block.leadingBorder && !block.isRandom) {
+      if (block.leadingBorder) {
         block.leadingBorder.clear();
         if (isLeading) {
-          block.leadingBorder.lineStyle(2, block.accentColor, 0.8);
-          block.leadingBorder.strokeRect(block.x, block.y, block.w, block.h);
+          block.leadingBorder.lineStyle(1, 0xffffff, 0.35);
+          block.leadingBorder.strokeRect(block.x + 0.5, block.y + 0.5, block.w - 1, block.h - 1);
         }
       }
     });
@@ -1037,7 +1248,7 @@ export default class LobbyScene extends Phaser.Scene {
     if (!this.countdownText) {
       this.countdownText = this.add.text(this.cameras.main.width / 2, this.cameras.main.height / 2, '', {
         fontSize: '120px',
-        fontFamily: BO2.font,
+        fontFamily: BO2.fontTitle,
         color: BO2.orange,
         stroke: '#000000',
         strokeThickness: 8
@@ -1131,14 +1342,14 @@ export default class LobbyScene extends Phaser.Scene {
 
     const title = this.add.text(width / 2, titleY, 'REJOINDRE LA PARTIE', {
       fontSize: '19px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.orange
     }).setOrigin(0.5, 1).setDepth(11);
     applyShadow(title);
 
     this.lobbyRoomCodeText = this.add.text(width / 2, codeY, 'CODE  ···', {
       fontSize: '22px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.white,
       letterSpacing: 6
     }).setOrigin(0.5, 1).setDepth(11);
@@ -1146,7 +1357,7 @@ export default class LobbyScene extends Phaser.Scene {
 
     const hint = this.add.text(width / 2, hintY, 'Scannez le QR ou ouvrez la manette et saisissez le code.', {
       fontSize: '12px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.gray,
       align: 'center',
       wordWrap: { width: Math.min(480, width - 100) }
@@ -1163,7 +1374,7 @@ export default class LobbyScene extends Phaser.Scene {
 
     this.lobbyQrPlaceholder = this.add.text(width / 2, qrCenterY, 'QR…', {
       fontSize: '14px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.gray
     }).setOrigin(0.5, 0.5).setDepth(10);
 
@@ -1173,6 +1384,19 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   startGame() {
+    if (!this.socket) return;
+    // Gating UI (le serveur vérifie aussi)
+    const state = this.lobbyState || {};
+    const players = state.players || [];
+    const hostId = state.hostId || null;
+    const requiredPlayers = players.filter(p => p && p.id !== hostId);
+    const required = requiredPlayers.length;
+    const ready = requiredPlayers.filter(p => p && p.isReady).length;
+    const canStart = state.roundState === 'LOBBY' && players.length >= 2 && ready >= required;
+    if (!canStart) {
+      this.showStartDenied(`JOUEURS PRÊTS: ${ready}/${required} — IMPOSSIBLE DE LANCER`);
+      return;
+    }
     this.socket.emit('start_game');
   }
 
@@ -1197,7 +1421,7 @@ export default class LobbyScene extends Phaser.Scene {
 
     const title = this.add.text(panelX, panelY - panelH / 2 + 28, 'CLASSEMENT', {
       fontSize: '26px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontTitle,
       color: BO2.orange
     }).setOrigin(0.5).setDepth(102);
     applyShadow(title);
@@ -1205,14 +1429,14 @@ export default class LobbyScene extends Phaser.Scene {
     const header = this.add.text(panelX - panelW / 2 + 24, panelY - panelH / 2 + 62,
       'RANG  NOM              K    D    K/D    V    L   PLANT DEFUSE  WIN%', {
       fontSize: '13px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.gray
     }).setOrigin(0, 0).setDepth(102);
     applyShadow(header);
 
     const loadingText = this.add.text(panelX, panelY, 'CHARGEMENT...', {
       fontSize: '16px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: BO2.gray
     }).setOrigin(0.5).setDepth(102);
     applyShadow(loadingText);
@@ -1223,7 +1447,7 @@ export default class LobbyScene extends Phaser.Scene {
       .setDepth(102);
     const closeText = this.add.text(panelX, panelY + panelH / 2 - 36, 'FERMER', {
       fontSize: '18px',
-      fontFamily: BO2.font,
+      fontFamily: BO2.fontUi,
       color: '#000000'
     }).setOrigin(0.5).setDepth(103);
     applyShadow(closeText);
@@ -1259,7 +1483,7 @@ export default class LobbyScene extends Phaser.Scene {
       if (list.length === 0) {
         const emptyT = this.add.text(0, 0, 'AUCUNE STATISTIQUE ENREGISTRÉE.', {
           fontSize: '14px',
-          fontFamily: BO2.font,
+          fontFamily: BO2.fontUi,
           color: BO2.gray
         });
         applyShadow(emptyT);
@@ -1284,7 +1508,7 @@ export default class LobbyScene extends Phaser.Scene {
           `${pad(rank, 4)} ${padR(name, 16)} ${pad(k, 4)} ${pad(d, 4)} ${pad(String(kd), 6)} ${pad(w, 4)} ${pad(l, 4)} ${pad(plant, 5)} ${pad(defuse, 6)}  ${winPct}%`,
           {
             fontSize: '13px',
-            fontFamily: BO2.font,
+            fontFamily: BO2.fontUi,
             color: i < 3 ? BO2.orange : BO2.white
           }
         ).setOrigin(0, 0);

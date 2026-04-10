@@ -594,13 +594,26 @@ function setupSocketListeners(socket) {
     currentContext    = { canPlant: false, canDefuse: false, needReload: false };
     lockedHeroes      = {};
 
-    const msg = reason === 'display_left'
-      ? "L'hôte (grand écran) a quitté la session."
-      : 'La partie est terminée.';
+    const msg =
+      reason === 'kicked'
+        ? "Vous avez été exclu par l'hôte. Vous pouvez rejoindre à nouveau."
+        : reason === 'display_left'
+          ? "L'hôte (grand écran) a quitté la session."
+          : 'La partie est terminée.';
     if (_joinStatusEl) _joinStatusEl.textContent = msg;
 
     _gameScreen?.classList.add('hidden');
     _joinScreen?.classList.remove('hidden');
+ 
+    // Réactiver le formulaire de join au cas où un état \"waiting\" serait resté (UX).
+    const joinBtn = document.getElementById('join-btn');
+    if (joinBtn) {
+      joinBtn.disabled = false;
+      joinBtn.classList.remove('join-btn--waiting');
+    }
+    try {
+      window.dispatchEvent(new CustomEvent('zs:session_ended', { detail: { reason } }));
+    } catch { /* ignore */ }
 
     // Supprimer tous les listeners et fermer le socket proprement
     socket.off();

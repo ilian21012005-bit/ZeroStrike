@@ -14,7 +14,6 @@ export default class BootScene extends Phaser.Scene {
 
   preload() {
     const baseUrl = getLobbyBaseUrl();
-    this.load.image('lobby_bg', baseUrl + 'LobbyImage.png');
     // loadAsBlob: false = streaming (évite de charger 25 Mo en mémoire → moins de lag)
     this.load.video('lobby_video', baseUrl + '5921369-hd_1920_1080_30fps.mp4', false);
     this.load.image('game_map_dust', '/map/dust2_game_radar_1b998342f2.webp');

@@ -18,6 +18,7 @@ import {
   PLAYER_MAX_HEALTH, TOJI_SPEED_MULT, TOJI_BURST_SPEED_MULT, ICHIGO_BANKAI_SPEED_MULT,
   STREAK_MINI_DRONE_HP, STREAK_DRONE_HP,
   DM_KILL_LIMIT_DEFAULT,
+  MAP_LOBBY_VOTE_DISPLAY_SEC,
   LOSS_STREAK_BONUS,
   OVERTIME_BONUS_MONEY,
   MOVE_INACCURACY_MAX_RAD,
@@ -99,6 +100,9 @@ export class GameEngine {
     this._stateDirty = false;
  
     this.roomCode = generateRoomCode(5);
+
+    /** Fin du compte à rebours « vote carte » affiché en lobby (ms, domaine pur : cosmétique côté client) */
+    this.mapVoteDeadlineMs = null;
  
     this.killstreakService = new KillstreakService(this);
     this.heroService = new HeroService(this);
@@ -112,7 +116,13 @@ export class GameEngine {
     this._powerUpTimerSec = 0;
     this.roundKills = { ATT: 0, DEF: 0 };
     this._stateDirty = true;
+    this._resetMapVoteDeadline();
     return [];
+  }
+
+  /** Remet le délai d’affichage du vote carte (entrée lobby / retour lobby). */
+  _resetMapVoteDeadline() {
+    this.mapVoteDeadlineMs = this.now() + MAP_LOBBY_VOTE_DISPLAY_SEC * 1000;
   }
  
   /**
@@ -136,6 +146,8 @@ export class GameEngine {
         return this.updateSettings(action.payload?.data);
       case 'start_game':
         return this.startGameWithVote();
+      case 'kick_player':
+        return this.kickPlayer(action.payload?.playerId, action.payload?.by);
       case 'input_move':
         return this.onInputMove(action.payload?.socketId, action.payload?.data);
       case 'input_aim':
@@ -174,6 +186,22 @@ export class GameEngine {
       default:
         return [];
     }
+  }
+
+  /**
+   * Condition de lancement (choix: tous prêts sauf l'hôte mobile).
+   * @returns {{ ok: boolean, ready: number, required: number }}
+   */
+  canStartGame() {
+    if (this.roundState !== 'LOBBY') return { ok: false, ready: 0, required: 0 };
+    const players = this.playerService.getAll();
+    // Exclure l'hôte mobile de l'obligation de prêt (règle choisie).
+    const requiredPlayers = players.filter(p => p.id !== this.hostId);
+    const required = requiredPlayers.length;
+    const ready = requiredPlayers.filter(p => this.readyPlayers.has(p.id)).length;
+    // Min 2 joueurs au total (hôte inclus)
+    const minOk = players.length >= 2;
+    return { ok: minOk && required > 0 ? ready >= required : minOk && required === 0, ready, required };
   }
  
   /** @returns {import('./effects.js').DomainEffect[]} */
@@ -271,6 +299,15 @@ export class GameEngine {
  
   startGameWithVote() {
     if (this.roundState !== 'LOBBY') return [];
+    const gate = this.canStartGame();
+    if (!gate.ok) {
+      // Feedback côté display (UI peut afficher ce message)
+      return this._emitNs('display', 'start_denied', {
+        reason: 'not_all_ready',
+        ready: gate.ready,
+        required: gate.required
+      });
+    }
     // Démarre un compte à rebours (5..0)
     this.readyPlayers.clear();
     this.markDirty();
@@ -413,7 +450,11 @@ export class GameEngine {
       player.health = player.maxHealth;
     }
  
-    // Snapshot minimal à l'arrivée + lobby_state
+    // IMPORTANT: le client mobile attend un 1er `ui_update` pour valider le join.
+    // Sans ça, il déclenche un timeout "serveur injoignable" et ferme la socket.
+    socketEmit.push(...this._emitPlayerUpdate(player, { roundState: this.roundState }));
+    socketEmit.push(...this.syncHeroRoster());
+    // Snapshot minimal à l'arrivée
     if (socketId) socketEmit.push(...this._emitSock('mobile', socketId, 'game_phase', {
       roundState: this.roundState,
       phaseTime: Math.ceil(this.phaseTime),
@@ -463,6 +504,44 @@ export class GameEngine {
     if (heroReleased) eff.push(...this.syncHeroRoster());
     eff.push(...this._checkAutoReset());
     return eff;
+  }
+ 
+  /**
+   * Exclut un joueur mobile (host display only côté controller).
+   * @param {string} playerId
+   * @param {string} [by] - socketId display (audit/debug)
+   */
+  kickPlayer(playerId, by = null) {
+    if (this.roundState !== 'LOBBY') {
+      // On peut autoriser hors lobby, mais pour la deadline on limite au lobby (moins risqué).
+      return this._emitNs('display', 'kick_denied', { reason: 'not_in_lobby' });
+    }
+    const player = this.playerService.get(playerId);
+    if (!player) return [];
+ 
+    const effects = [];
+    // Notifier le mobile pour retour écran join
+    effects.push(...this._emitSock('mobile', playerId, 'session_ended', { reason: 'kicked' }));
+ 
+    // Nettoyage état
+    this.readyPlayers.delete(playerId);
+    this.votes.delete(playerId);
+    // Libérer héros verrouillé
+    for (const heroId of Object.keys(this.lockedHeroes)) {
+      if (this.lockedHeroes[heroId] === playerId) delete this.lockedHeroes[heroId];
+    }
+ 
+    this.playerService.remove(playerId);
+    if (this.hostId === playerId) {
+      const remaining = this.playerService.getAll();
+      this.hostId = remaining.length ? remaining[0].id : null;
+    }
+ 
+    effects.push(...this._broadcastReadyState());
+    effects.push(...this.syncHeroRoster());
+    effects.push({ type: 'log', level: 'info', msg: 'player_kicked', data: { playerId, by } });
+    this.markDirty();
+    return effects;
   }
  
   _checkAutoReset() {
@@ -1018,7 +1097,9 @@ export class GameEngine {
       weapon: p.currentWeapon,
       health: p.health ?? p.maxHealth,
       maxHealth: p.maxHealth,
-      heroId: p.heroId || null
+      heroId: p.heroId || null,
+      // Lobby: indicateur prêt (pour le display)
+      isReady: this.roundState === 'LOBBY' ? this.readyPlayers.has(p.id) : undefined
     }));
     const state = {
       players,
@@ -1054,6 +1135,8 @@ export class GameEngine {
       state.roomCode = this.roomCode;
       state.lockedHeroes = this.lockedHeroes;
       state.playerCount = this.playerService.getAll().length;
+      if (this.mapVoteDeadlineMs == null) this._resetMapVoteDeadline();
+      state.voteTimeLeft = Math.max(0, (this.mapVoteDeadlineMs - this.now()) / 1000);
     }
     return state;
   }
@@ -1159,6 +1242,7 @@ export class GameEngine {
     this.readyPlayers.clear();
     this.killstreakService.reset();
     this.lockedHeroes = {};
+    this._resetMapVoteDeadline();
     const all = this.playerService.getAll();
     for (const p of all) {
       this._resetPlayerCombatState(p);
