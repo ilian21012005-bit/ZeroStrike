@@ -48,11 +48,11 @@
 - **Client display** (**Phaser 3**, Vite) : rendu carte, HUD, effets, lobby « grand écran ».
 - **Client mobile** (HTML5, **Nipple.js**) : entrées tactiles → événements réseau.
 
-Organisation **MVC** côté serveur (models, services, controllers). Tableau détaillé des fichiers : [MAINTENANCE.md — Fichiers de configuration et de jeu](MAINTENANCE.md#fichiers-de-configuration-et-de-jeu-mvc).
+Organisation **MVC** côté serveur + séparation **domain/app/infra** (Clean Architecture) : la logique métier tourne dans un **moteur pur** (testable sans Socket.io/DB) et l’I/O passe par des adaptateurs. Tableau détaillé des fichiers : [MAINTENANCE.md — Fichiers de configuration et de jeu](MAINTENANCE.md#fichiers-de-configuration-et-de-jeu-mvc).
 
 | Zone | Rôle |
 |------|------|
-| `server/` | Modèles, `GameService`, Socket.io display/mobile, SQLite |
+| `server/` | Modèles, moteur domaine (`server/domain/`), application (`server/app/`), adaptateurs I/O (`server/infra/`), Socket.io, SQLite |
 | `client-display/` | Scènes Phaser (Boot, Lobby, Game), HUD, assets |
 | `client-mobile/` | Connexion, manette virtuelle, sync avec la partie |
 | `shared/` | Profils de partie et libellés partagés (ex. `gamePresets.js`) |

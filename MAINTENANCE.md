@@ -27,8 +27,8 @@ Il n’y a pas de fichiers de log par défaut ; pour les conserver, rediriger la
 
 ### Observabilité (métriques & JSON structuré)
 
-- **Logs JSON** : toutes les `METRICS_LOG_INTERVAL_MS` (défaut **15 s**), une ligne `game_metrics` est émise sur stdout avec notamment `physics_tps` (ticks de simulation `GameService.tick` / s, cible ~60), `outer_loop_hz` (fréquence de la boucle planifiée, cible ~60), `max_tick_wall_ms`, `round_state`, compteurs de sockets, et latences RTT agrégées (`rtt_display_ms_p50`, `rtt_mobile_ms_p50`, etc.) si les clients envoient `metrics_rtt`.
-- **Événements de partie** : `match_countdown_started`, `round_phase`, `match_force_lobby` (voir `server/utils/observability.js` et `GameService`).
+- **Logs JSON** : toutes les `METRICS_LOG_INTERVAL_MS` (défaut **15 s**), une ligne `game_metrics` est émise sur stdout avec notamment `physics_tps` (ticks de simulation `GameEngine.tick` / s, cible ~60), `outer_loop_hz` (fréquence de la boucle planifiée, cible ~60), `max_tick_wall_ms`, `round_state`, compteurs de sockets, et latences RTT agrégées (`rtt_display_ms_p50`, `rtt_mobile_ms_p50`, etc.) si les clients envoient `metrics_rtt`.
+- **Événements de partie** : `match_countdown_started`, `round_phase`, `match_force_lobby` (voir `server/utils/observability.js` et le moteur `server/domain/GameEngine.js`).
 - **HTTP** : `GET /api/metrics` — instantané (état partie, sockets, dernière ligne `game_metrics` si déjà émise). En **production**, si `METRICS_TOKEN` est défini dans `.env`, l’endpoint exige `Authorization: Bearer <token>`. Rate limiting global sur `/api/*` (voir `.env.example`).
 - Variables : `METRICS_LOG_INTERVAL_MS`, `METRICS_DISABLE=1` (désactive les logs périodiques `game_metrics`, pas l’endpoint ni le RTT côté clients), `METRICS_TOKEN` (optionnel, prod). Voir [`.env.example`](.env.example).
 
@@ -49,7 +49,10 @@ Il n’y a pas de fichiers de log par défaut ; pour les conserver, rediriger la
 | `shared/gamePresets.js` | Profils **FUN / COMPETE / DEMO_BUT / CUSTOM** : paquets de paramètres (BO, argent, power-ups, DM kill limit) et multiplicateurs gunplay (spray, marche). Le host envoie `gamePreset` via `update_settings` ; le serveur applique le bundle (sauf **CUSTOM**). |
 | `server/models/Player.js` | Modèle joueur (vitesse, rayon, munitions par défaut). |
 | `server/models/Projectile.js` | Modèle projectile (vitesse, dégâts). |
-| `server/services/GameService.js` | Logique de partie (rounds, bombe, scores). |
+| `server/domain/GameEngine.js` | **Moteur domaine (pur)** : règles de partie (rounds, bombe, scores) + effets déclaratifs (pas de Socket.io/DB). |
+| `server/app/GameApp.js` | **Application** : exécute les effets via les ports (Socket, leaderboard, scheduler). |
+| `server/infra/` | Adaptateurs I/O (`SocketIoAdapter`, `SqlJsLeaderboardAdapter`, `TimeoutScheduler`). |
+| `server/services/GameService.js` | Legacy (référence historique / tests existants). Ne plus ajouter de features ici. |
 | `server/services/PlayerService.js` | Gestion des joueurs (spawn, déplacement, collisions). |
 | `server/services/ProjectileService.js` | Gestion des projectiles (création, collisions). |
 | `public/` | Hub d’accueil (`index.html` sur `/`), assets statiques : images (ex. `LobbyImage.png`), vidéo (ex. `lobby_bg.mp4`), `characters/` pour les sprites. |

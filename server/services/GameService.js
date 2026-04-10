@@ -1,6 +1,11 @@
 /**
  * GameService — Noyau de logique de partie.
  *
+ * ⚠️ Legacy (référence historique).
+ * La version actuelle du serveur utilise `server/domain/GameEngine.js` (domaine pur)
+ * + `server/app/GameApp.js` (exécution des effets via ports I/O).
+ * Conserver `GameService` uniquement pour faciliter la comparaison et les tests existants.
+ *
  * Responsabilités :
  *   - Cycle de vie de la partie (LOBBY → BUY_PHASE → ACTION_PHASE → ROUND_END → MATCH_OVER)
  *   - Gestion des rounds, de la bombe, des scores et du kill feed
