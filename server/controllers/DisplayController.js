@@ -8,46 +8,46 @@ import { registerSocketMetricsHandler } from '../utils/observability.js';
  * Hôte projecteur : soit le socket enregistré s'il est encore connecté,
  * sinon promotion du socket courant (onglet hôte fermé → autre onglet peut lancer).
  */
-function ensureDisplayHost(displayNamespace, gameService, socket) {
-  const hid = gameService.displayHostId;
+function ensureDisplayHost(displayNamespace, gameApp, socket) {
+  const hid = gameApp.engine.displayHostId;
   if (hid != null && displayNamespace.sockets.has(hid) && hid !== socket.id) {
     return false;
   }
-  gameService.displayHostId = socket.id;
+  gameApp.engine.displayHostId = socket.id;
   return true;
 }
 
-export function registerDisplayController(displayNamespace, gameService) {
+export function registerDisplayController(displayNamespace, gameApp) {
   displayNamespace.on('connection', (socket) => {
     console.log('[Display] Client connecté:', socket.id);
     registerSocketMetricsHandler(socket, 'display');
-    gameService.onDisplayConnect(socket);
+    gameApp.dispatch({ type: 'display_connect', payload: { socketId: socket.id } });
     // map_data est envoyé dans onDisplayConnect
 
     socket.on('start_game', () => {
-      if (!ensureDisplayHost(displayNamespace, gameService, socket)) return;
-      if (gameService.roundState === 'LOBBY') gameService.startGameWithVote();
+      if (!ensureDisplayHost(displayNamespace, gameApp, socket)) return;
+      if (gameApp.engine.roundState === 'LOBBY') gameApp.dispatch({ type: 'start_game' });
     });
 
     socket.on('vote_map', (data) => {
       const mapId = data?.mapId;
-      if (mapId && gameService.roundState === 'LOBBY') {
-        gameService.onVoteMap(socket.id, mapId);
+      if (mapId && gameApp.engine.roundState === 'LOBBY') {
+        gameApp.dispatch({ type: 'vote_map', payload: { socketId: socket.id, mapId } });
       }
     });
 
     // Paramètres de partie : tout onglet /display en LOBBY (évite l’onglet « muet » si plusieurs fenêtres)
     socket.on('update_settings', (data) => {
-      if (gameService.roundState !== 'LOBBY') return;
-      gameService.updateSettings(data);
+      if (gameApp.engine.roundState !== 'LOBBY') return;
+      gameApp.dispatch({ type: 'update_settings', payload: { data } });
     });
 
     socket.on('force_lobby', (cb) => {
-      if (!ensureDisplayHost(displayNamespace, gameService, socket)) {
+      if (!ensureDisplayHost(displayNamespace, gameApp, socket)) {
         if (typeof cb === 'function') cb({ ok: false, error: 'not_display_host' });
         return;
       }
-      gameService.forceBackToLobby(socket.id);
+      gameApp.dispatch({ type: 'force_lobby', payload: { requesterId: socket.id } });
       if (typeof cb === 'function') cb({ ok: true });
     });
 
@@ -55,7 +55,7 @@ export function registerDisplayController(displayNamespace, gameService) {
       try {
         const limit = Math.min(parseInt(data?.limit, 10) || 50, 100);
         const orderBy = data?.orderBy || 'kills';
-        const leaderboard = gameService.stats.getLeaderboard(limit, orderBy);
+        const leaderboard = gameApp.leaderboardPort.getLeaderboard(limit, orderBy);
         if (typeof cb === 'function') cb({ leaderboard });
         else socket.emit('leaderboard', { leaderboard });
       } catch (err) {
@@ -65,7 +65,7 @@ export function registerDisplayController(displayNamespace, gameService) {
 
     socket.on('disconnect', () => {
       console.log('[Display] Client déconnecté:', socket.id);
-      gameService.onDisplayDisconnect(socket);
+      gameApp.dispatch({ type: 'display_disconnect', payload: { socketId: socket.id } });
     });
   });
 }

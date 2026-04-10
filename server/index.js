@@ -3,7 +3,7 @@
  *
  * Architecture :
  *   Express (HTTP static) + Socket.io (/display, /mobile)
- *   → GameService (logique de jeu, 60 TPS via GameLoopService)
+ *   → GameApp (domaine pur + adaptateurs I/O, 60 TPS via GameLoopService)
  *   → SQLite (classement)
  *   Maps : grilles ASCII locales (pas de base de données externe)
  *
@@ -19,11 +19,13 @@ import express from 'express';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { startGameLoop } from './services/GameLoopService.js';
-import { GameService } from './services/GameService.js';
+import { GameApp } from './app/GameApp.js';
 import { registerDisplayController } from './controllers/DisplayController.js';
 import { registerMobileController } from './controllers/MobileController.js';
-import * as LeaderboardService from './database/LeaderboardService.js';
 import { getMetricsSnapshot, startPeriodicMetrics } from './utils/observability.js';
+import { SocketIoAdapter } from './infra/SocketIoAdapter.js';
+import { TimeoutScheduler } from './infra/TimeoutScheduler.js';
+import { SqlJsLeaderboardAdapter } from './infra/SqlJsLeaderboardAdapter.js';
 import {
   getAllowedOrigins,
   createCorsMiddleware,
@@ -42,7 +44,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 async function main(gameService) {
-  await LeaderboardService.init();
+  await gameService.leaderboardPort.init();
   gameService.init();
 }
 
@@ -141,8 +143,11 @@ app.get('/api/randomuser', apiProxyLimiter, async (req, res) => {
 const displayNamespace = io.of('/display');
 const mobileNamespace = io.of('/mobile');
 
-// --- Modèle / Service : logique de jeu (singleton) ---
-const gameService = new GameService(displayNamespace, mobileNamespace);
+// --- App : moteur (domaine) + ports I/O ---
+const socketPort = new SocketIoAdapter({ displayNamespace, mobileNamespace });
+const schedulerPort = new TimeoutScheduler();
+const leaderboardPort = new SqlJsLeaderboardAdapter();
+const gameService = new GameApp({ socketPort, schedulerPort, leaderboardPort });
 
 // --- Métriques HTTP (optionnel : METRICS_TOKEN + Bearer en production) ---
 function metricsAuth(req, res, next) {
@@ -156,7 +161,7 @@ function metricsAuth(req, res, next) {
 
 app.get('/api/metrics', apiMetricsLimiter, metricsAuth, (req, res) => {
   try {
-    res.json(getMetricsSnapshot(gameService, io));
+    res.json(getMetricsSnapshot(gameService.engine, io));
   } catch (err) {
     console.error('[API] metrics', err);
     res.status(500).json({ error: 'metrics_unavailable' });
@@ -183,5 +188,5 @@ httpServer.listen(PORT, HOST, () => {
   console.log(`  Mobile:  http://localhost:${PORT}/mobile`);
   console.log(`  API classement: http://localhost:${PORT}/api/leaderboard`);
   console.log(`  Métriques: http://localhost:${PORT}/api/metrics`);
-  startPeriodicMetrics(io, gameService);
+  startPeriodicMetrics(io, gameService.engine);
 });
