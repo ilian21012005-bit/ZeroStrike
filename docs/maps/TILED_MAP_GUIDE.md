@@ -1,6 +1,8 @@
 # Guide Complet — Créer une vraie map pour ZeroStrike avec Tiled
 
-> Style cible : **Dead Ops Arcade (BO2)** — pierre sombre, murs épais, couloirs tactiques, lumières néon
+> **Note (projet actuel)** : le gameplay utilise des **grilles ASCII** (`server/models/maps/`). Ce document est une **archive / référence** pour une éventuelle réintroduction de Tiled. Tileset : `vendor/kenney/kenney_scribble-dungeons/`.
+
+> Style cible : **Dead Ops Arcade (BO2)** — pierre sombre, murs épais, couloirs tactiques, lumières néon  
 > Tileset disponible : `kenney_scribble-dungeons` (154 tuiles 64×64px, style "sketchy dungeon")
 
 ---
@@ -32,7 +34,7 @@
 
 ## 2. Comprendre les fichiers dispo
 
-Dans `D:\ZeroStrike\kenney_scribble-dungeons\` tu as :
+Dans `vendor/kenney/kenney_scribble-dungeons/` tu as :
 
 ```text
 Tilesheet/
@@ -82,7 +84,7 @@ Clique **OK** → une grille 32×18 apparaît.
 2. **"Based on existing tileset file"** → Browse → sélectionne :
 
    ```text
-   D:\ZeroStrike\kenney_scribble-dungeons\Tiled\sampleSheet.tsx
+   vendor/kenney/kenney_scribble-dungeons/Tiled/sampleSheet.tsx
    ```
 
 3. Clique **OK**
@@ -90,7 +92,7 @@ Clique **OK** → une grille 32×18 apparaît.
 Tu verras le tileset `tilesheet.png` avec les 154 tuiles apparaître.
 
 > Si Tiled demande "où est `tilesheet.png`", pointe vers :
-> `D:\ZeroStrike\kenney_scribble-dungeons\Tilesheet\tilesheet.png`
+> `vendor/kenney/kenney_scribble-dungeons/Tilesheet/tilesheet.png`
 
 ### Repère visuel des tuiles importantes
 

@@ -74,7 +74,10 @@ ZeroStrike/
 │   ├── js/services/SocketService.js
 │   └── main.js
 ├── public/                 # Hub d’accueil (index.html) + assets statiques partagés
-├── map/                    # Radars / backgrounds des cartes
+├── assets/
+│   ├── served/map/         # Previews cartes (servies sous /map/)
+│   └── references/radars/  # Captures radar (design, non servies)
+├── vendor/kenney/          # Packs Kenney (servis sous /Kenney/ ; tuiles jeu sous /tiles/)
 ├── data/                   # leaderboard.db (SQLite)
 ├── tests/                  # gameLogic, leaderboard, physics
 └── package.json

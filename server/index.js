@@ -71,14 +71,15 @@ const rootDir = join(__dirname, '..');
 app.use(express.static(join(rootDir, 'public')));
 app.use('/display', express.static(join(rootDir, 'client-display', 'dist')));
 app.use('/mobile', express.static(join(rootDir, 'client-mobile', 'dist')));
-// Assets de cartes (radars / backgrounds détaillés)
-app.use('/map', express.static(join(rootDir, 'map')));
-// Packs Kenney locaux (chemins /Kenney/…)
-app.use('/Kenney', express.static(join(rootDir, 'Kenney')));
-/** Tuiles jeu (scribble-dungeons) : le display charge uniquement `/tiles/*.png` (pack Kenney local). */
+// Assets cartes servis sous /map/ (fichiers dans assets/served/map/)
+app.use('/map', express.static(join(rootDir, 'assets', 'served', 'map')));
+// Packs Kenney — URL publique inchangée /Kenney/ (fichiers dans vendor/kenney/)
+app.use('/Kenney', express.static(join(rootDir, 'vendor', 'kenney')));
+/** Tuiles jeu (scribble-dungeons) : display charge `/tiles/*.png`. */
 const scribbleTilesDir = join(
   rootDir,
-  'Kenney',
+  'vendor',
+  'kenney',
   'kenney_scribble-dungeons',
   'PNG',
   'Default (64px)'

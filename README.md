@@ -56,7 +56,9 @@ Organisation **MVC** côté serveur + séparation **domain/app/infra** (Clean Ar
 | `client-display/` | Scènes Phaser (Boot, Lobby, Game), HUD, assets |
 | `client-mobile/` | Connexion, manette virtuelle, sync avec la partie |
 | `shared/` | Profils de partie et libellés partagés (ex. `gamePresets.js`) |
-| `public/` | Hub statique, assets servis par Express |
+| `public/` | Hub statique, sprites partagés (`/characters`, `/objects`, …) |
+| `assets/` | Previews cartes (`/map/`) et références design (radars, non HTTP) |
+| `vendor/kenney/` | Packs Kenney (HTTP `/Kenney/`, tuiles `/tiles/`) |
 
 ---
 

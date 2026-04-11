@@ -30,7 +30,7 @@ export default class BootScene extends Phaser.Scene {
     const baseUrl = getLobbyBaseUrl();
     // loadAsBlob: false = streaming (évite de charger 25 Mo en mémoire → moins de lag)
     this.load.video('lobby_video', baseUrl + '5921369-hd_1920_1080_30fps.mp4', false);
-    /* Radars HD .webp optionnels absents du dépôt : previews PNG déjà sous /map/ */
+    /* Previews cartes : fichiers sous assets/served/map/, URL /map/ */
     this.load.image('game_map_dust', '/map/preview-dist2.png');
     this.load.image('map_thumb_dust', '/map/preview-dist2.png');
     this.load.image('map_thumb_ascension', '/map/preview-ascension.png');
