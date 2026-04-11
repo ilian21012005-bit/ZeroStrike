@@ -22,11 +22,14 @@ export function applyHeroDisplaySize(sprite) {
  * @param {Phaser.Scene} scene
  * @param {string} heroId
  * @param {string} pose 'stand' | 'run' | 'competence'
- * @returns {string|null} clé texture ou null
+ * @returns {string} clé texture
  */
 export function heroTextureKey(scene, heroId, pose) {
   const key = `hero_${heroId}_${pose}`;
-  return scene.textures.exists(key) ? key : null;
+  if (!scene.textures.exists(key)) {
+    throw new Error(`[heroSprites] Texture héros manquante : ${key}`);
+  }
+  return key;
 }
 
 /**
@@ -49,9 +52,7 @@ export function updateHeroSpriteFrame(scene, entry, aimBase, moving, nowMs) {
   const facingRight = Math.cos(aimBase) >= 0;
   sprite.setFlipX(!facingRight);
 
-  const key = heroTextureKey(scene, heroId, pose)
-    || heroTextureKey(scene, heroId, 'stand');
-  if (!key) return;
+  const key = heroTextureKey(scene, heroId, pose);
 
   if (sprite.texture.key !== key) sprite.setTexture(key);
   applyHeroDisplaySize(sprite);

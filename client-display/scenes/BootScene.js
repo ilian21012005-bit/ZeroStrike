@@ -5,16 +5,10 @@
  */
 import { getLobbyBaseUrl } from '../services/SocketService.js';
 import { HERO_ASSET_IDS } from '../../shared/heroIds.js';
-import {
-  MAP_TILE_SUFFIXES,
-  MAP_DECOR_SUFFIXES,
-  getVisualPrefixForMap,
-  getVisualTintForMap
-} from '../../shared/mapVisualTheme.js';
+import { MAP_TILE_SUFFIXES, MAP_DECOR_SUFFIXES, getVisualPrefixForMap } from '../../shared/mapVisualTheme.js';
 
 /** Dossiers `/tiles/{id}/` (hors Ascension = tuiles racine `/tiles/*.png`). */
 const MAP_TILE_PACK_DIRS = ['dist2', 'maven', 'chadigo'];
-const MAP_IDS_FOR_FALLBACK = ['dist2', 'ascension', 'maven', 'chadigo'];
 
 const CHAR_PATH = '/characters/';
 
@@ -44,7 +38,6 @@ export default class BootScene extends Phaser.Scene {
     }
 
     // ── Personnages top-down shooter (Kenney) ────────────────────────────────
-    // Texture de base (fallback) + 5 poses d'animation par slot
     const ANIM_POSES = ['stand', 'gun', 'hold', 'machine', 'reload'];
     for (let i = 0; i < 4; i++) {
       this.load.image(`char_def_${i}`, `/characters/char_def_${i}.png`);
@@ -96,9 +89,8 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('obj_sandbag',      '/objects/sandbag.png');
     this.load.image('obj_barricade',    '/objects/barricade.png');
 
-    // Erreurs silencieuses : si un asset est absent il tombera sur le fallback procédural
     this.load.on('loaderror', (file) => {
-      console.warn(`[BootScene] Asset absent (fallback procédural) : ${file.src}`);
+      throw new Error(`[BootScene] Asset obligatoire introuvable : ${file?.src ?? file}`);
     });
   }
 
@@ -108,7 +100,6 @@ export default class BootScene extends Phaser.Scene {
       this.registry.set('lobbyVideoKey', 'lobby_video');
     }
     this.createAllTextures();
-    this._ensureThemedTileFallbacks();
     this.scene.start('LobbyScene');
   }
 
@@ -468,46 +459,4 @@ export default class BootScene extends Phaser.Scene {
     return `rgb(${r},${g},${b})`;
   }
 
-  /**
-   * Si les PNG `/tiles/{mapId}/` manquent, clone les `dg_*` vers `{prefix}_*` avec teinte multiply.
-   */
-  _ensureThemedTileFallbacks() {
-    const suffixes = [...MAP_TILE_SUFFIXES, ...MAP_DECOR_SUFFIXES];
-    for (const mapId of MAP_IDS_FOR_FALLBACK) {
-      const prefix = getVisualPrefixForMap(mapId);
-      const tint = getVisualTintForMap(mapId);
-      for (const suf of suffixes) {
-        const destKey = `${prefix}_${suf}`;
-        if (this.textures.exists(destKey)) continue;
-        const srcKey = `dg_${suf}`;
-        if (!this.textures.exists(srcKey)) continue;
-        this._tintCloneTexture(destKey, srcKey, tint);
-      }
-    }
-  }
-
-  /**
-   * @param {string} destKey
-   * @param {string} srcKey
-   * @param {{ r: number, g: number, b: number, a: number }} tint
-   */
-  _tintCloneTexture(destKey, srcKey, tint) {
-    const src = this.textures.get(srcKey);
-    const img = src.getSourceImage();
-    const w = img.naturalWidth || img.width;
-    const h = img.naturalHeight || img.height;
-    if (!w || !h) return;
-    const cvs = this.textures.createCanvas(destKey, w, h);
-    const ctx = cvs.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-    if (tint && tint.a > 0) {
-      ctx.save();
-      ctx.globalAlpha = tint.a;
-      ctx.fillStyle = `rgb(${tint.r},${tint.g},${tint.b})`;
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    }
-    cvs.refresh();
-  }
 }

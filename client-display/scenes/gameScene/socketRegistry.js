@@ -5,6 +5,7 @@ import * as Hud from './hud.js';
 import * as Effects from './effects.js';
 import * as HeroEffects from './heroEffects.js';
 import * as MapLayer from './mapLayer.js';
+import * as TiledMapLayer from './tiledMapLayer.js';
 import { onStateUpdate } from './stateUpdate.js';
 import { getVisualPrefixForMap } from '../../../shared/mapVisualTheme.js';
 
@@ -12,12 +13,42 @@ export function registerGameSceneSockets(scene) {
   const s = scene.socket;
   s.off('map_data');
   s.on('map_data', (data) => {
+    if (!data?.mapId || !data.walls?.length) {
+      console.error('[GameScene] map_data rejeté : mapId et walls requis', data);
+      return;
+    }
+    const prev = scene.registry.get('mapData');
+    const sameTiled =
+      scene.registry.get('tiledMapActive') === true && prev?.mapId === data.mapId;
+    if (sameTiled) {
+      scene.registry.set('mapData', data);
+      MapLayer.clearBombSiteSprites(scene);
+      MapLayer.drawBombZone(scene);
+      return;
+    }
+    TiledMapLayer.destroyTiledVisual(scene);
     scene.registry.set('mapData', data);
-    scene.registry.set('mapVisualPrefix', getVisualPrefixForMap(data?.mapId));
+    scene.registry.set('mapVisualPrefix', getVisualPrefixForMap(data.mapId));
     MapLayer.clearFloorSprites(scene);
     MapLayer.clearBombSiteSprites(scene);
+    if (TiledMapLayer.supportsTiledVisual(data.mapId)) {
+      TiledMapLayer.loadTiledMap(
+        scene,
+        data.mapId,
+        () => {
+          MapLayer.drawWalls(scene);
+          MapLayer.drawBombZone(scene);
+        },
+        () => {
+          MapLayer.drawFloorVariants(scene);
+          MapLayer.drawWalls(scene);
+          MapLayer.drawBombZone(scene);
+        }
+      );
+      return;
+    }
+    MapLayer.drawFloorVariants(scene);
     MapLayer.drawWalls(scene);
-    if (typeof MapLayer.drawFloorVariants === 'function') MapLayer.drawFloorVariants(scene);
     MapLayer.drawBombZone(scene);
   });
   s.off('state_update');

@@ -7,7 +7,7 @@ Ce guide décrit **toutes les étapes** pour produire **4 cartes** dans [Tiled M
 **Exemple de combinaison** (tu peux remplacer par d’autres packs *top-down* sur [kenney.nl](https://kenney.nl)) :
 
 | Carte | Pack principal (exemple) | Lien |
-|-------|---------------------------|------|
+| ----- | ------------------------ | ---- |
 | 1 | Scribble Dungeons | [kenney.nl/assets/scribble-dungeons](https://kenney.nl/assets/scribble-dungeons) |
 | 2 | Top-down Shooter | [kenney.nl/assets/top-down-shooter](https://kenney.nl/assets/top-down-shooter) |
 | 3 | Tiny Dungeon | [kenney.nl/assets/tiny-dungeon](https://kenney.nl/assets/tiny-dungeon) |
@@ -36,7 +36,7 @@ Le jeu Zero Strike utilise aujourd’hui une **grille logique 80×45** pour un m
 Dans `server/models/Maps.js`, la légende de grille est :
 
 | Symbole | Signification |
-|--------|----------------|
+| ------- | ------------- |
 | `.` | sol / case libre |
 | `X` | mur (collision) |
 | `A`, `B` | sites de bombe (un site par lettre) |
@@ -55,7 +55,7 @@ Les packs Kenney utilisent souvent des tuiles **16×16** ou **autres tailles**. 
 
 ## 2. Organisation des dossiers (suggestion)
 
-```
+```text
 ZeroStrike/
   assets/
     kenney/
@@ -154,25 +154,42 @@ Pour **chaque** carte (1 à 4) :
 
 ---
 
-## 8. Lien avec le code Zero Strike (étape suivante, hors Tiled)
+## 8. Lien avec le code Zero Strike (parseur serveur)
 
-Aujourd’hui, les cartes sont des **grilles ASCII** construites en JS et listées dans `MAP_LIST` (`Maps.js`). Pour utiliser tes exports Tiled, il faudra **une des approches suivantes** (à implémenter dans le dépôt) :
+Les quatre cartes S&D sont lues **directement** depuis des fichiers **JSON Tiled** (`.tmj`) dans `public/maps/tiled/tilesets/` :
 
-1. **Script de conversion** `tiled JSON → grille de strings` (80 lignes de 80 caractères) en lisant les calques `walls` / `ground` + les objets pour A, B, C, T, O ;
-2. Ou **parseur direct** du JSON Tiled dans le serveur pour remplir la même structure que `parseGrid()`.
+| `mapId` (jeu) | Fichier TMJ |
+| ------------- | ----------- |
+| `dist2` | `dist2.tmj` |
+| `ascension` | `ascension.tmj` *(repli : `asension.tmj` si présent)* |
+| `maven` | `maven.tmj` |
+| `chadigo` | `chadigo.tmj` *(repli : `vertigotmx.tmj`)* |
 
-Tant que ce script n’existe pas, tu peux quand même **dessiner dans Tiled**, puis **transcrire** visuellement la carte en grille texte pour tests rapides — mais l’objectif du workflow Tiled est d’éviter cette transcription manuelle à long terme.
+La correspondance des **noms de calques** et des règles GID est centralisée dans `server/models/tiledMapSpec.js`. Le moteur appelle `getTiledGridForMapId()` (`server/models/tiledChadigoGrid.js`), puis `parseGrid()` comme pour une grille ASCII.
+
+### Calques attendus (tuiles)
+
+- **`ground`** : obligatoire (référence de taille ; le sol jouable est déduit des autres calques).
+- **Murs** : `walls` **ou** `wall` — toute tuile non nulle = mur `X` ; sur **Chadigo** uniquement, certains GID précis = caisse `O` (voir spec).
+- **`logic`** : optionnel ; s’il est absent, aucun mur supplémentaire n’est ajouté depuis ce calque.
+- **`bombeA`**, **`bombeB`** : marqueurs de site ; le jeu place **A** et **B** au centroïde des tuiles marquées. Sur Chadigo, seules les tuiles bombe Kenney (GID listés) comptent ; sur les autres cartes, **toute tuile non nulle** sur ces calques compte.
+- **`bombeC`** (optionnel, **Maven / Haven** uniquement dans la spec) : 3e site ; en grille interne le caractère est **`c`** (minuscule) pour ne pas entrer en conflit avec **`C`** = spawn défense.
+- **Spawns défense / attaque** : un des jeux de noms suivants est accepté (ordre d’essai dans la spec) : `SpawnDefense` / `spawnDefense`, `SpawnAttaque` / `spawnAttaque` / `spawnAttaquant`. Sur Chadigo, seuls certains GID marqueur comptent ; ailleurs, **toute tuile non nulle** sur le calque devient `C` ou `T`.
+
+Les calques **`decor`**, **`ascent`**, **`imagelayer`**, etc. sont **ignorés** par le serveur (purement visuels côté client si tu les charges ailleurs).
+
+Variable d’environnement **`CHADIGO_SWAP_SPAWN_LAYERS=1`** : n’affecte que **Chadigo** et inverse les rôles des calques spawn DEF/ATT si ton radar Tiled est inversé par rapport au jeu.
 
 ---
 
 ## 9. Check-list rapide des 4 cartes (1 style Kenney par map)
 
-| # | Rôle | Pack (exemple)     | Fichier suggéré           | Rappel |
-|---|------|--------------------|---------------------------|--------|
-| 1 | Style A | Scribble Dungeons  | `map_scribble.tmx`        | Un seul pack « maître » pour cette carte |
-| 2 | Style B | Top-down Shooter   | `map_topdown_shooter.tmx` | Idem |
-| 3 | Style C | Tiny Dungeon       | `map_tiny_dungeon.tmx`    | Idem |
-| 4 | Style D | Roguelike Dungeon  | `map_roguelike.tmx`       | Idem |
+| #   | Rôle    | Pack (exemple)    | Fichier suggéré           | Rappel                                   |
+| --- | ------- | ----------------- | ------------------------- | ---------------------------------------- |
+| 1   | Style A | Scribble Dungeons | `map_scribble.tmx`        | Un seul pack « maître » pour cette carte |
+| 2   | Style B | Top-down Shooter  | `map_topdown_shooter.tmx` | Idem                                     |
+| 3   | Style C | Tiny Dungeon      | `map_tiny_dungeon.tmx`    | Idem                                     |
+| 4   | Style D | Roguelike Dungeon | `map_roguelike.tmx`       | Idem                                     |
 
 Remplace les packs par d’autres assets Kenney **vue du dessus** si tu préfères ; garde la règle **1 pack principal = 1 carte**.
 

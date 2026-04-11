@@ -22,8 +22,10 @@ const MUZZLE_SCALE = {
 };
 
 function applyShootRecoil(scene, x, y, weaponId, ownerId) {
-  const id = weaponId && SHOOT_KICK_RAD[weaponId] !== undefined ? weaponId : 'RIFLE';
-  const amt = SHOOT_KICK_RAD[id] ?? 0.07;
+  if (!weaponId || SHOOT_KICK_RAD[weaponId] === undefined) {
+    throw new Error(`[effects] Recul tir : weaponId inconnu ou non supporté : ${weaponId}`);
+  }
+  const amt = SHOOT_KICK_RAD[weaponId];
   let best = ownerId ? scene.players.get(ownerId) : null;
   if (!best) {
     let bestD = Infinity;
@@ -39,7 +41,9 @@ function applyShootRecoil(scene, x, y, weaponId, ownerId) {
 }
 
 export function registerExplosionAnim(scene) {
-  if (!scene.textures.exists('explosion_frame_1')) return;
+  if (!scene.textures.exists('explosion_frame_1')) {
+    throw new Error('[effects] Textures explosion_frame_* manquantes.');
+  }
   if (scene.anims.exists('boom')) return;
   scene.anims.create({
     key: 'boom',
@@ -59,38 +63,35 @@ export function onSoundEvent(scene, payload) {
   const add = (obj) => { scene.rootScale.add(obj); return obj; };
   const red = isReduceFx(scene);
   if (type === 'shoot') {
-    try {
-      if (weaponId) AudioManager.playWeaponShoot(weaponId);
-      else AudioManager.playShoot();
-    } catch (_) {}
-    if (weaponId) applyShootRecoil(scene, x, y, weaponId, payload.ownerId);
+    if (!weaponId) {
+      throw new Error('[effects] sound_event shoot sans weaponId');
+    }
+    AudioManager.playWeaponShoot(weaponId);
+    applyShootRecoil(scene, x, y, weaponId, payload.ownerId);
     if (!red) {
-      const scaleBase = (weaponId && MUZZLE_SCALE[weaponId]) ? MUZZLE_SCALE[weaponId] : 1.2;
+      if (MUZZLE_SCALE[weaponId] === undefined) {
+        throw new Error(`[effects] MUZZLE_SCALE manquant pour ${weaponId}`);
+      }
+      const scaleBase = MUZZLE_SCALE[weaponId];
       const flash = add(scene.add.image(x, y, 'muzzle_flash').setDepth(11).setScale(scaleBase));
       scene.tweens.add({ targets: flash, alpha: 0, scale: scaleBase * 1.45, duration: 85 });
       scene.time.delayedCall(100, () => flash.destroy());
     }
   } else if (type === 'reload') {
-    try {
-      AudioManager.playWeaponReload(weaponId || 'RIFLE');
-    } catch (_) {}
+    if (!weaponId) {
+      throw new Error('[effects] sound_event reload sans weaponId');
+    }
+    AudioManager.playWeaponReload(weaponId);
   } else if (type === 'explosion') {
-    try { AudioManager.playExplosion(); } catch (_) {}
+    AudioManager.playExplosion();
     shake(scene, 200, 0.018);
-    if (scene.anims.exists('boom') && !red) {
+    if (!scene.anims.exists('boom')) {
+      throw new Error('[effects] Animation boom manquante (registerExplosionAnim).');
+    }
+    if (!red) {
       const expl = add(scene.add.sprite(x, y, 'explosion_frame_1').setDepth(20).setScale(2.5));
       expl.play('boom');
       expl.once('animationcomplete', () => expl.destroy());
-    } else {
-      const q = particleQty(scene, 12);
-      if (q > 0) {
-        const emitter = add(scene.add.particles(x, y, 'explosion_particle', {
-          speed: { min: 50, max: 150 }, scale: { start: 1, end: 0 }, lifespan: 400, quantity: q
-        }));
-        scene.time.delayedCall(450, () => emitter.destroy());
-      }
-    }
-    if (!red) {
       const ring = add(scene.add.circle(x, y, 10, 0xff8800, 0.9).setDepth(19));
       scene.tweens.add({ targets: ring, scaleX: 8, scaleY: 8, alpha: 0, duration: 350, onComplete: () => ring.destroy() });
     }
@@ -107,7 +108,8 @@ export function onSoundEvent(scene, payload) {
     }
 
     const mapData = scene.registry.get('mapData');
-    const walls = (mapData && mapData.walls) ? mapData.walls : [];
+    const walls = mapData?.walls;
+    if (!walls?.length) return;
     let nearest = null;
     let nearestDistSq = Infinity;
     for (const w of walls) {
@@ -138,7 +140,7 @@ export function onSoundEvent(scene, payload) {
       }
     }
   } else if (type === 'powerup_collect') {
-    try { AudioManager.playPowerup(); } catch (_) {}
+    AudioManager.playPowerup();
     if (!red) {
       const ring = add(scene.add.circle(x, y, 24, 0xffffff, 0.2).setDepth(12));
       ring.setStrokeStyle(3, 0xffff66, 0.9);
@@ -151,7 +153,7 @@ export function onSoundEvent(scene, payload) {
       });
     }
   } else if (type === 'defuse') {
-    try { AudioManager.playDefuse(); } catch (_) {}
+    AudioManager.playDefuse();
     if (!red) {
       const flash = add(scene.add.circle(x, y, 20, 0x00ffff, 0.4).setDepth(14));
       scene.tweens.add({ targets: flash, alpha: 0, scale: 1.5, duration: 250 });
@@ -168,7 +170,7 @@ export function onDamageIndicator(scene, data) {
   const { x, y, hp = 0, shield = 0, isKill = false } = data;
   const add = (obj) => { scene.rootScale.add(obj); return obj; };
   const red = isReduceFx(scene);
-  try { AudioManager.playHitFeedback(!!isKill); } catch (_) {}
+  AudioManager.playHitFeedback(!!isKill);
 
   const parts = [];
   if (hp > 0) {

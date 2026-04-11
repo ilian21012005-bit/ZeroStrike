@@ -119,7 +119,7 @@ export class GameService {
 
   init() {
     this.currentMapData = getMapData(this.currentMapId);
-    this.walls = this.currentMapData.walls || [];
+    this.walls = this.currentMapData.walls;
     this.powerUpManager = new PowerUpManager(this.displayNamespace, this.currentMapData);
     this.roundKills = { ATT: 0, DEF: 0 };
   }
@@ -143,8 +143,8 @@ export class GameService {
     socket.emit('map_data', {
       mapId: this.currentMapId,
       walls: this.walls,
-      bombSites: this.currentMapData.bombSites || [],
-      freeCells: this.currentMapData.freeCells || []
+      bombSites: this.currentMapData.bombSites,
+      freeCells: this.currentMapData.freeCells
     });
     socket.emit('state_update', this.buildState());
   }
@@ -180,9 +180,10 @@ export class GameService {
     if (!mapData) return;
     const all = this.playerService.getAll();
     const useCT = player.team === 'DEF';
-    const points = useCT
-      ? (mapData.spawnCTPoints || [mapData.spawnCT])
-      : (mapData.spawnTPoints || [mapData.spawnT]);
+    const points = useCT ? mapData.spawnCTPoints : mapData.spawnTPoints;
+    if (!points?.length) {
+      throw new Error('[GameService] spawnCTPoints / spawnTPoints requis sur mapData.');
+    }
     const peers = all.filter(p => p.team === player.team);
     const idx = peers.indexOf(player);
     const pt = points[Math.max(0, idx) % points.length];
@@ -232,14 +233,17 @@ export class GameService {
         const ids = [...MAP_LIST.map(m => m.id), 'random'];
         const maxVotes = Math.max(...ids.map(id => counts[id] || 0));
         const tied = ids.filter(id => (counts[id] || 0) === maxVotes);
-        let chosenId = tied.length ? tied[Math.floor(Math.random() * tied.length)] : MAP_LIST[0].id;
+        if (!tied.length) {
+          throw new Error('[GameService] Vote carte : liste des candidats vide (incohérence compteurs).');
+        }
+        let chosenId = tied[Math.floor(Math.random() * tied.length)];
         if (chosenId === 'random') {
           chosenId = MAP_LIST[Math.floor(Math.random() * MAP_LIST.length)].id;
         }
 
         this.currentMapId = chosenId;
         this.currentMapData = getMapData(chosenId);
-        this.walls = this.currentMapData.walls || [];
+        this.walls = this.currentMapData.walls;
         if (this.powerUpManager) {
           this.powerUpManager.setMap(this.currentMapData);
         }
@@ -247,8 +251,11 @@ export class GameService {
 
         // Repositionner tous les joueurs sur des cellules libres dans la zone de spawn
         const all = this.playerService.getAll();
-        const spawnCTPoints = this.currentMapData.spawnCTPoints || [this.currentMapData.spawnCT];
-        const spawnTPoints = this.currentMapData.spawnTPoints || [this.currentMapData.spawnT];
+        const spawnCTPoints = this.currentMapData.spawnCTPoints;
+        const spawnTPoints = this.currentMapData.spawnTPoints;
+        if (!spawnCTPoints?.length || !spawnTPoints?.length) {
+          throw new Error('[GameService] Spawns carte invalides après vote.');
+        }
         for (const player of all) {
           const points = player.team === 'DEF' ? spawnCTPoints : spawnTPoints;
           const teamPlayers = all.filter(p => p.team === player.team);
@@ -263,8 +270,8 @@ export class GameService {
         this.displayNamespace.emit('map_data', {
           mapId: this.currentMapId,
           walls: this.walls,
-          bombSites: this.currentMapData.bombSites || [],
-          freeCells: this.currentMapData.freeCells || []
+          bombSites: this.currentMapData.bombSites,
+          freeCells: this.currentMapData.freeCells
         });
 
         setTimeout(() => {
@@ -633,7 +640,7 @@ export class GameService {
         break;
       case 'PLANT':
         if (player.team === 'ATT' && !this.bomb?.planted) {
-          for (const site of (this.currentMapData.bombSites || [])) {
+          for (const site of this.currentMapData.bombSites) {
             const dx = player.x - site.x;
             const dy = player.y - site.y;
             if (Math.sqrt(dx * dx + dy * dy) < site.radius) {
@@ -676,7 +683,7 @@ export class GameService {
     const needReload = player.ammo < weapon.magSize && player.ammoReserve > 0;
     let canPlant = false;
     if (player.team === 'ATT' && !this.bomb?.planted && this.roundState === 'ACTION_PHASE') {
-      for (const site of (this.currentMapData.bombSites || [])) {
+      for (const site of this.currentMapData.bombSites) {
         const dx = player.x - site.x;
         const dy = player.y - site.y;
         if (Math.sqrt(dx * dx + dy * dy) < site.radius) {
@@ -1076,9 +1083,11 @@ export class GameService {
       if (this.roundState !== 'ACTION_PHASE' || !this.currentMapData) return;
       const player = this.playerService.get(playerId);
       if (!player || !player.isDead) return;
-      const spawnPoints = player.team === 'DEF'
-        ? (this.currentMapData.spawnCTPoints || [this.currentMapData.spawnCT])
-        : (this.currentMapData.spawnTPoints || [this.currentMapData.spawnT]);
+      const spawnPoints =
+        player.team === 'DEF' ? this.currentMapData.spawnCTPoints : this.currentMapData.spawnTPoints;
+      if (!spawnPoints?.length) {
+        throw new Error('[GameService] scheduleRespawn : spawns absents.');
+      }
       const idx = this.playerService.getAll().filter(p => p.team === player.team).indexOf(player);
       const pt = spawnPoints[Math.max(0, idx) % spawnPoints.length];
       player.x = pt.x;
@@ -1299,8 +1308,11 @@ export class GameService {
       this.powerUpManager.setMap(this.currentMapData);
     }
     const all = this.playerService.getAll();
-    const spawnCTPoints = this.currentMapData.spawnCTPoints || [this.currentMapData.spawnCT];
-    const spawnTPoints = this.currentMapData.spawnTPoints || [this.currentMapData.spawnT];
+    const spawnCTPoints = this.currentMapData.spawnCTPoints;
+    const spawnTPoints = this.currentMapData.spawnTPoints;
+    if (!spawnCTPoints?.length || !spawnTPoints?.length) {
+      throw new Error('[GameService] respawnAllPlayers : spawns invalides.');
+    }
     for (const player of all) {
       this._resetPlayerCombatState(player);
       const points = player.team === 'DEF' ? spawnCTPoints : spawnTPoints;

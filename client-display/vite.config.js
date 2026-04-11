@@ -16,7 +16,10 @@ export default defineConfig({
     proxy: {
       '/socket.io': { target: 'http://localhost:3000', ws: true },
       '/display': { target: 'http://localhost:3000' },
-      '/map': { target: 'http://localhost:3000' }
+      '/map': { target: 'http://localhost:3000' },
+      '/maps': { target: 'http://localhost:3000' },
+      '/tiles': { target: 'http://localhost:3000' },
+      '/Kenney': { target: 'http://localhost:3000' }
     }
   }
 });

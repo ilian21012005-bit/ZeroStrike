@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAP_LIST, parseGrid } from '../server/models/Maps.js';
+import { MAP_LIST, parseGrid, getMapData } from '../server/models/Maps.js';
 
 const GRID_ROWS = 45;
 const GRID_COLS = 80;
@@ -17,10 +17,11 @@ describe('Maps — grilles générées (80×45)', () => {
       assert.equal(grid.length, GRID_ROWS, 'nombre de lignes');
       assert.ok(grid.every((row) => row.length === GRID_COLS), 'largeur uniforme 80');
 
-      const d = parseGrid(grid);
-      assert.equal(d.bombSites.length, 2);
+      const d = parseGrid(grid, { spawnFromMarkersOnly: m.spawnFromMarkersOnly === true });
+      const wantSites = m.id === 'maven' ? 3 : 2;
+      assert.equal(d.bombSites.length, wantSites);
       const siteIds = [...d.bombSites.map((b) => b.id)].sort().join('');
-      assert.equal(siteIds, 'AB');
+      assert.equal(siteIds, m.id === 'maven' ? 'ABC' : 'AB');
 
       assert.ok(
         d.spawnCTPoints.length >= MIN_SPAWN_PER_TEAM,
@@ -36,4 +37,12 @@ describe('Maps — grilles générées (80×45)', () => {
       assert.equal(d.height, 1080);
     });
   }
+
+  it('getMapData rejette un mapId inconnu', () => {
+    assert.throws(() => getMapData('carte_inexistante'), /mapId inconnu/);
+  });
+
+  it('parseGrid rejette une grille vide', () => {
+    assert.throws(() => parseGrid([]), /Grille vide/);
+  });
 });

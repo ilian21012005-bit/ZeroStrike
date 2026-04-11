@@ -29,6 +29,7 @@ import {
 import { applyPresetToSettings, GAME_PRESET_IDS, getGunplayTuning } from '../../shared/gamePresets.js';
 import { transitionTo, RoundState } from '../state/RoundStateMachine.js';
 import { generateRoomCode, normalizeRoomCodeInput } from '../utils/roomCode.js';
+import { nudgeSpawnClearOfWalls } from '../utils/physics.js';
 import { randomUUID } from 'crypto';
  
 /**
@@ -101,14 +102,17 @@ export class GameEngine {
 
     /** Fin du compte à rebours « vote carte » affiché en lobby (ms, domaine pur : cosmétique côté client) */
     this.mapVoteDeadlineMs = null;
- 
+
+    /** Utilisé par HeroService ; GameApp assigne l’émission vers /display (no-op en tests isolés). */
+    this.emitDisplay = () => {};
+
     this.heroService = new HeroService(this);
   }
  
   /** @returns {import('./effects.js').DomainEffect[]} */
   init() {
     this.currentMapData = getMapData(this.currentMapId);
-    this.walls = this.currentMapData.walls || [];
+    this.walls = this.currentMapData.walls;
     this.powerUps = [];
     this._powerUpTimerSec = 0;
     this.roundKills = { ATT: 0, DEF: 0 };
@@ -245,23 +249,64 @@ export class GameEngine {
     }
   }
 
+  /** Évite de naître avec la hitbox dans un mur (rayon > demi-case). */
+  _snapPlayerSpawnToClearWalls(player) {
+    const walls = this.walls;
+    if (!walls?.length) return;
+    const r = player.radius ?? 16;
+    const pos = nudgeSpawnClearOfWalls(
+      player.x,
+      player.y,
+      r,
+      walls,
+      this.currentMapData?.freeCells ?? null
+    );
+    player.x = pos.x;
+    player.y = pos.y;
+  }
+
   /**
-   * Place un joueur sur un spawn de la carte (DEF = CT, ATT ou LOBBY = T).
+   * Place un joueur sur un spawn de la carte.
+   * DEF → spawn CT ; ATT → spawn T ; LOBBY → moitié sur base CT, moitié sur base T (évite tout le monde côté ATT).
+   * Indices stables : tri par `player.id` (ne dépend pas de l’ordre de connexion brut).
    * @param {import('../models/Player.js').Player} player
    */
   _repositionPlayerForMap(player, mapData) {
     if (!mapData) return;
     const all = this.playerService.getAll();
-    const useCT = player.team === 'DEF';
-    const points = useCT
-      ? (mapData.spawnCTPoints || [mapData.spawnCT])
-      : (mapData.spawnTPoints || [mapData.spawnT]);
-    const peers = all.filter(p => p.team === player.team);
-    const idx = peers.indexOf(player);
+    const ctPts = mapData.spawnCTPoints;
+    const ttPts = mapData.spawnTPoints;
+    if (!ctPts?.length || !ttPts?.length) {
+      throw new Error('[GameEngine] spawnCTPoints / spawnTPoints requis sur mapData.');
+    }
+
+    let points;
+    let idx;
+    let faceCT;
+
+    if (player.team === 'LOBBY') {
+      const sortedAll = [...all].sort((a, b) => a.id.localeCompare(b.id));
+      const posAll = sortedAll.findIndex((p) => p.id === player.id);
+      faceCT = posAll % 2 === 0;
+      points = faceCT ? ctPts : ttPts;
+      const peersLo = sortedAll.filter(
+        (p, i) => p.team === 'LOBBY' && (i % 2) === (posAll % 2)
+      );
+      idx = peersLo.findIndex((p) => p.id === player.id);
+    } else {
+      faceCT = player.team === 'DEF';
+      points = faceCT ? ctPts : ttPts;
+      const peers = all
+        .filter((p) => p.team === player.team)
+        .sort((a, b) => a.id.localeCompare(b.id));
+      idx = peers.findIndex((p) => p.id === player.id);
+    }
+
     const pt = points[Math.max(0, idx) % points.length];
     player.x = pt.x;
     player.y = pt.y;
-    player.rot = useCT ? 0 : Math.PI;
+    this._snapPlayerSpawnToClearWalls(player);
+    player.rot = faceCT ? 0 : Math.PI;
   }
 
   /**
@@ -308,8 +353,8 @@ export class GameEngine {
       ...this._emitSock('display', socketId, 'map_data', {
         mapId: this.currentMapId,
         walls: this.walls,
-        bombSites: this.currentMapData?.bombSites || [],
-        freeCells: this.currentMapData?.freeCells || []
+        bombSites: this.currentMapData.bombSites,
+        freeCells: this.currentMapData.freeCells
       }),
       ...this._emitSock('display', socketId, 'state_update', this.buildState())
     );
@@ -378,21 +423,29 @@ export class GameEngine {
     const ids = [...MAP_LIST.map(m => m.id), 'random'];
     const maxVotes = Math.max(...ids.map(id => counts[id] || 0));
     const tied = ids.filter(id => (counts[id] || 0) === maxVotes);
-    let chosenId = tied.length ? tied[Math.floor(Math.random() * tied.length)] : MAP_LIST[0].id;
+    if (!tied.length) {
+      throw new Error('[GameEngine] Vote carte : liste des candidats vide (incohérence compteurs).');
+    }
+    let chosenId = tied[Math.floor(Math.random() * tied.length)];
     if (chosenId === 'random') chosenId = MAP_LIST[Math.floor(Math.random() * MAP_LIST.length)].id;
  
     this.currentMapId = chosenId;
     this.currentMapData = getMapData(chosenId);
-    this.walls = this.currentMapData.walls || [];
+    this.walls = this.currentMapData.walls;
     this.votes.clear();
+    /* Coordonnées étaient celles de la carte lobby (dist2) : sans ça, le display affiche la nouvelle carte
+     * avec des persos « en l’air » jusqu’au startRound (~2,5 s) → effet téléportation. */
+    for (const p of this.playerService.getAll()) {
+      this._repositionPlayerForMap(p, this.currentMapData);
+    }
     this.markDirty();
- 
+
     effects.push(...this._emitNs('display', 'map_chosen', { mapId: chosenId, voteCounts: counts }));
     effects.push(...this._emitNs('display', 'map_data', {
       mapId: this.currentMapId,
       walls: this.walls,
-      bombSites: this.currentMapData.bombSites || [],
-      freeCells: this.currentMapData.freeCells || []
+      bombSites: this.currentMapData.bombSites,
+      freeCells: this.currentMapData.freeCells
     }));
  
     effects.push({ type: 'schedule', key: 'map_reveal_start_round', delayMs: 2500, action: { type: 'start_round_after_reveal' } });
@@ -750,7 +803,7 @@ export class GameEngine {
       }
       case 'PLANT': {
         if (player.team === 'ATT' && !this.bomb?.planted) {
-          for (const site of (this.currentMapData?.bombSites || [])) {
+          for (const site of this.currentMapData.bombSites) {
             const dx = player.x - site.x;
             const dy = player.y - site.y;
             if (Math.sqrt(dx * dx + dy * dy) < site.radius) {
@@ -806,7 +859,7 @@ export class GameEngine {
     const needReload = player.ammo < weapon.magSize && player.ammoReserve > 0;
     let canPlant = false;
     if (player.team === 'ATT' && !this.bomb?.planted && this.roundState === 'ACTION_PHASE') {
-      for (const site of (this.currentMapData?.bombSites || [])) {
+      for (const site of this.currentMapData.bombSites) {
         const dx = player.x - site.x;
         const dy = player.y - site.y;
         if (Math.sqrt(dx * dx + dy * dy) < site.radius) { canPlant = true; break; }
@@ -1202,19 +1255,23 @@ export class GameEngine {
     const effects = [];
     const all = this.playerService.getAll();
     const md = this.currentMapData;
-    const spawnCTPoints =
-      md?.spawnCTPoints?.length > 0 ? md.spawnCTPoints : [md?.spawnCT || { x: 960, y: 120 }];
-    const spawnTPoints =
-      md?.spawnTPoints?.length > 0 ? md.spawnTPoints : [md?.spawnT || { x: 960, y: 960 }];
+    if (!md?.spawnCTPoints?.length || !md?.spawnTPoints?.length) {
+      throw new Error('[GameEngine] respawnAllPlayers : spawns carte invalides.');
+    }
+    const spawnCTPoints = md.spawnCTPoints;
+    const spawnTPoints = md.spawnTPoints;
     for (const player of all) {
       this._resetPlayerCombatState(player);
       const points = player.team === 'DEF' ? spawnCTPoints : spawnTPoints;
-      const teamPlayers = all.filter(p => p.team === player.team);
-      const idx = teamPlayers.indexOf(player);
-      const pt = points[idx % points.length];
+      const teamPlayers = all
+        .filter((p) => p.team === player.team)
+        .sort((a, b) => a.id.localeCompare(b.id));
+      const idx = teamPlayers.findIndex((p) => p.id === player.id);
+      const pt = points[Math.max(0, idx) % points.length];
       const overlapOffset = idx >= points.length ? (Math.random() - 0.5) * 20 : 0;
       player.x = pt.x + overlapOffset;
       player.y = pt.y + overlapOffset;
+      this._snapPlayerSpawnToClearWalls(player);
       player.invincibleUntil = this.now() + 1500;
       effects.push(...this._emitPlayerUpdate(player));
     }
@@ -1406,13 +1463,20 @@ export class GameEngine {
     if (this.roundState !== 'ACTION_PHASE' || !this.currentMapData) return effects;
     const player = this.playerService.get(playerId);
     if (!player || !player.isDead) return effects;
-    const spawnPoints = player.team === 'DEF'
-      ? (this.currentMapData.spawnCTPoints || [this.currentMapData.spawnCT])
-      : (this.currentMapData.spawnTPoints || [this.currentMapData.spawnT]);
-    const idx = this.playerService.getAll().filter(p => p.team === player.team).indexOf(player);
+    const spawnPoints =
+      player.team === 'DEF' ? this.currentMapData.spawnCTPoints : this.currentMapData.spawnTPoints;
+    if (!spawnPoints?.length) {
+      throw new Error('[GameEngine] _onRespawn : points de spawn absents.');
+    }
+    const peers = this.playerService
+      .getAll()
+      .filter((p) => p.team === player.team)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const idx = peers.findIndex((p) => p.id === player.id);
     const pt = spawnPoints[Math.max(0, idx) % spawnPoints.length];
     player.x = pt.x;
     player.y = pt.y;
+    this._snapPlayerSpawnToClearWalls(player);
     player.isDead = false;
     player.health = player.maxHealth;
     player.invincibleUntil = this.now() + 1500;

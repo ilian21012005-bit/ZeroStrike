@@ -37,17 +37,14 @@ function playTone(freq, duration, type = 'square', vol = 0.08) {
   osc.stop(c.currentTime + duration);
 }
 
-/** Tir générique (fallback) */
-export function playShoot() {
-  playTone(880, 0.04, 'square', 0.06);
-  setTimeout(() => playTone(440, 0.03, 'square', 0.04), 20);
-}
-
 /**
  * Identité sonore par arme (procédural, Web Audio).
  */
 export function playWeaponShoot(weaponId) {
   const w = String(weaponId || '').toUpperCase();
+  if (!w) {
+    throw new Error('[AudioManager] playWeaponShoot : weaponId requis');
+  }
   switch (w) {
     case 'PISTOL':
       playTone(740, 0.038, 'square', 0.055);
@@ -75,7 +72,7 @@ export function playWeaponShoot(weaponId) {
       break;
     }
     default:
-      playShoot();
+      throw new Error(`[AudioManager] Profil son tir inconnu : ${w}`);
   }
 }
 
@@ -84,6 +81,9 @@ export function playWeaponShoot(weaponId) {
  */
 export function playWeaponReload(weaponId) {
   const w = String(weaponId || '').toUpperCase();
+  if (!w) {
+    throw new Error('[AudioManager] playWeaponReload : weaponId requis');
+  }
   switch (w) {
     case 'PISTOL':
       playTone(520, 0.04, 'square', 0.06);
@@ -110,8 +110,7 @@ export function playWeaponReload(weaponId) {
       setTimeout(() => playTone(320, 0.05, 'triangle', 0.05), 140);
       break;
     default:
-      playTone(500, 0.05, 'square', 0.055);
-      setTimeout(() => playTone(400, 0.045, 'triangle', 0.05), 50);
+      throw new Error(`[AudioManager] Profil son reload inconnu : ${w}`);
   }
 }
 

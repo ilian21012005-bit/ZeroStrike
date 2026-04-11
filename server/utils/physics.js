@@ -44,6 +44,79 @@ export function resolveMoveThroughWalls(fromX, fromY, toX, toY, radius, walls) {
 }
 
 /**
+ * Boîte AABB du joueur centrée sur (cx, cy), même convention que PlayerService.updatePosition.
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} radius
+ */
+function playerBoxAt(cx, cy, radius) {
+  return { x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2 };
+}
+
+function playerOverlapsAnyWall(cx, cy, radius, walls) {
+  const box = playerBoxAt(cx, cy, radius);
+  for (const wall of walls) {
+    if (aabbCollision(box, wall)) return true;
+  }
+  return false;
+}
+
+/**
+ * Décale légèrement le spawn pour que la hitbox ne chevauche aucun mur.
+ * (Case 24×24, rayon 16 → 4 px de débordement vers les voisins : un mur adjacent bloque tout mouvement.)
+ *
+ * @param {number} x
+ * @param {number} y
+ * @param {number} radius
+ * @param {Array<{x:number,y:number,width:number,height:number}>} walls
+ * @param {{ x: number, y: number }[] | null} [freeCells] — centres de cases libres, le plus proche utilisé en dernier recours
+ * @returns {{ x: number, y: number }}
+ */
+export function nudgeSpawnClearOfWalls(x, y, radius, walls, freeCells = null) {
+  if (!walls?.length) return { x, y };
+  if (!playerOverlapsAnyWall(x, y, radius, walls)) return { x, y };
+
+  const steps = [4, 8, 12, 16, 20, 24];
+  for (const s of steps) {
+    const offsets = [
+      [s, 0],
+      [-s, 0],
+      [0, s],
+      [0, -s],
+      [s, s],
+      [s, -s],
+      [-s, s],
+      [-s, -s]
+    ];
+    for (const [dx, dy] of offsets) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!playerOverlapsAnyWall(nx, ny, radius, walls)) return { x: nx, y: ny };
+    }
+  }
+
+  if (freeCells?.length) {
+    let bestX = x;
+    let bestY = y;
+    let bestD = Infinity;
+    for (const c of freeCells) {
+      const cx = c.x;
+      const cy = c.y;
+      if (playerOverlapsAnyWall(cx, cy, radius, walls)) continue;
+      const d = (cx - x) * (cx - x) + (cy - y) * (cy - y);
+      if (d < bestD) {
+        bestD = d;
+        bestX = cx;
+        bestY = cy;
+      }
+    }
+    if (bestD < Infinity) return { x: bestX, y: bestY };
+  }
+
+  return { x, y };
+}
+
+/**
  * Collision Axis-Aligned Bounding Box (AABB)
  * @param {Object} a - { x, y, width, height }
  * @param {Object} b - { x, y, width, height }

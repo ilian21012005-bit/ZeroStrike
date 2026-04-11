@@ -11,7 +11,14 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { segmentRectCollision, circleCollision, aabbCollision, normalizeAngle, resolveMoveThroughWalls } from '../server/utils/physics.js';
+import {
+  segmentRectCollision,
+  circleCollision,
+  aabbCollision,
+  normalizeAngle,
+  resolveMoveThroughWalls,
+  nudgeSpawnClearOfWalls
+} from '../server/utils/physics.js';
 
 // ─── segmentRectCollision ─────────────────────────────────────────────────────
 
@@ -162,6 +169,40 @@ describe('resolveMoveThroughWalls', () => {
     const result = resolveMoveThroughWalls(100, 100, 100, 100, 16, [wall]);
     assert.equal(result.x, 100);
     assert.equal(result.y, 100);
+  });
+});
+
+// ─── nudgeSpawnClearOfWalls ────────────────────────────────────────────────
+
+function assertPlayerClearOfWalls(x, y, r, walls) {
+  const box = { x: x - r, y: y - r, width: r * 2, height: r * 2 };
+  for (const w of walls) assert.ok(!aabbCollision(box, w), `chevauche mur ${JSON.stringify(w)}`);
+}
+
+describe('nudgeSpawnClearOfWalls', () => {
+  it('laisse la position si aucun chevauchement', () => {
+    const p = nudgeSpawnClearOfWalls(100, 100, 16, [{ x: 500, y: 500, width: 24, height: 24 }]);
+    assert.equal(p.x, 100);
+    assert.equal(p.y, 100);
+  });
+
+  it('décale depuis le centre d’une case quand un mur voisin empiète sur la hitbox (24×24, r=16)', () => {
+    const wallRight = { x: 24, y: 0, width: 24, height: 24 };
+    const p = nudgeSpawnClearOfWalls(12, 12, 16, [wallRight]);
+    assertPlayerClearOfWalls(p.x, p.y, 16, [wallRight]);
+    assert.ok(Math.abs(p.x - 12) <= 24 && Math.abs(p.y - 12) <= 24, 'décalage raisonnable');
+  });
+
+  it('repli freeCells : choisit le centre libre le plus proche du spawn nominal', () => {
+    const walls = [{ x: 0, y: 0, width: 400, height: 1080 }];
+    const freeCells = [
+      { x: 600, y: 400 },
+      { x: 500, y: 400 }
+    ];
+    const p = nudgeSpawnClearOfWalls(12, 12, 16, walls, freeCells);
+    assertPlayerClearOfWalls(p.x, p.y, 16, walls);
+    assert.equal(p.x, 500);
+    assert.equal(p.y, 400);
   });
 });
 

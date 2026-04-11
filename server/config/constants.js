@@ -10,7 +10,8 @@
 
 // ── Durées de phase (secondes) ───────────────────────────────────────────────
 /** Compte à rebours affiché côté display pour le vote de carte en lobby (cosmétique) */
-export const MAP_LOBBY_VOTE_DISPLAY_SEC = 120;
+/** Délai max. affichage du vote carte (lobby) avant que l’hôte lance — même ordre de grandeur que le timer display. */
+export const MAP_LOBBY_VOTE_DISPLAY_SEC = 100;
 
 /**
  * Secondes affichées (N…0) après « Lancer la partie » sur le grand écran :

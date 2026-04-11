@@ -32,11 +32,15 @@ export const MAP_DECOR_SUFFIXES = [
  * @returns {string}
  */
 export function getVisualPrefixForMap(mapId) {
-  return MAP_VISUAL_PREFIX[mapId] || 'dg';
+  const p = MAP_VISUAL_PREFIX[mapId];
+  if (p == null || mapId == null || mapId === '') {
+    throw new Error(`[mapVisualTheme] mapId inconnu ou absent : ${String(mapId)}`);
+  }
+  return p;
 }
 
 /**
- * Teinte multiply (fallback si pas de PNG pack) — clone depuis les tuiles `dg_*`.
+ * Teinte multiply appliquée au sol (par mapId enregistré).
  * @param {string} mapId
  * @returns {{ r: number, g: number, b: number, a: number }}
  */
@@ -49,7 +53,8 @@ export function getVisualTintForMap(mapId) {
     case 'chadigo':
       return { r: 120, g: 140, b: 170, a: 0.4 };
     case 'ascension':
-    default:
       return { r: 255, g: 255, b: 255, a: 0 };
+    default:
+      throw new Error(`[mapVisualTheme] mapId inconnu pour teinte : ${String(mapId)}`);
   }
 }

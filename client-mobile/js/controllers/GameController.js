@@ -249,7 +249,8 @@ function initJoysticks(socket) {
     }
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
-    const angle = Math.atan2(vy, -vx); // inversion gauche↔droite
+    // Même convention que le serveur : vx,vy → cos/sin(angle) (Phaser : 0 rad = droite).
+    const angle = Math.atan2(vy, vx);
     const force = Math.max(0, Math.min(1, dist / MAX_DIST_PX));
     socket.emit('input_move', { angle: Number.isFinite(angle) ? angle : 0, force });
   });
@@ -269,13 +270,13 @@ function initJoysticks(socket) {
     lockY: false
   });
 
-  // Visée : vecteur (comme left stick) — inversion gauche↔droite
+  // Visée : même atan2 que le déplacement (arme orientée « vers la droite » à rot=0 côté display).
   rightStick.on('move', (evt, data) => {
     if (!socket?.connected) return;
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
     if (Math.abs(vx) < 0.01 && Math.abs(vy) < 0.01) return;
-    const angle = Math.atan2(vy, -vx);
+    const angle = Math.atan2(vy, vx);
     socket.emit('input_aim', { angle: Number.isFinite(angle) ? angle : 0 });
   });
 }
@@ -761,6 +762,14 @@ function setupSocketListeners(socket) {
   socket.on('game_phase', ({ roundState, phaseTime, roundTime }) => {
     currentRoundState = roundState;
     setShopVisible(roundState === 'BUY_PHASE');
+
+    // `lobby_state` n'est émis par le serveur qu'en phase LOBBY — sans ça, le panneau « choix de carte »
+    // reste visible au lancement (BUY / ACTION / …) car aucun event ne le masquait.
+    if (roundState === 'LOBBY') {
+      mobileLobbyEl?.classList.remove('hidden');
+    } else {
+      mobileLobbyEl?.classList.add('hidden');
+    }
 
     // Masquer le scoreboard dès qu'on sort de ROUND_END
     if (roundState !== 'ROUND_END') {

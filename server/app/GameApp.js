@@ -21,6 +21,9 @@ export class GameApp {
     this.now = now;
  
     this.engine = new GameEngine({ now });
+    this.engine.emitDisplay = (event, payload) => {
+      this.socketPort.emitNamespace('display', event, payload);
+    };
   }
  
   init() {

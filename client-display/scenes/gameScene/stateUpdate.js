@@ -2,7 +2,6 @@
  * Synchronisation de l'état serveur → entités affichées (joueurs, projectiles, bombe, streaks).
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
-import { drawGun } from './weaponGraphics.js';
 import { charSlot } from './helpers.js';
 import { getPhaseLabel } from './hud.js';
 import { formatGameModeHudLine } from '../../../shared/gamePresets.js';
@@ -101,14 +100,24 @@ export function onStateUpdate(scene, state) {
 
       const slot = charSlot(p.id);
       const kenneyKey = isDef ? `char_def_${slot}` : `char_att_${slot}`;
-      const procKey = isDef ? 'player_def' : 'player_att';
       const heroKey = p.heroId ? `hero_${p.heroId}` : null;
-      const heroTex = heroKey && scene.textures.exists(heroKey + '_stand') ? heroKey + '_stand' : null;
-      const texKey = heroTex
-        || (scene.textures.exists(kenneyKey) ? kenneyKey : procKey);
-
-      const usesKenney = texKey === kenneyKey;
-      const usesHero = !!heroTex;
+      let texKey;
+      let usesKenney = false;
+      let usesHero = false;
+      if (heroKey) {
+        const stand = `${heroKey}_stand`;
+        if (!scene.textures.exists(stand)) {
+          throw new Error(`[stateUpdate] Texture héros manquante : ${stand}`);
+        }
+        texKey = stand;
+        usesHero = true;
+      } else {
+        if (!scene.textures.exists(kenneyKey)) {
+          throw new Error(`[stateUpdate] Texture Kenney manquante : ${kenneyKey}`);
+        }
+        texKey = kenneyKey;
+        usesKenney = true;
+      }
 
       const sprite = scene.add.image(p.x, p.y, texKey).setDepth(10);
 
@@ -155,7 +164,6 @@ export function onStateUpdate(scene, state) {
         stepPhase: 0,
         _poseState: 'gun'
       };
-      if (!usesKenney && !usesHero) drawGun(weaponLine, entry.weapon, isDef);
       scene.players.set(p.id, entry);
     }
     const maxH = p.maxHealth ?? 100;
@@ -172,7 +180,6 @@ export function onStateUpdate(scene, state) {
     const newWeapon = p.weapon || 'PISTOL';
     if (newWeapon !== entry.weapon) {
       entry.weapon = newWeapon;
-      if (!entry.usesKenney && !entry.usesHero) drawGun(entry.weaponLine, entry.weapon, entry.isDef);
     }
     entry.weaponLine.setPosition(p.x, p.y);
     entry.weaponLine.setRotation(p.rot);
@@ -188,20 +195,22 @@ export function onStateUpdate(scene, state) {
       if (p.ammo !== undefined && p.ammo < prevAmmo) {
         entry._shootUntil = nowT + 220;
         const shootKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_gun`;
-        if (scene.textures.exists(shootKey)) {
-          entry._poseState = 'gun';
-          entry.sprite.setTexture(shootKey);
-          entry.sprite.setDisplaySize(52, 52);
+        if (!scene.textures.exists(shootKey)) {
+          throw new Error(`[stateUpdate] Texture tir manquante : ${shootKey}`);
         }
+        entry._poseState = 'gun';
+        entry.sprite.setTexture(shootKey);
+        entry.sprite.setDisplaySize(52, 52);
       }
       if (p.ammo !== undefined && p.ammo > prevAmmo && (p.ammo - prevAmmo) > 1) {
         entry._reloadUntil = nowT + 600;
         const reloadKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_reload`;
-        if (scene.textures.exists(reloadKey)) {
-          entry._poseState = 'reload';
-          entry.sprite.setTexture(reloadKey);
-          entry.sprite.setDisplaySize(52, 52);
+        if (!scene.textures.exists(reloadKey)) {
+          throw new Error(`[stateUpdate] Texture reload manquante : ${reloadKey}`);
         }
+        entry._poseState = 'reload';
+        entry.sprite.setTexture(reloadKey);
+        entry.sprite.setDisplaySize(52, 52);
       }
       entry._ammo = p.ammo ?? prevAmmo;
     }
@@ -221,27 +230,34 @@ export function onStateUpdate(scene, state) {
       entry.heroId = p.heroId || null;
       const slot = charSlot(p.id);
       const kenneyK = entry.isDef ? `char_def_${slot}` : `char_att_${slot}`;
-      const procK = entry.isDef ? 'player_def' : 'player_att';
       const hKey = entry.heroId ? `hero_${entry.heroId}` : null;
-      const heroTex = hKey && scene.textures.exists(hKey + '_stand') ? hKey + '_stand' : null;
-      const newTex = heroTex || (scene.textures.exists(kenneyK) ? kenneyK : procK);
+      let newTex;
+      if (hKey) {
+        const stand = `${hKey}_stand`;
+        if (!scene.textures.exists(stand)) {
+          throw new Error(`[stateUpdate] Texture héros manquante : ${stand}`);
+        }
+        newTex = stand;
+        entry.usesHero = true;
+        entry.usesKenney = false;
+      } else {
+        if (!scene.textures.exists(kenneyK)) {
+          throw new Error(`[stateUpdate] Texture Kenney manquante : ${kenneyK}`);
+        }
+        newTex = kenneyK;
+        entry.usesKenney = true;
+        entry.usesHero = false;
+      }
       entry.sprite.setTexture(newTex);
-      entry.usesKenney = (newTex === kenneyK);
-      entry.usesHero = !!heroTex;
       entry.sprite.setOrigin(0.5, 0.5);
       if (entry.usesKenney) {
         entry.sprite.setDisplaySize(52, 52);
         entry.weaponLine.setAlpha(0);
       }
-      if (heroTex) {
+      if (entry.usesHero) {
         entry.sprite.setOrigin(0.5, 0.88);
         applyHeroDisplaySize(entry.sprite);
         entry.weaponLine.setAlpha(0);
-      }
-      if (!entry.usesKenney && !entry.usesHero) {
-        entry.sprite.setDisplaySize(52, 52);
-        entry.weaponLine.setAlpha(1);
-        drawGun(entry.weaponLine, entry.weapon, entry.isDef);
       }
       if (entry.shadow) {
         const sw = entry.usesHero ? 42 : 34;

@@ -60,6 +60,21 @@ export class HeroService {
     this.killuaTrails = [];
   }
 
+  /**
+   * Événements grand écran : GameService utilise displayNamespace ;
+   * GameEngine (domaine) n’a pas de Socket.io — GameApp injecte emitDisplay → /display.
+   */
+  _emitDisplay(event, payload) {
+    const ns = this.gs.displayNamespace;
+    if (ns && typeof ns.emit === 'function') {
+      ns.emit(event, payload);
+      return;
+    }
+    if (typeof this.gs.emitDisplay === 'function') {
+      this.gs.emitDisplay(event, payload);
+    }
+  }
+
   activateHeroPower(player, variant = 'A') {
     if (!player || player.isDead || !player.heroId) return;
     const now = Date.now();
@@ -74,18 +89,18 @@ export class HeroService {
       case 'gojo': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'gojo', line1: '0.2', line2: 'UNLIMITED VOID', color: 0x4fc3f7 });
+          this._emitDisplay('hero_ability_display', { heroId: 'gojo', line1: '0.2', line2: 'UNLIMITED VOID', color: 0x4fc3f7 });
           for (const e of enemies) e.frozenUntil = Math.max(e.frozenUntil, now + GOJO_FREEZE_DURATION_MS);
-          this.gs.displayNamespace.emit('hero_freeze', { durationMs: GOJO_FREEZE_DURATION_MS });
-          this.gs.displayNamespace.emit('sound_event', { type: 'powerup_collect', x: player.x, y: player.y });
+          this._emitDisplay('hero_freeze', { durationMs: GOJO_FREEZE_DURATION_MS });
+          this._emitDisplay('sound_event', { type: 'powerup_collect', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: GOJO_VIOLET_DAMAGE, speed: GOJO_VIOLET_SPEED,
             projectileRadius: GOJO_VIOLET_RADIUS, pellets: 1, id: 'HERO_VIOLET', name: 'VioletCreux'
           });
-          this.gs.displayNamespace.emit('hero_violet', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_violet', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -93,15 +108,15 @@ export class HeroService {
       case 'sukuna': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'sukuna', line1: 'MALEVOLENT', line2: 'SHRINE', color: 0xf06292 });
+          this._emitDisplay('hero_ability_display', { heroId: 'sukuna', line1: 'MALEVOLENT', line2: 'SHRINE', color: 0xf06292 });
           const durationMs = SUKUNA_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `sukuna_${++this._entityId}`, ownerId: player.id, team: player.team,
             x: player.x, y: player.y, radius: SUKUNA_ZONE_RADIUS,
             expiresAt: now + durationMs, type: 'sukuna'
           });
-          this.gs.displayNamespace.emit('hero_zone', { type: 'sukuna', x: player.x, y: player.y, radius: SUKUNA_ZONE_RADIUS, durationMs });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zone', { type: 'sukuna', x: player.x, y: player.y, radius: SUKUNA_ZONE_RADIUS, durationMs });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           const spread = SUKUNA_DISMANTLE_SPREAD;
@@ -112,8 +127,8 @@ export class HeroService {
               projectileRadius: 12, pellets: 1, id: 'HERO_DISMANTLE', name: 'Dismantle'
             });
           }
-          this.gs.displayNamespace.emit('hero_dismantle', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_dismantle', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -121,17 +136,17 @@ export class HeroService {
       case 'toji': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'toji', line1: 'RESTRICTION', line2: 'CÉLESTE', color: 0xa5d6a7 });
+          this._emitDisplay('hero_ability_display', { heroId: 'toji', line1: 'RESTRICTION', line2: 'CÉLESTE', color: 0xa5d6a7 });
           player.tojiBurstUntil = now + TOJI_BURST_DURATION_MS;
-          this.gs.displayNamespace.emit('hero_toji_burst', { id: player.id, durationMs: TOJI_BURST_DURATION_MS, ownerTeam: player.team });
+          this._emitDisplay('hero_toji_burst', { id: player.id, durationMs: TOJI_BURST_DURATION_MS, ownerTeam: player.team });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: TOJI_WEAPON_DAMAGE, speed: TOJI_WEAPON_SPEED,
             projectileRadius: TOJI_WEAPON_RADIUS, pellets: 1, id: 'HERO_TOJI', name: 'PlayfulCloud'
           });
-          this.gs.displayNamespace.emit('hero_toji_weapon', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_toji_weapon', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -139,17 +154,17 @@ export class HeroService {
       case 'jotaro': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'jotaro', line1: 'ZA WARUDO', line2: 'LOCAL', color: 0x90caf9 });
+          this._emitDisplay('hero_ability_display', { heroId: 'jotaro', line1: 'ZA WARUDO', line2: 'LOCAL', color: 0x90caf9 });
           for (const e of enemies) {
             if (Math.hypot(e.x - player.x, e.y - player.y) < JOTARO_WARUDO_RADIUS)
               e.frozenUntil = Math.max(e.frozenUntil, now + JOTARO_WARUDO_DURATION_MS);
           }
-          this.gs.displayNamespace.emit('hero_warudo_local', { x: player.x, y: player.y, radius: JOTARO_WARUDO_RADIUS, durationMs: JOTARO_WARUDO_DURATION_MS });
+          this._emitDisplay('hero_warudo_local', { x: player.x, y: player.y, radius: JOTARO_WARUDO_RADIUS, durationMs: JOTARO_WARUDO_DURATION_MS });
         } else {
           player.heroPowerBUsed = true;
           const rawX = Math.max(0, Math.min(1920, player.x + Math.cos(player.rot) * JOTARO_DASH_DIST));
           const rawY = Math.max(0, Math.min(1080, player.y + Math.sin(player.rot) * JOTARO_DASH_DIST));
-          const walls = this.gs.walls || [];
+          const walls = this.gs.walls;
           const resolved = resolveMoveThroughWalls(player.x, player.y, rawX, rawY, player.radius, walls);
           player.x = resolved.x;
           player.y = resolved.y;
@@ -157,7 +172,7 @@ export class HeroService {
             if (Math.hypot(e.x - player.x, e.y - player.y) < JOTARO_STUN_RADIUS)
               e.stunUntil = Math.max(e.stunUntil, now + JOTARO_STUN_DURATION_MS);
           }
-          this.gs.displayNamespace.emit('hero_dash', { x: player.x, y: player.y, ownerTeam: player.team });
+          this._emitDisplay('hero_dash', { x: player.x, y: player.y, ownerTeam: player.team });
         }
         break;
       }
@@ -165,9 +180,9 @@ export class HeroService {
       case 'dio': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'dio', line1: 'ZA WARUDO', line2: '', color: 0xffee58 });
+          this._emitDisplay('hero_ability_display', { heroId: 'dio', line1: 'ZA WARUDO', line2: '', color: 0xffee58 });
           for (const e of enemies) e.frozenUntil = Math.max(e.frozenUntil, now + DIO_WARUDO_DURATION_MS);
-          this.gs.displayNamespace.emit('hero_freeze', { durationMs: DIO_WARUDO_DURATION_MS, color: 0xffee58 });
+          this._emitDisplay('hero_freeze', { durationMs: DIO_WARUDO_DURATION_MS, color: 0xffee58 });
           const arcSpread = (2 * Math.PI) / 3;
           for (let i = 0; i < DIO_KNIFE_COUNT; i++) {
             const t = DIO_KNIFE_COUNT === 1 ? 0 : (i / (DIO_KNIFE_COUNT - 1) - 0.5);
@@ -175,7 +190,7 @@ export class HeroService {
               damage: 40, speed: 700, projectileRadius: 8, pellets: 1, id: 'HERO_DIO_KNIFE', name: 'Couteau'
             });
           }
-          this.gs.displayNamespace.emit('hero_dio_knives', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('hero_dio_knives', { x: player.x, y: player.y, angle: player.rot });
         } else {
           player.heroPowerBUsed = true;
           for (const e of enemies) {
@@ -184,8 +199,8 @@ export class HeroService {
               e.stunUntil = Math.max(e.stunUntil, now + DIO_ROADROLLER_STUN_MS);
             }
           }
-          this.gs.displayNamespace.emit('hero_roadroller', { x: player.x, y: player.y, radius: DIO_ROADROLLER_RADIUS });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_roadroller', { x: player.x, y: player.y, radius: DIO_ROADROLLER_RADIUS });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -193,7 +208,7 @@ export class HeroService {
       case 'naruto': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'naruto', line1: 'MULTI', line2: 'CLONAGE', color: 0xffb74d });
+          this._emitDisplay('hero_ability_display', { heroId: 'naruto', line1: 'MULTI', line2: 'CLONAGE', color: 0xffb74d });
           for (let i = 0; i < NARUTO_CLONE_COUNT; i++) {
             const t = NARUTO_CLONE_COUNT === 1 ? 0 : (i / (NARUTO_CLONE_COUNT - 1) - 0.5);
             const offAngle = player.rot + t * 1.0;
@@ -205,14 +220,14 @@ export class HeroService {
               spawnAt: now, health: 50, exploded: false
             });
           }
-          this.gs.displayNamespace.emit('hero_clones_spawn', { x: player.x, y: player.y, count: NARUTO_CLONE_COUNT, ownerTeam: player.team });
+          this._emitDisplay('hero_clones_spawn', { x: player.x, y: player.y, count: NARUTO_CLONE_COUNT, ownerTeam: player.team });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: NARUTO_RASENGAN_DAMAGE, speed: NARUTO_RASENGAN_SPEED,
             projectileRadius: NARUTO_RASENGAN_RADIUS, pellets: 1, id: 'HERO_RASENGAN', name: 'Rasengan'
           });
-          this.gs.displayNamespace.emit('hero_rasengan', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('hero_rasengan', { x: player.x, y: player.y, angle: player.rot });
         }
         break;
       }
@@ -220,12 +235,12 @@ export class HeroService {
       case 'itachi': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'itachi', line1: 'TSUKUYOMI', line2: '', color: 0xce93d8 });
+          this._emitDisplay('hero_ability_display', { heroId: 'itachi', line1: 'TSUKUYOMI', line2: '', color: 0xce93d8 });
           for (const e of enemies) {
             if (Math.hypot(e.x - player.x, e.y - player.y) < ITACHI_REVERSE_RADIUS)
               e.reversedUntil = Math.max(e.reversedUntil, now + ITACHI_REVERSE_DURATION_MS);
           }
-          this.gs.displayNamespace.emit('hero_tsukuyomi', { x: player.x, y: player.y, radius: ITACHI_REVERSE_RADIUS, durationMs: ITACHI_REVERSE_DURATION_MS });
+          this._emitDisplay('hero_tsukuyomi', { x: player.x, y: player.y, radius: ITACHI_REVERSE_RADIUS, durationMs: ITACHI_REVERSE_DURATION_MS });
         } else {
           player.heroPowerBUsed = true;
           const durationMs = ITACHI_FLAME_DURATION_SEC * 1000;
@@ -238,7 +253,7 @@ export class HeroService {
               radius: ITACHI_FLAME_RADIUS, expiresAt: now + durationMs, type: 'itachi_flame'
             });
           }
-          this.gs.displayNamespace.emit('hero_flames', {
+          this._emitDisplay('hero_flames', {
             x: player.x, y: player.y, angle: player.rot,
             count: ITACHI_FLAME_COUNT, radius: ITACHI_FLAME_RADIUS, durationMs
           });
@@ -249,7 +264,7 @@ export class HeroService {
       case 'goku': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'goku', line1: 'KAMEHAMEHA', line2: '', color: 0xff8a65 });
+          this._emitDisplay('hero_ability_display', { heroId: 'goku', line1: 'KAMEHAMEHA', line2: '', color: 0xff8a65 });
           const dir = { x: Math.cos(player.rot), y: Math.sin(player.rot) };
           for (const e of enemies) {
             const ex = e.x - player.x, ey = e.y - player.y;
@@ -257,8 +272,8 @@ export class HeroService {
             if (proj >= 0 && Math.abs(ex * dir.y - ey * dir.x) < GOKU_LASER_WIDTH)
               this.gs.onProjectileHit(e, GOKU_LASER_DAMAGE, player.id, 'Kamehameha');
           }
-          this.gs.displayNamespace.emit('hero_laser', { x: player.x, y: player.y, angle: player.rot, width: GOKU_LASER_WIDTH, ownerTeam: player.team });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_laser', { x: player.x, y: player.y, angle: player.rot, width: GOKU_LASER_WIDTH, ownerTeam: player.team });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           let nearest = null, nearestDist = Infinity;
@@ -270,12 +285,12 @@ export class HeroService {
             const offsetAngle = Math.random() * Math.PI * 2;
             const tpX = Math.max(0, Math.min(1920, nearest.x + Math.cos(offsetAngle) * 50));
             const tpY = Math.max(0, Math.min(1080, nearest.y + Math.sin(offsetAngle) * 50));
-            const walls = this.gs.walls || [];
+            const walls = this.gs.walls;
             const resolved = resolveMoveThroughWalls(player.x, player.y, tpX, tpY, player.radius, walls);
             player.x = resolved.x;
             player.y = resolved.y;
           }
-          this.gs.displayNamespace.emit('hero_teleport', { x: player.x, y: player.y, ownerTeam: player.team });
+          this._emitDisplay('hero_teleport', { x: player.x, y: player.y, ownerTeam: player.team });
         }
         break;
       }
@@ -283,9 +298,9 @@ export class HeroService {
       case 'killua': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'killua', line1: 'GODSPEED', line2: '', color: 0x81d4fa });
+          this._emitDisplay('hero_ability_display', { heroId: 'killua', line1: 'GODSPEED', line2: '', color: 0x81d4fa });
           player.invincibleUntil = now + KILLUA_GODSPEED_DURATION_MS;
-          this.gs.displayNamespace.emit('hero_godspeed', { id: player.id, durationMs: KILLUA_GODSPEED_DURATION_MS, ownerTeam: player.team });
+          this._emitDisplay('hero_godspeed', { id: player.id, durationMs: KILLUA_GODSPEED_DURATION_MS, ownerTeam: player.team });
         } else {
           player.heroPowerBUsed = true;
           for (const e of enemies) {
@@ -294,8 +309,8 @@ export class HeroService {
               e.stunUntil = Math.max(e.stunUntil, now + KILLUA_PALM_STUN_MS);
             }
           }
-          this.gs.displayNamespace.emit('hero_palm', { x: player.x, y: player.y, radius: KILLUA_PALM_RADIUS });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_palm', { x: player.x, y: player.y, radius: KILLUA_PALM_RADIUS });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -303,23 +318,23 @@ export class HeroService {
       case 'megumi': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'megumi', line1: 'CHIMERA SHADOW', line2: 'GARDEN', color: 0x5c6bc0 });
+          this._emitDisplay('hero_ability_display', { heroId: 'megumi', line1: 'CHIMERA SHADOW', line2: 'GARDEN', color: 0x5c6bc0 });
           const durationMs = MEGUMI_SHADOW_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `megumi_${++this._entityId}`, ownerId: player.id, team: player.team,
             x: player.x, y: player.y, radius: MEGUMI_SHADOW_RADIUS,
             expiresAt: now + durationMs, type: 'megumi_shadow'
           });
-          this.gs.displayNamespace.emit('hero_zone', { type: 'megumi_shadow', x: player.x, y: player.y, radius: MEGUMI_SHADOW_RADIUS, durationMs });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zone', { type: 'megumi_shadow', x: player.x, y: player.y, radius: MEGUMI_SHADOW_RADIUS, durationMs });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: MEGUMI_DOG_DAMAGE, speed: MEGUMI_DOG_SPEED,
             projectileRadius: MEGUMI_DOG_RADIUS, pellets: 1, id: 'HERO_MEGUMI_DOG', name: 'DivineDog'
           });
-          this.gs.displayNamespace.emit('hero_megumi_dog', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_megumi_dog', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -327,23 +342,23 @@ export class HeroService {
       case 'mahito': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'mahito', line1: 'SELF-EMBODIMENT', line2: 'OF PERFECTION', color: 0x8d6e63 });
+          this._emitDisplay('hero_ability_display', { heroId: 'mahito', line1: 'SELF-EMBODIMENT', line2: 'OF PERFECTION', color: 0x8d6e63 });
           const durationMs = MAHITO_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `mahito_${++this._entityId}`, ownerId: player.id, team: player.team,
             x: player.x, y: player.y, radius: MAHITO_ZONE_RADIUS,
             expiresAt: now + durationMs, type: 'mahito_zone'
           });
-          this.gs.displayNamespace.emit('hero_zone', { type: 'mahito_zone', x: player.x, y: player.y, radius: MAHITO_ZONE_RADIUS, durationMs });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zone', { type: 'mahito_zone', x: player.x, y: player.y, radius: MAHITO_ZONE_RADIUS, durationMs });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: MAHITO_TOUCH_DAMAGE, speed: MAHITO_TOUCH_SPEED,
             projectileRadius: MAHITO_TOUCH_RADIUS, pellets: 1, id: 'HERO_MAHITO', name: 'IdleTransfiguration'
           });
-          this.gs.displayNamespace.emit('hero_mahito_touch', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_mahito_touch', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -351,23 +366,23 @@ export class HeroService {
       case 'jogo': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'jogo', line1: 'COFFIN OF THE', line2: 'IRON MOUNTAIN', color: 0xff9800 });
+          this._emitDisplay('hero_ability_display', { heroId: 'jogo', line1: 'COFFIN OF THE', line2: 'IRON MOUNTAIN', color: 0xff9800 });
           const durationMs = JOGO_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `jogo_${++this._entityId}`, ownerId: player.id, team: player.team,
             x: player.x, y: player.y, radius: JOGO_ZONE_RADIUS,
             expiresAt: now + durationMs, type: 'jogo_zone'
           });
-          this.gs.displayNamespace.emit('hero_zone', { type: 'jogo_zone', x: player.x, y: player.y, radius: JOGO_ZONE_RADIUS, durationMs });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zone', { type: 'jogo_zone', x: player.x, y: player.y, radius: JOGO_ZONE_RADIUS, durationMs });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: JOGO_METEOR_DAMAGE, speed: JOGO_METEOR_SPEED,
             projectileRadius: JOGO_METEOR_RADIUS, pellets: 1, id: 'HERO_JOGO', name: 'Meteor'
           });
-          this.gs.displayNamespace.emit('hero_jogo_meteor', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_jogo_meteor', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -375,19 +390,19 @@ export class HeroService {
       case 'hakari': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'hakari', line1: 'IDLE DEATH', line2: 'GAMBLE', color: 0xfdd835 });
+          this._emitDisplay('hero_ability_display', { heroId: 'hakari', line1: 'IDLE DEATH', line2: 'GAMBLE', color: 0xfdd835 });
           const durationMs = HAKARI_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `hakari_${++this._entityId}`, ownerId: player.id, team: player.team,
             x: player.x, y: player.y, radius: HAKARI_ZONE_RADIUS,
             expiresAt: now + durationMs, type: 'hakari_zone'
           });
-          this.gs.displayNamespace.emit('hero_zone', { type: 'hakari_zone', x: player.x, y: player.y, radius: HAKARI_ZONE_RADIUS, durationMs });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zone', { type: 'hakari_zone', x: player.x, y: player.y, radius: HAKARI_ZONE_RADIUS, durationMs });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           player.invincibleUntil = Math.max(player.invincibleUntil, now + HAKARI_JACKPOT_DURATION_MS);
-          this.gs.displayNamespace.emit('hero_hakari_jackpot', { id: player.id, durationMs: HAKARI_JACKPOT_DURATION_MS, ownerTeam: player.team });
+          this._emitDisplay('hero_hakari_jackpot', { id: player.id, durationMs: HAKARI_JACKPOT_DURATION_MS, ownerTeam: player.team });
         }
         break;
       }
@@ -395,23 +410,23 @@ export class HeroService {
       case 'higuruma': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'higuruma', line1: 'DEADLY', line2: 'SENTENCING', color: 0x795548 });
+          this._emitDisplay('hero_ability_display', { heroId: 'higuruma', line1: 'DEADLY', line2: 'SENTENCING', color: 0x795548 });
           const durationMs = HIGURUMA_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `higuruma_${++this._entityId}`, ownerId: player.id, team: player.team,
             x: player.x, y: player.y, radius: HIGURUMA_ZONE_RADIUS,
             expiresAt: now + durationMs, type: 'higuruma_zone'
           });
-          this.gs.displayNamespace.emit('hero_zone', { type: 'higuruma_zone', x: player.x, y: player.y, radius: HIGURUMA_ZONE_RADIUS, durationMs });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zone', { type: 'higuruma_zone', x: player.x, y: player.y, radius: HIGURUMA_ZONE_RADIUS, durationMs });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           for (const e of enemies) {
             if (Math.hypot(e.x - player.x, e.y - player.y) < HIGURUMA_EXEC_RADIUS)
               this.gs.onProjectileHit(e, HIGURUMA_EXEC_DAMAGE, player.id, 'JudgemanExecution');
           }
-          this.gs.displayNamespace.emit('hero_higuruma_exec', { x: player.x, y: player.y, radius: HIGURUMA_EXEC_RADIUS });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_higuruma_exec', { x: player.x, y: player.y, radius: HIGURUMA_EXEC_RADIUS });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -419,23 +434,23 @@ export class HeroService {
       case 'yuta': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'yuta', line1: 'AUTHENTIC MUTUAL', line2: 'LOVE', color: 0x9e9e9e });
+          this._emitDisplay('hero_ability_display', { heroId: 'yuta', line1: 'AUTHENTIC MUTUAL', line2: 'LOVE', color: 0x9e9e9e });
           const durationMs = YUTA_ZONE_DURATION_SEC * 1000;
           this.heroZones.push({
             id: `yuta_${++this._entityId}`, ownerId: player.id, team: player.team,
             x: player.x, y: player.y, radius: YUTA_ZONE_RADIUS,
             expiresAt: now + durationMs, type: 'yuta_zone'
           });
-          this.gs.displayNamespace.emit('hero_zone', { type: 'yuta_zone', x: player.x, y: player.y, radius: YUTA_ZONE_RADIUS, durationMs });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zone', { type: 'yuta_zone', x: player.x, y: player.y, radius: YUTA_ZONE_RADIUS, durationMs });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: YUTA_RIKA_DAMAGE, speed: YUTA_RIKA_SPEED,
             projectileRadius: YUTA_RIKA_RADIUS, pellets: 1, id: 'HERO_RIKA', name: 'Rika'
           });
-          this.gs.displayNamespace.emit('hero_yuta_rika', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_yuta_rika', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -443,7 +458,7 @@ export class HeroService {
       case 'tanjiro': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'tanjiro', line1: 'SUN', line2: 'BREATHING', color: 0xff6f00 });
+          this._emitDisplay('hero_ability_display', { heroId: 'tanjiro', line1: 'SUN', line2: 'BREATHING', color: 0xff6f00 });
           const dir = { x: Math.cos(player.rot), y: Math.sin(player.rot) };
           for (const e of enemies) {
             const ex = e.x - player.x, ey = e.y - player.y;
@@ -451,15 +466,15 @@ export class HeroService {
             if (proj >= 0 && Math.abs(ex * dir.y - ey * dir.x) < TANJIRO_SUN_WIDTH)
               this.gs.onProjectileHit(e, TANJIRO_SUN_DAMAGE, player.id, 'SunBreathing');
           }
-          this.gs.displayNamespace.emit('hero_tanjiro_sun', { x: player.x, y: player.y, angle: player.rot, width: TANJIRO_SUN_WIDTH, ownerTeam: player.team });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_tanjiro_sun', { x: player.x, y: player.y, angle: player.rot, width: TANJIRO_SUN_WIDTH, ownerTeam: player.team });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: TANJIRO_WATER_DAMAGE, speed: TANJIRO_WATER_SPEED,
             projectileRadius: TANJIRO_WATER_RADIUS, pellets: 1, id: 'HERO_TANJIRO_WATER', name: 'WaterBreathing'
           });
-          this.gs.displayNamespace.emit('hero_tanjiro_water', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('hero_tanjiro_water', { x: player.x, y: player.y, angle: player.rot });
         }
         break;
       }
@@ -467,10 +482,10 @@ export class HeroService {
       case 'zoro': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'zoro', line1: 'THREE', line2: 'THOUSAND WORLDS', color: 0x4caf50 });
+          this._emitDisplay('hero_ability_display', { heroId: 'zoro', line1: 'THREE', line2: 'THOUSAND WORLDS', color: 0x4caf50 });
           const rawZoroX = Math.max(0, Math.min(1920, player.x + Math.cos(player.rot) * ZORO_DASH_DIST));
           const rawZoroY = Math.max(0, Math.min(1080, player.y + Math.sin(player.rot) * ZORO_DASH_DIST));
-          const zoroWalls = this.gs.walls || [];
+          const zoroWalls = this.gs.walls;
           const zoroResolved = resolveMoveThroughWalls(player.x, player.y, rawZoroX, rawZoroY, player.radius, zoroWalls);
           player.x = zoroResolved.x;
           player.y = zoroResolved.y;
@@ -478,16 +493,16 @@ export class HeroService {
             if (Math.hypot(e.x - player.x, e.y - player.y) < ZORO_DASH_RADIUS)
               this.gs.onProjectileHit(e, ZORO_DASH_DAMAGE, player.id, 'ThreeThousandWorlds');
           }
-          this.gs.displayNamespace.emit('hero_zoro_dash', { x: player.x, y: player.y, ownerTeam: player.team });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zoro_dash', { x: player.x, y: player.y, ownerTeam: player.team });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: ZORO_ONI_DAMAGE, speed: ZORO_ONI_SPEED,
             projectileRadius: ZORO_ONI_RADIUS, pellets: 1, id: 'HERO_ZORO_ONI', name: 'OniGiri'
           });
-          this.gs.displayNamespace.emit('hero_zoro_oni', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_zoro_oni', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -495,17 +510,17 @@ export class HeroService {
       case 'ichigo': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'ichigo', line1: 'BANKAI', line2: '', color: 0x9c27b0 });
+          this._emitDisplay('hero_ability_display', { heroId: 'ichigo', line1: 'BANKAI', line2: '', color: 0x9c27b0 });
           player.ichigoBankaiUntil = now + ICHIGO_BANKAI_DURATION_MS;
-          this.gs.displayNamespace.emit('hero_ichigo_bankai', { id: player.id, durationMs: ICHIGO_BANKAI_DURATION_MS, ownerTeam: player.team });
+          this._emitDisplay('hero_ichigo_bankai', { id: player.id, durationMs: ICHIGO_BANKAI_DURATION_MS, ownerTeam: player.team });
         } else {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: ICHIGO_GETSUGA_DAMAGE, speed: ICHIGO_GETSUGA_SPEED,
             projectileRadius: ICHIGO_GETSUGA_RADIUS, pellets: 1, id: 'HERO_GETSUGA', name: 'GetsugaTensho'
           });
-          this.gs.displayNamespace.emit('hero_ichigo_getsuga', { x: player.x, y: player.y, angle: player.rot });
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
+          this._emitDisplay('hero_ichigo_getsuga', { x: player.x, y: player.y, angle: player.rot });
+          this._emitDisplay('sound_event', { type: 'explosion', x: player.x, y: player.y });
         }
         break;
       }
@@ -513,17 +528,17 @@ export class HeroService {
       case 'luffy': {
         if (variant === 'A') {
           player.heroPowerUsed = true;
-          this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'luffy', line1: 'HAKI', line2: 'ROYAL', color: 0xffab91 });
+          this._emitDisplay('hero_ability_display', { heroId: 'luffy', line1: 'HAKI', line2: 'ROYAL', color: 0xffab91 });
           for (const e of enemies) {
             if (Math.hypot(e.x - player.x, e.y - player.y) < LUFFY_EMP_RADIUS)
               e.silencedUntil = Math.max(e.silencedUntil, now + LUFFY_EMP_DURATION_MS);
           }
-          this.gs.displayNamespace.emit('hero_emp', { x: player.x, y: player.y, radius: LUFFY_EMP_RADIUS, durationMs: LUFFY_EMP_DURATION_MS });
+          this._emitDisplay('hero_emp', { x: player.x, y: player.y, radius: LUFFY_EMP_RADIUS, durationMs: LUFFY_EMP_DURATION_MS });
         } else {
           player.heroPowerBUsed = true;
           player.giantUntil = now + LUFFY_GEAR5_DURATION_MS;
           player.radius = (player.baseRadius ?? 16) * LUFFY_GEAR5_RADIUS_MULT;
-          this.gs.displayNamespace.emit('hero_gear5', { id: player.id, durationMs: LUFFY_GEAR5_DURATION_MS, ownerTeam: player.team });
+          this._emitDisplay('hero_gear5', { id: player.id, durationMs: LUFFY_GEAR5_DURATION_MS, ownerTeam: player.team });
         }
         break;
       }
@@ -573,7 +588,7 @@ export class HeroService {
           clone.exploded = true;
           const owner = this.gs.playerService.get(clone.ownerId);
           if (owner) this.gs.onProjectileHit(nearest, NARUTO_CLONE_EXPLODE_DAMAGE, clone.ownerId, 'CloneExplosion');
-          this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: clone.x, y: clone.y });
+          this._emitDisplay('sound_event', { type: 'explosion', x: clone.x, y: clone.y });
           toRemove.push(clone);
         }
       }

@@ -84,7 +84,8 @@ export default class LobbyScene extends Phaser.Scene {
     this.mapBlocks = [];
     /** Réservé si un jour le display vote ; aujourd’hui vote uniquement sur mobile (panneau cartes visuel). */
     this.myDisplayVote = null;
-    this.countdownText = null;
+    /** Compte à rebours 10→1 avant choix map : le panneau cartes affiche ça (plus de gros chiffre au centre). */
+    this._prestartCountdownActive = false;
     this.chosenMapId = null;
     this.settingsOverlay = null;
     this.a11yOverlay = null;
@@ -174,8 +175,12 @@ export default class LobbyScene extends Phaser.Scene {
     this._enteringGameScene = false;
     this.socket.off('map_data');
     this.socket.on('map_data', (data) => {
+      if (!data?.mapId || !data.walls?.length) {
+        console.error('[LobbyScene] map_data rejeté : mapId et walls requis', data);
+        return;
+      }
       this.registry.set('mapData', data);
-      this.registry.set('mapVisualPrefix', getVisualPrefixForMap(data?.mapId));
+      this.registry.set('mapVisualPrefix', getVisualPrefixForMap(data.mapId));
     });
     // Enregistrer tout de suite (avant state_update) : évite de rater game_starting si l’événement
     // arrive pendant le reste de create() (lourd) ou si le paquet est perdu côté client.
@@ -195,7 +200,7 @@ export default class LobbyScene extends Phaser.Scene {
       }
       if (this.playerListTitle) this.updatePlayerList();
       if (this.mapBlocks.length) this.updateMapVoteCounts(state.voteCounts || {});
-      if (this.voteCountdownText) {
+      if (this.voteCountdownText && !this._prestartCountdownActive) {
         const sec = state.voteTimeLeft;
         const label = sec != null && Number.isFinite(sec)
           ? String(Math.max(0, Math.ceil(sec)))
@@ -323,6 +328,7 @@ export default class LobbyScene extends Phaser.Scene {
   goToGameSceneFromLobby() {
     if (this._enteringGameScene) return;
     this._enteringGameScene = true;
+    this._prestartCountdownActive = false;
     this.socket.off('countdown');
     this.socket.off('map_chosen');
     this.socket.off('game_starting');
@@ -408,21 +414,6 @@ export default class LobbyScene extends Phaser.Scene {
       });
       vid.loadURL(videoUrl, true);
       return;
-    }
-    // Pas de fallback image: fond noir uniquement.
-  }
-
-  fallbackLobbyBackground(width, height) {
-    if (this._lobbyBgShown) return;
-    this._lobbyBgShown = true;
-    if (this.textures.exists('lobby_bg')) {
-      const bg = this.add.image(width / 2, height / 2, 'lobby_bg').setDepth(-1);
-      const scaleX = width / bg.width;
-      const scaleY = height / bg.height;
-      const scale = Math.max(scaleX, scaleY);
-      bg.setScale(scale).setDisplaySize(bg.width * scale, bg.height * scale);
-    } else {
-      this.add.rectangle(width / 2, height / 2, width + 100, height + 100, 0x0a0a0f);
     }
   }
 
@@ -1415,22 +1406,21 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   showCountdown(n) {
-    if (!this.countdownText) {
-      this.countdownText = this.add.text(this.cameras.main.width / 2, this.cameras.main.height / 2, '', {
-        fontSize: '120px',
-        fontFamily: BO2.fontTitle,
-        color: BO2.orange,
-        stroke: '#000000',
-        strokeThickness: 8
-      }).setOrigin(0.5).setDepth(200);
-      applyShadow(this.countdownText);
-    }
+    /* Même bandeau que « TEMPS RESTANT » au-dessus des cartes (plus de compte géant au centre). */
     if (n > 0) {
-      this.countdownText.setText(String(n)).setAlpha(1);
-      this.tweens.add({ targets: this.countdownText, alpha: 0.3, duration: 900, ease: 'Power2' });
-    } else {
-      this.countdownText.setVisible(false);
+      this._prestartCountdownActive = true;
+      if (this.voteCountdownText) {
+        this.voteCountdownText.setText(`DÉPART DANS : ${n}`);
+      }
+      return;
     }
+    this._prestartCountdownActive = false;
+    if (!this.voteCountdownText) return;
+    const sec = this.lobbyState?.voteTimeLeft;
+    const label = sec != null && Number.isFinite(sec)
+      ? String(Math.max(0, Math.ceil(sec)))
+      : '—';
+    this.voteCountdownText.setText(`TEMPS RESTANT: ${label}`);
   }
 
   onMapChosen(data) {

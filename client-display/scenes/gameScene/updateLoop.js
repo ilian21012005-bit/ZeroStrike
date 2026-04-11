@@ -45,10 +45,11 @@ export function gameSceneUpdate(scene) {
         if (!shootPoseActive && entry._poseState !== walkFrame) {
           entry._poseState = walkFrame;
           const texKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_${walkFrame}`;
-          if (scene.textures.exists(texKey)) {
-            sprite.setTexture(texKey);
-            sprite.setDisplaySize(52, 52);
+          if (!scene.textures.exists(texKey)) {
+            throw new Error(`[updateLoop] Texture animation marche manquante : ${texKey}`);
           }
+          sprite.setTexture(texKey);
+          sprite.setDisplaySize(52, 52);
         }
       } else {
         sprite.rotation = aimBase;
@@ -58,15 +59,15 @@ export function gameSceneUpdate(scene) {
         if (!specialActive && entry._poseState !== 'gun') {
           entry._poseState = 'gun';
           const texKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_gun`;
-          if (scene.textures.exists(texKey)) {
-            sprite.setTexture(texKey);
-            sprite.setDisplaySize(52, 52);
+          if (!scene.textures.exists(texKey)) {
+            throw new Error(`[updateLoop] Texture pose gun manquante : ${texKey}`);
           }
+          sprite.setTexture(texKey);
+          sprite.setDisplaySize(52, 52);
         }
       }
     } else {
-      /* Top-down procédural ou héros sans textures chargées */
-      sprite.rotation = Phaser.Math.Angle.RotateTo(sprite.rotation, aimBase, 0.12);
+      throw new Error('[updateLoop] Joueur sans textures Kenney ni héros valides.');
     }
 
     if (entry.weaponLine) {

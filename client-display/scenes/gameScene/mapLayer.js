@@ -3,17 +3,21 @@
  * Autotiling 4-bits : pour chaque cellule mur on regarde ses 4 voisins
  * (N/S/E/O) et on choisit le bon asset Kenney + rotation.
  *
- * Textures : préfixe par carte (registry `mapVisualPrefix`, ex. mvn_, td_, urb_, dg_)
- * avec repli sur dg_* si le pack dédié n’est pas chargé.
+ * Textures : préfixe par carte (registry `mapVisualPrefix`, ex. mvn_, td_, urb_, dg_) ;
+ * pas de repli sur une autre map — texture absente = tuile ignorée.
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { UITheme } from '../../config/uiTheme.js';
 import { getVisualPrefixForMap } from '../../../shared/mapVisualTheme.js';
 
-/** Taille de cellule déduite des murs serveur (32×18 → 60, 80×45 → 24, …). */
+/** Taille de cellule déduite d’un mur serveur (non obstacle). */
 export function inferMapCellSize(mapData) {
-  const w = mapData?.walls?.[0];
-  return w && Number.isFinite(w.width) && w.width > 0 ? w.width : 60;
+  const walls = mapData?.walls;
+  const w = walls?.find((x) => x && x.kind !== 'obstacle');
+  if (!w || !Number.isFinite(w.width) || w.width <= 0) {
+    throw new Error('[mapLayer] Taille de case indéductible : attendu au moins un mur dans mapData.walls.');
+  }
+  return w.width;
 }
 
 function mapVisualPrefix(scene) {
@@ -27,9 +31,7 @@ function mapVisualPrefix(scene) {
 export function themedTextureKey(scene, base) {
   const p = mapVisualPrefix(scene);
   const preferred = `${p}_${base}`;
-  if (scene.textures.exists(preferred)) return preferred;
-  const fallback = `dg_${base}`;
-  return scene.textures.exists(fallback) ? fallback : null;
+  return scene.textures.exists(preferred) ? preferred : null;
 }
 
 export function createVignette(scene) {
@@ -58,6 +60,7 @@ export function clearBombSiteSprites(scene) {
 }
 
 export function drawFloorVariants(scene, addFn) {
+  if (scene.registry.get('tiledMapActive')) return;
   const mapData = scene.registry.get('mapData');
   if (!mapData?.freeCells) return;
   const CELL = inferMapCellSize(mapData);
@@ -72,13 +75,14 @@ export function drawFloorVariants(scene, addFn) {
     const seed = Math.abs((col * 73 + row * 37)) % 100;
 
     let key;
-    if      (seed < 20) key = themedTextureKey(scene, 'tiles_cracked');
+    if (seed < 20) key = themedTextureKey(scene, 'tiles_cracked');
     else if (seed < 50) key = themedTextureKey(scene, 'tiles');
     else if (seed < 65) key = themedTextureKey(scene, 'tiles_center');
     else if (seed < 75) key = themedTextureKey(scene, 'tiles_decorative');
-    if (!key) key = themedTextureKey(scene, 'tile');
-    if (!key) key = themedTextureKey(scene, 'planks');
-    if (!key) continue;
+    else key = themedTextureKey(scene, 'tiles');
+    if (!key) {
+      throw new Error(`[mapLayer] Texture de sol manquante pour le préfixe courant (case ${col},${row}).`);
+    }
 
     const img = add(scene.add.image(cell.x, cell.y, key).setDepth(-9));
     img.setDisplaySize(CELL, CELL);
@@ -118,6 +122,9 @@ function autoTile(row, col, wallGrid, scene) {
   const hCount = (E ? 1 : 0) + (W ? 1 : 0);
 
   const wallK = themedTextureKey(scene, 'wall');
+  if (!wallK) {
+    throw new Error('[mapLayer] Texture wall manquante pour l’autotiling.');
+  }
   const edgeK = themedTextureKey(scene, 'wall_edge');
   const halfK = themedTextureKey(scene, 'wall_half');
   const hasEdge = !!edgeK;
@@ -125,7 +132,9 @@ function autoTile(row, col, wallGrid, scene) {
 
   // ── Cellule isolée ──────────────────────────────────────────────────
   if (vCount === 0 && hCount === 0) {
-    return { key: halfK || wallK, deg: 0 };
+    const k = halfK ?? wallK;
+    if (!k) throw new Error('[mapLayer] Textures wall_half / wall requises pour mur isolé.');
+    return { key: k, deg: 0 };
   }
 
   // ── Segment purement vertical ───────────────────────────────────────
@@ -147,12 +156,23 @@ function autoTile(row, col, wallGrid, scene) {
   if (hCount > vCount) return { key: wallK, deg: 0   };
 
   // ── Croix parfaite (2V + 2H) ────────────────────────────────────────
-  return { key: halfK || wallK, deg: 0 };
+  const crossK = halfK ?? wallK;
+  if (!crossK) throw new Error('[mapLayer] Textures wall_half / wall requises pour jonction mur.');
+  return { key: crossK, deg: 0 };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function drawWalls(scene) {
+  if (scene.registry.get('tiledMapActive')) {
+    if (scene.walls?.length) {
+      for (const o of scene.walls) {
+        if (o && !o.destroyed && typeof o.destroy === 'function') o.destroy();
+      }
+    }
+    scene.walls = [];
+    return;
+  }
   // Nettoyer les sprites précédents (map_data peut arriver plusieurs fois)
   if (scene.walls?.length) {
     for (const o of scene.walls) {
@@ -163,51 +183,57 @@ export function drawWalls(scene) {
 
   const add = (obj) => { scene.rootScale.add(obj); return obj; };
   const mapData = scene.registry.get('mapData');
-  const walls = mapData?.walls?.length
-    ? mapData.walls
-    : getFallbackWalls(inferMapCellSize(mapData || {}));
+  const walls = mapData?.walls?.length ? mapData.walls : [];
+  if (!walls.length) return;
 
-  const hasDungeonTiles = !!themedTextureKey(scene, 'wall');
-  const cw = walls.find(w => w.kind !== 'obstacle')?.width  || 24;
-  const ch = walls.find(w => w.kind !== 'obstacle')?.height || 24;
-  const wallGrid = hasDungeonTiles ? buildWallGrid(walls, cw, ch) : null;
+  if (!themedTextureKey(scene, 'wall')) {
+    throw new Error('[mapLayer] Pack de tuiles mur introuvable pour le préfixe courant.');
+  }
+
+  const firstStruct = walls.find((w) => w && w.kind !== 'obstacle');
+  const firstAny = walls[0];
+  const ref = firstStruct || firstAny;
+  if (!ref?.width || !ref?.height) {
+    throw new Error('[mapLayer] Données mur invalides (width/height).');
+  }
+  const cw = ref.width;
+  const ch = ref.height;
+  const wallGrid = buildWallGrid(walls, cw, ch);
 
   for (const w of walls) {
     const cx = w.x + w.width / 2;
     const cy = w.y + w.height / 2;
-    const kind = w.kind || 'mur_plein';
+    const kind = w.kind;
+    if (!kind) {
+      throw new Error('[mapLayer] Segment de carte sans propriété kind (données serveur).');
+    }
 
     // ── Obstacles (caisses, barils) ──────────────────────────────────
     if (kind === 'obstacle') {
       const seed = Math.abs((w.x * 7 + w.y * 13)) % 4;
       const bases = ['decor_crate', 'decor_barrels', 'decor_barrel', 'decor_chest'];
       const resolved = bases.map((b) => themedTextureKey(scene, b));
-      const key = resolved[seed] || resolved.find(Boolean) || null;
-      if (key) {
-        const img = add(scene.add.image(cx, cy, key).setDepth(1));
-        img.setDisplaySize(w.width * 0.88, w.height * 0.88);
-        scene.walls.push(img);
+      const key = resolved[seed];
+      if (!key) {
+        throw new Error(`[mapLayer] Texture décor obstacle manquante (essayé ${bases[seed]}).`);
       }
+      const img = add(scene.add.image(cx, cy, key).setDepth(1));
+      img.setDisplaySize(w.width * 0.88, w.height * 0.88);
+      scene.walls.push(img);
       continue;
     }
 
-    // ── Murs avec autotiling ─────────────────────────────────────────
-    if (hasDungeonTiles && wallGrid) {
-      const col = Math.round(w.x / cw);
-      const row = Math.round(w.y / ch);
-      const { key, deg } = autoTile(row, col, wallGrid, scene);
-      if (!key) continue;
-
-      const img = add(scene.add.image(cx, cy, key).setDepth(-5));
-      img.setDisplaySize(w.width + 1, w.height + 1);
-      img.setRotation(Phaser.Math.DegToRad(deg));
-      scene.walls.push(img);
-    } else {
-      // Fallback rectangles si tiles absentes
-      const color = kind === 'bordure' ? 0xddddcc : 0xaaaaaa;
-      const rect = add(scene.add.rectangle(cx, cy, w.width, w.height, color).setDepth(-5));
-      scene.walls.push(rect);
+    const col = Math.round(w.x / cw);
+    const row = Math.round(w.y / ch);
+    const { key, deg } = autoTile(row, col, wallGrid, scene);
+    if (!key) {
+      throw new Error(`[mapLayer] Autotiling : clé texture nulle (${row},${col}).`);
     }
+
+    const img = add(scene.add.image(cx, cy, key).setDepth(-5));
+    img.setDisplaySize(w.width + 1, w.height + 1);
+    img.setRotation(Phaser.Math.DegToRad(deg));
+    scene.walls.push(img);
   }
 }
 
@@ -215,30 +241,24 @@ export function drawDecorations(scene) {
   // Désactivé : obstacles 'O' dans la grille remplacent les décos aléatoires
 }
 
-export function getFallbackWalls(cell = 60) {
-  const t = cell;
-  return [
-    { x: 0, y: 0, width: 1920, height: t },
-    { x: 0, y: 1080 - t, width: 1920, height: t },
-    { x: 0, y: 0, width: t, height: 1080 },
-    { x: 1920 - t, y: 0, width: t, height: 1080 }
-  ];
-}
-
 export function drawBombZone(scene) {
   const add = (obj) => { scene.rootScale.add(obj); return obj; };
   const mapData = scene.registry.get('mapData');
-  const bombSites = mapData?.bombSites?.length ? mapData.bombSites : [
-    { id: 'A', x: 448, y: 513, radius: 97 }, { id: 'B', x: 1472, y: 513, radius: 97 }
-  ];
-  const cell = inferMapCellSize(mapData || {});
+  const bombSites = mapData?.bombSites;
+  if (!bombSites?.length || bombSites.length < 2) {
+    throw new Error('[mapLayer] bombSites requis : au moins deux sites (données serveur).');
+  }
+  const cell = inferMapCellSize(mapData);
   const labelPx = Math.max(22, Math.min(40, Math.round(cell * 1.15)));
 
   clearBombSiteSprites(scene);
   if (!scene.bombSiteSprites) scene.bombSiteSprites = [];
 
   for (const site of bombSites) {
-    const r = site.radius || 55;
+    const r = site.radius;
+    if (!Number.isFinite(r) || r <= 0) {
+      throw new Error(`[mapLayer] Site bombe ${site.id} : radius invalide.`);
+    }
     const size = r * 2;
     scene.bombSiteSprites.push(
       add(scene.add.rectangle(site.x, site.y, size, size, UITheme.siteFill, 0.2))
