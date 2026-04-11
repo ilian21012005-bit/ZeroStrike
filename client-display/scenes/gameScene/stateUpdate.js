@@ -243,6 +243,11 @@ export function onStateUpdate(scene, state) {
         entry.weaponLine.setAlpha(1);
         drawGun(entry.weaponLine, entry.weapon, entry.isDef);
       }
+      if (entry.shadow) {
+        const sw = entry.usesHero ? 42 : 34;
+        const sh = entry.usesHero ? 22 : 18;
+        entry.shadow.setSize(sw, sh);
+      }
     }
     entry.sprite.setAlpha(p.isDead ? 0.25 : 1);
     entry.glow.setAlpha(p.isDead ? 0.08 : 0.22);
@@ -258,6 +263,10 @@ export function onStateUpdate(scene, state) {
       entry.glow.destroy();
       entry.weaponLine.destroy();
       if (entry.healthBar) entry.healthBar.destroy();
+      if (scene.playerDustEmitters) {
+        const emitter = scene.playerDustEmitters.get(entry);
+        if (emitter) { emitter.destroy(); scene.playerDustEmitters.delete(entry); }
+      }
       scene.players.delete(id);
     }
   }
@@ -291,73 +300,6 @@ export function onStateUpdate(scene, state) {
       entry.sprite.destroy();
       if (entry.trail) entry.trail.destroy();
       scene.projectiles.delete(id);
-    }
-  }
-
-  const dogs = state.streakDogs || [];
-  for (const d of dogs) {
-    let entry = scene.streakDogs.get(d.id);
-    if (!entry) {
-      const droneTex = d.ownerTeam === 'DEF' ? 'drone_def' : 'drone_att';
-      const sprite = scene.textures.exists(droneTex)
-        ? scene.add.image(d.x, d.y, droneTex).setDepth(11).setScale(1.1)
-        : scene.add.circle(d.x, d.y, 14, d.ownerTeam === 'DEF' ? 0x5a5e64 : 0xc44d28).setDepth(11);
-      const healthBar = scene.add.graphics().setDepth(11);
-      scene.rootScale.add(sprite);
-      scene.rootScale.add(healthBar);
-      entry = { sprite, healthBar, targetX: d.x, targetY: d.y };
-      scene.streakDogs.set(d.id, entry);
-    }
-    if (entry.sprite.setRotation) entry.sprite.rotation += 0.05;
-    entry.targetX = d.x;
-    entry.targetY = d.y;
-    const maxH = d.maxHealth ?? 40;
-    const h = Math.max(0, d.health ?? maxH);
-    const ratio = maxH > 0 ? h / maxH : 0;
-    entry.healthBar.clear();
-    entry.healthBar.setPosition(d.x, d.y - 20);
-    entry.healthBar.fillStyle(0x222222, 0.9);
-    entry.healthBar.fillRect(-12, -2, 24, 4);
-    entry.healthBar.fillStyle(0xff6b35, 0.95);
-    entry.healthBar.fillRect(-12, -2, 24 * ratio, 4);
-  }
-  for (const [id, entry] of scene.streakDogs) {
-    if (!dogs.find(d => d.id === id)) {
-      entry.sprite.destroy();
-      if (entry.healthBar) entry.healthBar.destroy();
-      scene.streakDogs.delete(id);
-    }
-  }
-
-  const drone = state.streakDrone;
-  if (drone) {
-    if (!scene.streakDrone) {
-      const droneTex = drone.ownerTeam === 'DEF' ? 'drone_def' : 'drone_att';
-      const sprite = scene.textures.exists(droneTex)
-        ? scene.add.image(drone.x, drone.y, droneTex).setDepth(11).setScale(1.5)
-        : scene.add.circle(drone.x, drone.y, 16, drone.ownerTeam === 'DEF' ? UITheme.defHex : UITheme.attHex).setDepth(11);
-      const healthBar = scene.add.graphics().setDepth(11);
-      scene.rootScale.add(sprite);
-      scene.rootScale.add(healthBar);
-      scene.streakDrone = { sprite, healthBar, targetX: drone.x, targetY: drone.y };
-    }
-    if (scene.streakDrone.sprite.setRotation) scene.streakDrone.sprite.rotation += 0.08;
-    scene.streakDrone.targetX = drone.x;
-    scene.streakDrone.targetY = drone.y;
-    const maxH = drone.maxHealth ?? 80;
-    const h = Math.max(0, drone.health ?? maxH);
-    const ratio = maxH > 0 ? h / maxH : 0;
-    scene.streakDrone.healthBar.clear();
-    scene.streakDrone.healthBar.setPosition(drone.x, drone.y - 22);
-    scene.streakDrone.healthBar.fillStyle(0x222222, 0.9);
-    scene.streakDrone.healthBar.fillRect(-16, -2, 32, 4);
-    scene.streakDrone.healthBar.fillStyle(0xd9481c, 0.95);
-    scene.streakDrone.healthBar.fillRect(-16, -2, 32 * ratio, 4);
-  } else {
-    if (scene.streakDrone) {
-      scene.streakDrone.sprite.destroy();
-      if (scene.streakDrone.healthBar) scene.streakDrone.healthBar.destroy();
-      scene.streakDrone = null;
     }
   }
 

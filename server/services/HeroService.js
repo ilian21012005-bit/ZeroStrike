@@ -4,6 +4,7 @@
  * Extrait de GameService pour réduire la taille du God Class.
  * Reçoit une référence au GameService (gs) pour accéder aux dépendances partagées.
  */
+import { resolveMoveThroughWalls } from '../utils/physics.js';
 import {
   GOJO_FREEZE_DURATION_MS, GOJO_VIOLET_DAMAGE, GOJO_VIOLET_RADIUS, GOJO_VIOLET_SPEED,
   SUKUNA_ZONE_RADIUS, SUKUNA_ZONE_DURATION_SEC, SUKUNA_ZONE_DPS,
@@ -81,7 +82,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: GOJO_VIOLET_DAMAGE, speed: GOJO_VIOLET_SPEED,
-            projectileRadius: GOJO_VIOLET_RADIUS, pellets: 1, name: 'VioletCreux'
+            projectileRadius: GOJO_VIOLET_RADIUS, pellets: 1, id: 'HERO_VIOLET', name: 'VioletCreux'
           });
           this.gs.displayNamespace.emit('hero_violet', { x: player.x, y: player.y, angle: player.rot });
           this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
@@ -108,7 +109,7 @@ export class HeroService {
             const t = SUKUNA_DISMANTLE_COUNT === 1 ? 0 : (i / (SUKUNA_DISMANTLE_COUNT - 1) - 0.5);
             this.gs.projectileService.create(player.id, player.x, player.y, player.rot + t * spread, player.team, {
               damage: SUKUNA_DISMANTLE_DAMAGE, speed: SUKUNA_DISMANTLE_SPEED,
-              projectileRadius: 12, pellets: 1, name: 'Dismantle'
+              projectileRadius: 12, pellets: 1, id: 'HERO_DISMANTLE', name: 'Dismantle'
             });
           }
           this.gs.displayNamespace.emit('hero_dismantle', { x: player.x, y: player.y, angle: player.rot });
@@ -127,7 +128,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: TOJI_WEAPON_DAMAGE, speed: TOJI_WEAPON_SPEED,
-            projectileRadius: TOJI_WEAPON_RADIUS, pellets: 1, name: 'PlayfulCloud'
+            projectileRadius: TOJI_WEAPON_RADIUS, pellets: 1, id: 'HERO_TOJI', name: 'PlayfulCloud'
           });
           this.gs.displayNamespace.emit('hero_toji_weapon', { x: player.x, y: player.y, angle: player.rot });
           this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
@@ -146,8 +147,12 @@ export class HeroService {
           this.gs.displayNamespace.emit('hero_warudo_local', { x: player.x, y: player.y, radius: JOTARO_WARUDO_RADIUS, durationMs: JOTARO_WARUDO_DURATION_MS });
         } else {
           player.heroPowerBUsed = true;
-          player.x = Math.max(0, Math.min(1920, player.x + Math.cos(player.rot) * JOTARO_DASH_DIST));
-          player.y = Math.max(0, Math.min(1080, player.y + Math.sin(player.rot) * JOTARO_DASH_DIST));
+          const rawX = Math.max(0, Math.min(1920, player.x + Math.cos(player.rot) * JOTARO_DASH_DIST));
+          const rawY = Math.max(0, Math.min(1080, player.y + Math.sin(player.rot) * JOTARO_DASH_DIST));
+          const walls = this.gs.walls || [];
+          const resolved = resolveMoveThroughWalls(player.x, player.y, rawX, rawY, player.radius, walls);
+          player.x = resolved.x;
+          player.y = resolved.y;
           for (const e of enemies) {
             if (Math.hypot(e.x - player.x, e.y - player.y) < JOTARO_STUN_RADIUS)
               e.stunUntil = Math.max(e.stunUntil, now + JOTARO_STUN_DURATION_MS);
@@ -167,7 +172,7 @@ export class HeroService {
           for (let i = 0; i < DIO_KNIFE_COUNT; i++) {
             const t = DIO_KNIFE_COUNT === 1 ? 0 : (i / (DIO_KNIFE_COUNT - 1) - 0.5);
             this.gs.projectileService.create(player.id, player.x, player.y, player.rot + t * arcSpread, player.team, {
-              damage: 40, speed: 700, projectileRadius: 8, pellets: 1, name: 'Couteau'
+              damage: 40, speed: 700, projectileRadius: 8, pellets: 1, id: 'HERO_DIO_KNIFE', name: 'Couteau'
             });
           }
           this.gs.displayNamespace.emit('hero_dio_knives', { x: player.x, y: player.y, angle: player.rot });
@@ -190,7 +195,8 @@ export class HeroService {
           player.heroPowerUsed = true;
           this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'naruto', line1: 'MULTI', line2: 'CLONAGE', color: 0xffb74d });
           for (let i = 0; i < NARUTO_CLONE_COUNT; i++) {
-            const offAngle = player.rot + (i === 0 ? -0.5 : 0.5);
+            const t = NARUTO_CLONE_COUNT === 1 ? 0 : (i / (NARUTO_CLONE_COUNT - 1) - 0.5);
+            const offAngle = player.rot + t * 1.0;
             this.narutoClones.push({
               id: `clone_${++this._entityId}`,
               x: player.x + Math.cos(offAngle) * 30,
@@ -204,7 +210,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: NARUTO_RASENGAN_DAMAGE, speed: NARUTO_RASENGAN_SPEED,
-            projectileRadius: NARUTO_RASENGAN_RADIUS, pellets: 1, name: 'Rasengan'
+            projectileRadius: NARUTO_RASENGAN_RADIUS, pellets: 1, id: 'HERO_RASENGAN', name: 'Rasengan'
           });
           this.gs.displayNamespace.emit('hero_rasengan', { x: player.x, y: player.y, angle: player.rot });
         }
@@ -262,8 +268,12 @@ export class HeroService {
           }
           if (nearest) {
             const offsetAngle = Math.random() * Math.PI * 2;
-            player.x = nearest.x + Math.cos(offsetAngle) * 50;
-            player.y = nearest.y + Math.sin(offsetAngle) * 50;
+            const tpX = Math.max(0, Math.min(1920, nearest.x + Math.cos(offsetAngle) * 50));
+            const tpY = Math.max(0, Math.min(1080, nearest.y + Math.sin(offsetAngle) * 50));
+            const walls = this.gs.walls || [];
+            const resolved = resolveMoveThroughWalls(player.x, player.y, tpX, tpY, player.radius, walls);
+            player.x = resolved.x;
+            player.y = resolved.y;
           }
           this.gs.displayNamespace.emit('hero_teleport', { x: player.x, y: player.y, ownerTeam: player.team });
         }
@@ -306,7 +316,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: MEGUMI_DOG_DAMAGE, speed: MEGUMI_DOG_SPEED,
-            projectileRadius: MEGUMI_DOG_RADIUS, pellets: 1, name: 'DivineDog'
+            projectileRadius: MEGUMI_DOG_RADIUS, pellets: 1, id: 'HERO_MEGUMI_DOG', name: 'DivineDog'
           });
           this.gs.displayNamespace.emit('hero_megumi_dog', { x: player.x, y: player.y, angle: player.rot });
           this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
@@ -330,7 +340,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: MAHITO_TOUCH_DAMAGE, speed: MAHITO_TOUCH_SPEED,
-            projectileRadius: MAHITO_TOUCH_RADIUS, pellets: 1, name: 'IdleTransfiguration'
+            projectileRadius: MAHITO_TOUCH_RADIUS, pellets: 1, id: 'HERO_MAHITO', name: 'IdleTransfiguration'
           });
           this.gs.displayNamespace.emit('hero_mahito_touch', { x: player.x, y: player.y, angle: player.rot });
           this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
@@ -354,7 +364,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: JOGO_METEOR_DAMAGE, speed: JOGO_METEOR_SPEED,
-            projectileRadius: JOGO_METEOR_RADIUS, pellets: 1, name: 'Meteor'
+            projectileRadius: JOGO_METEOR_RADIUS, pellets: 1, id: 'HERO_JOGO', name: 'Meteor'
           });
           this.gs.displayNamespace.emit('hero_jogo_meteor', { x: player.x, y: player.y, angle: player.rot });
           this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
@@ -422,7 +432,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: YUTA_RIKA_DAMAGE, speed: YUTA_RIKA_SPEED,
-            projectileRadius: YUTA_RIKA_RADIUS, pellets: 1, name: 'Rika'
+            projectileRadius: YUTA_RIKA_RADIUS, pellets: 1, id: 'HERO_RIKA', name: 'Rika'
           });
           this.gs.displayNamespace.emit('hero_yuta_rika', { x: player.x, y: player.y, angle: player.rot });
           this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
@@ -447,7 +457,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: TANJIRO_WATER_DAMAGE, speed: TANJIRO_WATER_SPEED,
-            projectileRadius: TANJIRO_WATER_RADIUS, pellets: 1, name: 'WaterBreathing'
+            projectileRadius: TANJIRO_WATER_RADIUS, pellets: 1, id: 'HERO_TANJIRO_WATER', name: 'WaterBreathing'
           });
           this.gs.displayNamespace.emit('hero_tanjiro_water', { x: player.x, y: player.y, angle: player.rot });
         }
@@ -458,8 +468,12 @@ export class HeroService {
         if (variant === 'A') {
           player.heroPowerUsed = true;
           this.gs.displayNamespace.emit('hero_ability_display', { heroId: 'zoro', line1: 'THREE', line2: 'THOUSAND WORLDS', color: 0x4caf50 });
-          player.x = Math.max(0, Math.min(1920, player.x + Math.cos(player.rot) * ZORO_DASH_DIST));
-          player.y = Math.max(0, Math.min(1080, player.y + Math.sin(player.rot) * ZORO_DASH_DIST));
+          const rawZoroX = Math.max(0, Math.min(1920, player.x + Math.cos(player.rot) * ZORO_DASH_DIST));
+          const rawZoroY = Math.max(0, Math.min(1080, player.y + Math.sin(player.rot) * ZORO_DASH_DIST));
+          const zoroWalls = this.gs.walls || [];
+          const zoroResolved = resolveMoveThroughWalls(player.x, player.y, rawZoroX, rawZoroY, player.radius, zoroWalls);
+          player.x = zoroResolved.x;
+          player.y = zoroResolved.y;
           for (const e of enemies) {
             if (Math.hypot(e.x - player.x, e.y - player.y) < ZORO_DASH_RADIUS)
               this.gs.onProjectileHit(e, ZORO_DASH_DAMAGE, player.id, 'ThreeThousandWorlds');
@@ -470,7 +484,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: ZORO_ONI_DAMAGE, speed: ZORO_ONI_SPEED,
-            projectileRadius: ZORO_ONI_RADIUS, pellets: 1, name: 'OniGiri'
+            projectileRadius: ZORO_ONI_RADIUS, pellets: 1, id: 'HERO_ZORO_ONI', name: 'OniGiri'
           });
           this.gs.displayNamespace.emit('hero_zoro_oni', { x: player.x, y: player.y, angle: player.rot });
           this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
@@ -488,7 +502,7 @@ export class HeroService {
           player.heroPowerBUsed = true;
           this.gs.projectileService.create(player.id, player.x, player.y, player.rot, player.team, {
             damage: ICHIGO_GETSUGA_DAMAGE, speed: ICHIGO_GETSUGA_SPEED,
-            projectileRadius: ICHIGO_GETSUGA_RADIUS, pellets: 1, name: 'GetsugaTensho'
+            projectileRadius: ICHIGO_GETSUGA_RADIUS, pellets: 1, id: 'HERO_GETSUGA', name: 'GetsugaTensho'
           });
           this.gs.displayNamespace.emit('hero_ichigo_getsuga', { x: player.x, y: player.y, angle: player.rot });
           this.gs.displayNamespace.emit('sound_event', { type: 'explosion', x: player.x, y: player.y });
@@ -579,7 +593,8 @@ export class HeroService {
           this.killuaTrails.push({
             id: `trail_${++this._entityId}`,
             x: p.x, y: p.y, ownerId: p.id, ownerTeam: p.team,
-            expiresAt: now + KILLUA_TRAIL_LIFETIME_MS
+            expiresAt: now + KILLUA_TRAIL_LIFETIME_MS,
+            hitPlayers: new Set()
           });
         }
       }
@@ -590,10 +605,12 @@ export class HeroService {
       if (now >= trail.expiresAt) { expiredTrails.push(trail); continue; }
       for (const p of alive) {
         if (p.team === trail.ownerTeam) continue;
-        // Vérifie isDead au moment du contact (un trail précédent peut l'avoir tué ce tick)
         if (p.isDead) continue;
-        if (Math.hypot(p.x - trail.x, p.y - trail.y) < KILLUA_TRAIL_RADIUS + p.radius)
+        if (trail.hitPlayers.has(p.id)) continue;
+        if (Math.hypot(p.x - trail.x, p.y - trail.y) < KILLUA_TRAIL_RADIUS + p.radius) {
+          trail.hitPlayers.add(p.id);
           this.gs.onProjectileHit(p, KILLUA_TRAIL_DAMAGE, trail.ownerId, 'ElectricTrail');
+        }
       }
     }
     if (expiredTrails.length) {

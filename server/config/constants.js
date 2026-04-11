@@ -60,32 +60,6 @@ export const ROUNDS_TO_WIN = 3; // Premier à ROUNDS_TO_WIN manches remporte le 
 // ── Santé ────────────────────────────────────────────────────────────────────
 export const PLAYER_MAX_HEALTH = 100;
 
-// ── Killstreaks : paliers un cran plus haut + dégâts bombardement un peu réduits (moins de swing) ──
-export const KILLSTREAK_BOMBARDMENT = 6;
-export const KILLSTREAK_DOGS        = 8;
-export const KILLSTREAK_DRONE       = 11;
-
-// ── Bombardement ─────────────────────────────────────────────────────────────
-export const BOMBARDMENT_RADIUS    = 120;
-export const BOMBARDMENT_DAMAGE    = 128;
-export const BOMBARDMENT_DELAY_MS  = 5500;
-
-// ── Mini-drones (7 kills) ────────────────────────────────────────────────────
-export const STREAK_DOGS_COUNT          = 3;
-export const STREAK_DOGS_SPEED          = 95;  // px/s
-export const STREAK_DOGS_DAMAGE         = 35;
-export const STREAK_DOGS_BITE_COOLDOWN_MS = 800;
-export const STREAK_DOGS_LIFETIME_SEC   = 25;
-export const STREAK_MINI_DRONE_HP       = 40;  // PV de chaque mini-drone
-
-// ── Drone tueur (10 kills) ───────────────────────────────────────────────────
-export const STREAK_DRONE_SPEED          = 200; // px/s
-export const STREAK_DRONE_DAMAGE         = 30;
-export const STREAK_DRONE_FIRE_COOLDOWN_MS = 450;
-export const STREAK_DRONE_LIFETIME_SEC   = 20;
-export const STREAK_DRONE_RADIUS         = 14;  // Rayon de collision (px)
-export const STREAK_DRONE_HP             = 80;
-
 // ── Pouvoirs de héros ────────────────────────────────────────────────────────
 
 // Gojo A — Sphère Infinie (gel global)

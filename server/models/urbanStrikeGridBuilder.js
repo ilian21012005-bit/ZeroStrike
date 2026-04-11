@@ -1,6 +1,7 @@
 /**
- * Maven (Urban Strike) — couloirs plus resserrés, plus de cover (O).
- * Même orientation 80×45 : T gauche, CT droite, sites défensifs.
+ * Maven — inspiration radar **Haven** (Valorant), pack visuel cible : Kenney top-down-shooter.
+ * Grille 80×45 : T gauche, **cour centrale à 3 entrées** (piliers), sites en poches DEF droite
+ * (B haut / A bas). Sans 3e site Valorant : on garde A+B mais la géométrie évoque le tripartite Haven.
  */
 
 import {
@@ -22,66 +23,61 @@ import {
 export function buildUrbanStrikeGrid() {
   const g = createSolidGrid(R, C);
 
-  /* Couloir T étroit */
-  carve(g, 2, 40, 2, 4);
-  carve(g, 16, 27, 2, 12);
+  /* Cour attaquants (large, façon spawn Haven côté une entrée) */
+  carve(g, 9, 35, 2, 20);
 
-  /* Tunnel B (3 rows) */
-  carve(g, 2, 4, 2, 56);
+  /* Trois débouchés : haut → B, milieu → cour, bas → A */
+  carve(g, 2, 9, 12, 36);
+  carve(g, 10, 27, 8, 38);
+  carve(g, 33, 42, 10, 38);
 
-  /* Site B */
-  carve(g, 2, 16, 54, 77);
+  /* Cour centrale ouverte (duel mid Haven) */
+  carve(g, 7, 36, 22, 66);
 
-  /* Short vertical serré */
-  carve(g, 4, 18, 55, 65);
+  /* Poche site B — haut droit */
+  carve(g, 2, 17, 48, 76);
+  carve(g, 3, 16, 42, 52);
 
-  /* CT */
-  carve(g, 14, 30, 62, 77);
+  /* Poche site A — bas droit */
+  carve(g, 28, 42, 46, 76);
+  carve(g, 26, 38, 40, 52);
 
-  /* Mid : passage avec pinces murales */
-  carve(g, 17, 23, 6, 64);
-  addWall(g, 17, 23, 24, 26);
-  carve(g, 19, 21, 24, 26);
-  addWall(g, 17, 23, 44, 46);
-  carve(g, 19, 21, 44, 46);
+  /* Rotations CT / lien sites */
+  carve(g, 11, 33, 60, 77);
+  carve(g, 14, 30, 52, 68);
 
-  /* Bâtiment mid (comme Dust, un peu décalé) */
-  addWall(g, 17, 23, 32, 36);
-  carve(g, 17, 18, 32, 36);
-  carve(g, 22, 23, 32, 36);
-  carve(g, 20, 20, 32, 36);
-
-  /* Long A */
-  carve(g, 36, 40, 2, 56);
-
-  /* Site A */
-  carve(g, 29, 40, 54, 77);
+  /* Piliers = portes / chokes dans la cour (3 passages) */
+  addWall(g, 17, 23, 36, 42);
+  carve(g, 18, 22, 36, 42);
+  addWall(g, 11, 16, 44, 47);
+  carve(g, 12, 15, 44, 47);
+  addWall(g, 26, 31, 44, 47);
+  carve(g, 27, 30, 44, 47);
 
   addOuterBorder(g);
 
-  setIfFloor(g, 3, 60, 'B');
-  setIfFloor(g, 37, 60, 'A');
+  setIfFloor(g, 7, 64, 'B');
+  setIfFloor(g, 36, 64, 'A');
 
-  setIfFloor(g, 21, 70, 'C');
-  setIfFloor(g, 22, 70, 'C');
+  setIfFloor(g, 21, 71, 'C');
+  setIfFloor(g, 22, 71, 'C');
 
-  fillSpawnMarkers(g, 18, 25, 3, 9, 'T');
+  fillSpawnMarkers(g, 12, 32, 3, 17, 'T');
 
-  /* Cover dense (urbain) */
   applyCovers(g, [
-    [3, 58], [5, 62], [7, 68], [10, 74],
+    [4, 58], [6, 64], [9, 70], [12, 74],
     [37, 56], [35, 62], [38, 70], [33, 74],
-    [3, 18], [3, 38], [4, 48],
-    [38, 14], [38, 34], [38, 48],
-    [18, 10], [21, 16], [20, 28],
+    [4, 16], [4, 28], [5, 48],
+    [35, 12], [35, 28], [35, 48],
+    [18, 8], [21, 18], [20, 30],
     [18, 54], [21, 50], [20, 40],
-    [9, 60], [14, 64],
-    [21, 66], [24, 72],
-    [11, 32], [25, 38], [19, 58]
+    [10, 62], [15, 66], [24, 58],
+    [21, 68], [24, 72],
+    [15, 34], [28, 38], [19, 52]
   ]);
 
-  setIfFloor(g, 3, 60, 'B');
-  setIfFloor(g, 37, 60, 'A');
+  setIfFloor(g, 7, 64, 'B');
+  setIfFloor(g, 36, 64, 'A');
 
   return gridToStringRows(g);
 }

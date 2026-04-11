@@ -2,7 +2,6 @@
  * Effets de combat : sons, explosions, killstreaks (bombardement, drone), power-ups.
  */
 import * as AudioManager from '../../utils/AudioManager.js';
-import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { isReduceFx, shake, particleQty } from './reduceFx.js';
 
 /** Recul visuel (rad) — cumul plafonné pour le full-auto */
@@ -11,8 +10,7 @@ const SHOOT_KICK_RAD = {
   SMG: 0.036,
   RIFLE: 0.08,
   SNIPER: 0.15,
-  SHOTGUN: 0.108,
-  STREAK_DRONE: 0.042
+  SHOTGUN: 0.108
 };
 
 const MUZZLE_SCALE = {
@@ -20,21 +18,19 @@ const MUZZLE_SCALE = {
   SMG: 0.92,
   RIFLE: 1.2,
   SNIPER: 1.7,
-  SHOTGUN: 1.42,
-  STREAK_DRONE: 1.0
+  SHOTGUN: 1.42
 };
 
-function applyShootRecoil(scene, x, y, weaponId) {
+function applyShootRecoil(scene, x, y, weaponId, ownerId) {
   const id = weaponId && SHOOT_KICK_RAD[weaponId] !== undefined ? weaponId : 'RIFLE';
   const amt = SHOOT_KICK_RAD[id] ?? 0.07;
-  let best = null;
-  let bestD = Infinity;
-  for (const [, entry] of scene.players) {
-    if (!entry.sprite) continue;
-    const d = Phaser.Math.Distance.Between(entry.sprite.x, entry.sprite.y, x, y);
-    if (d < bestD && d < 56) {
-      bestD = d;
-      best = entry;
+  let best = ownerId ? scene.players.get(ownerId) : null;
+  if (!best) {
+    let bestD = Infinity;
+    for (const [, entry] of scene.players) {
+      if (!entry.sprite) continue;
+      const d = Phaser.Math.Distance.Between(entry.sprite.x, entry.sprite.y, x, y);
+      if (d < bestD && d < 56) { bestD = d; best = entry; }
     }
   }
   if (!best) return;
@@ -53,56 +49,6 @@ export function registerExplosionAnim(scene) {
   });
 }
 
-export function onStreakBombardmentStart(scene, { x, y, impactInMs }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  if (scene.streakBombardmentZone) scene.streakBombardmentZone.destroy();
-  if (scene.streakPlane) scene.streakPlane.destroy();
-  scene.streakBombardmentZone = add(scene.add.circle(x, y, 120, 0xff0000, 0.4)).setStrokeStyle(4, 0xff4444, 0.8).setDepth(12);
-  scene.tweens.add({
-    targets: scene.streakBombardmentZone,
-    alpha: { from: 0.4, to: 0.7 },
-    duration: 400,
-    yoyo: true,
-    repeat: Math.floor(impactInMs / 400)
-  });
-  scene.streakPlane = add(scene.add.rectangle(-60, y - 140, 100, 24, 0x444466)).setDepth(13);
-  scene.tweens.add({
-    targets: scene.streakPlane,
-    x: GAME_WIDTH + 80,
-    duration: impactInMs,
-    ease: 'Linear',
-    onComplete: () => {
-      if (scene.streakPlane) { scene.streakPlane.destroy(); scene.streakPlane = null; }
-    }
-  });
-}
-
-export function onStreakBombardmentImpact(scene, { x, y }) {
-  if (scene.streakBombardmentZone) { scene.streakBombardmentZone.destroy(); scene.streakBombardmentZone = null; }
-  if (scene.streakPlane) { scene.streakPlane.destroy(); scene.streakPlane = null; }
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const q = particleQty(scene, 24);
-  if (q > 0) {
-    const emitter = add(scene.add.particles(x, y, 'explosion_particle', {
-      speed: { min: 80, max: 220 },
-      scale: { start: 1.2, end: 0 },
-      lifespan: 600,
-      quantity: q
-    }));
-    scene.time.delayedCall(650, () => emitter.destroy());
-  }
-  shake(scene, 250, 0.015);
-}
-
-export function onStreakDroneEnded(scene) {
-  const entry = scene.streakDrone;
-  if (entry) {
-    if (entry.sprite) entry.sprite.destroy();
-    if (entry.healthBar) entry.healthBar.destroy();
-  }
-  scene.streakDrone = null;
-}
-
 /**
  * @param {import('phaser').Scene} scene
  * @param {{ type: string; x: number; y: number; weaponId?: string; powerUpType?: string }} payload
@@ -117,7 +63,7 @@ export function onSoundEvent(scene, payload) {
       if (weaponId) AudioManager.playWeaponShoot(weaponId);
       else AudioManager.playShoot();
     } catch (_) {}
-    if (weaponId) applyShootRecoil(scene, x, y, weaponId);
+    if (weaponId) applyShootRecoil(scene, x, y, weaponId, payload.ownerId);
     if (!red) {
       const scaleBase = (weaponId && MUZZLE_SCALE[weaponId]) ? MUZZLE_SCALE[weaponId] : 1.2;
       const flash = add(scene.add.image(x, y, 'muzzle_flash').setDepth(11).setScale(scaleBase));

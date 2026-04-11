@@ -7,7 +7,6 @@
  
 import { PlayerService } from '../services/PlayerService.js';
 import { ProjectileService } from '../services/ProjectileService.js';
-import { KillstreakService } from '../services/KillstreakService.js';
 import { HeroService } from '../services/HeroService.js';
 import { getMapData, MAP_LIST } from '../models/Map.js';
 import { getWeapon, WEAPONS } from '../models/Weapon.js';
@@ -16,7 +15,6 @@ import {
   ROUND_DURATION, BUY_PHASE_DURATION, ROUND_END_DURATION,
   BOMB_TIMER, DEFUSE_RADIUS, MONEY_WIN, MONEY_LOSS, MONEY_KILL, ROUNDS_TO_WIN,
   PLAYER_MAX_HEALTH, TOJI_SPEED_MULT, TOJI_BURST_SPEED_MULT, ICHIGO_BANKAI_SPEED_MULT,
-  STREAK_MINI_DRONE_HP, STREAK_DRONE_HP,
   DM_KILL_LIMIT_DEFAULT,
   MAP_LOBBY_VOTE_DISPLAY_SEC,
   LOBBY_PRESTART_COUNTDOWN_SEC,
@@ -104,7 +102,6 @@ export class GameEngine {
     /** Fin du compte à rebours « vote carte » affiché en lobby (ms, domaine pur : cosmétique côté client) */
     this.mapVoteDeadlineMs = null;
  
-    this.killstreakService = new KillstreakService(this);
     this.heroService = new HeroService(this);
   }
  
@@ -158,8 +155,6 @@ export class GameEngine {
         return this.onShopBuy(action.payload?.socketId, action.payload?.data);
       case 'hero_select':
         return this.onHeroSelect(action.payload?.socketId, action.payload?.data);
-      case 'streak_activate':
-        return this.onStreakActivate(action.payload?.socketId, action.payload?.data);
       case 'player_comment':
         return this.onPlayerComment(action.payload?.socketId, action.payload?.data);
       case 'get_context':
@@ -174,7 +169,7 @@ export class GameEngine {
           ...this.startRound()
         ];
       case 'force_lobby':
-        return this.forceBackToLobby(action.payload?.requesterId);
+        return this.forceBackToLobby(action.payload?.requesterId, action.payload?.reason);
       case 'respawn':
         return this._onRespawn(action.payload?.playerId);
       case 'auto_reset_fire':
@@ -235,8 +230,6 @@ export class GameEngine {
       ammoReserve: player.ammoReserve,
       isDead: player.isDead,
       currentWeapon: player.currentWeapon,
-      killstreak: player.isDead ? 0 : player.killstreak,
-      streakAvailable: this.killstreakService.getStreakAvailable(player),
       health: player.health,
       maxHealth: player.maxHealth,
       team: player.team,
@@ -313,6 +306,7 @@ export class GameEngine {
     // Snapshot initial display: map_data + state_update
     effects.push(
       ...this._emitSock('display', socketId, 'map_data', {
+        mapId: this.currentMapId,
         walls: this.walls,
         bombSites: this.currentMapData?.bombSites || [],
         freeCells: this.currentMapData?.freeCells || []
@@ -335,7 +329,7 @@ export class GameEngine {
     if (this.roundState === 'LOBBY') return [];
     // Dans l'ancien code: vérifier absence display clients.
     // Ici, l'app layer devra annuler ce timer s'il y a un display reconnecté; on le fait en cancel ailleurs.
-    return this.forceBackToLobby('auto-reset');
+    return this.forceBackToLobby('auto-reset', 'display_disconnect');
   }
  
   onVoteMap(socketId, mapId) {
@@ -395,6 +389,7 @@ export class GameEngine {
  
     effects.push(...this._emitNs('display', 'map_chosen', { mapId: chosenId, voteCounts: counts }));
     effects.push(...this._emitNs('display', 'map_data', {
+      mapId: this.currentMapId,
       walls: this.walls,
       bombSites: this.currentMapData.bombSites || [],
       freeCells: this.currentMapData.freeCells || []
@@ -613,7 +608,7 @@ export class GameEngine {
  
   _onAutoResetFire() {
     if (this.playerService.getAll().length === 0 && this.roundState !== 'LOBBY') {
-      return this.forceBackToLobby('auto-reset');
+      return this.forceBackToLobby('auto-reset', 'no_players');
     }
     return [];
   }
@@ -672,7 +667,8 @@ export class GameEngine {
     if (!player || player.isDead) return [];
     const now = this.now();
     if (player.frozenUntil && player.frozenUntil > now) return [];
-    player.rot = data?.angle;
+    const raw = Number(data?.angle);
+    player.rot = Number.isFinite(raw) ? raw : player.rot;
     return [];
   }
  
@@ -723,7 +719,7 @@ export class GameEngine {
           }
  
           player.ammo--;
-          effects.push(...this.emitSound('shoot', player.x, player.y, { weaponId: weapon.id }));
+          effects.push(...this.emitSound('shoot', player.x, player.y, { weaponId: weapon.id, ownerId: player.id }));
           effects.push(...this._emitPlayerUpdate(player));
           effects.push(...this._emitSock('mobile', socketId, 'haptic', { duration: 50 }));
           this.markDirty();
@@ -885,12 +881,6 @@ export class GameEngine {
     return this._emitNs('mobile', 'sync_roster', { lockedHeroes: this.lockedHeroes });
   }
  
-  onStreakActivate(socketId, data) {
-    this.killstreakService.onStreakActivate(socketId, data);
-    this.markDirty();
-    return [];
-  }
- 
   onPlayerComment(socketId, data) {
     const text = data?.text;
     const player = this.playerService.get(socketId);
@@ -964,12 +954,6 @@ export class GameEngine {
       this.playerService.updatePosition(player, dt, this.walls);
     }
  
-    const ks = this.killstreakService;
-    const streakTargets = [
-      ...ks.streakDogs.map(d => ({ id: d.id, x: d.x, y: d.y, radius: 14 })),
-      ...(ks.streakDrone ? [{ id: ks.streakDrone.id, x: ks.streakDrone.x, y: ks.streakDrone.y, radius: 30 }] : [])
-    ];
- 
     this.projectileService.tick(
       dt,
       this.walls,
@@ -978,10 +962,6 @@ export class GameEngine {
       },
       (type, x, y) => {
         effects.push(...this.emitSound(type, x, y));
-      },
-      {
-        streakTargets,
-        onHitStreak: (id, damage, ownerId, weaponName) => ks.onStreakHit(id, damage, ownerId, weaponName)
       }
     );
  
@@ -990,7 +970,6 @@ export class GameEngine {
       effects.push(...this.handlePowerUpPickups());
     }
     this.heroService.tick(dt);
-    this.killstreakService.tick(dt);
  
     if (this.settings.mode !== 'DM' && allPlayers.length > 0) {
       const defAlive = this.playerService.getAliveByTeam('DEF').length;
@@ -1048,8 +1027,6 @@ export class GameEngine {
     if (target.health <= 0) {
       target.isDead = true;
       target.sprayAccumRad = 0;
-      target.killstreak = 0;
-      target.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
       if (this.settings.mode === 'DM' && killer && killer.team) {
         this.roundKills[killer.team] = (this.roundKills[killer.team] || 0) + 1;
       }
@@ -1061,14 +1038,12 @@ export class GameEngine {
       target.roundDeaths = (target.roundDeaths || 0) + 1;
       effects.push(...this._stats('recordKill', killerName, victimName));
       if (killer) {
-        killer.killstreak = (killer.killstreak || 0) + 1;
         killer.roundKills = (killer.roundKills || 0) + 1;
         killer.money += this.settings.moneyKill ?? MONEY_KILL;
         effects.push(...this._emitPlayerUpdate(killer));
         effects.push(...this._emitSock('mobile', killer.id, 'kill_confirmed', {
           victimName,
-          weaponName,
-          killstreak: killer.killstreak
+          weaponName
         }));
       }
       this.killFeed.unshift({ killer: killerName, victim: victimName, weapon: weaponName });
@@ -1120,7 +1095,6 @@ export class GameEngine {
   }
  
   buildState() {
-    const ks = this.killstreakService;
     const hs = this.heroService;
     const projectiles = this.projectileService.getAll().map(p => ({
       id: p.id,
@@ -1154,9 +1128,6 @@ export class GameEngine {
       scores: this.scores,
       inOvertime: this.settings.mode === 'SND' ? !!this.inOvertime : false,
       teamLossStreak: this.settings.mode === 'SND' ? { ...this.teamLossStreak } : { ATT: 0, DEF: 0 },
-      streakDogs: ks.streakDogs.map(d => ({ id: d.id, x: d.x, y: d.y, ownerTeam: d.ownerTeam, health: d.health, maxHealth: STREAK_MINI_DRONE_HP })),
-      streakDrone: ks.streakDrone ? { id: ks.streakDrone.id, x: ks.streakDrone.x, y: ks.streakDrone.y, ownerTeam: ks.streakDrone.ownerTeam, health: ks.streakDrone.health, maxHealth: STREAK_DRONE_HP } : null,
-      pendingBombardment: ks.pendingBombardment ? { x: ks.pendingBombardment.x, y: ks.pendingBombardment.y } : null,
       narutoClones: hs.narutoClones.map(c => ({ id: c.id, x: c.x, y: c.y, ownerTeam: c.ownerTeam, health: c.health })),
       killuaTrails: hs.killuaTrails.map(t => ({ id: t.id, x: t.x, y: t.y })),
       settings: {
@@ -1199,8 +1170,6 @@ export class GameEngine {
   _resetPlayerCombatState(player) {
     player.isDead = false;
     player.health = player.maxHealth;
-    player.killstreak = 0;
-    player.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
     player.speedBoostUntil = 0;
     player.tojiBurstUntil = 0;
     player.ichigoBankaiUntil = 0;
@@ -1222,7 +1191,8 @@ export class GameEngine {
     player.giantUntil = 0;
     player.baseSpeed = 200;
     player.speed = 200;
-    player.radius = player.baseRadius ?? 16;
+    player.radius = 16;
+    player.baseRadius = 16;
     player.sprayAccumRad = 0;
     player.roundKills = 0;
     player.roundDeaths = 0;
@@ -1230,25 +1200,28 @@ export class GameEngine {
  
   respawnAllPlayers() {
     const effects = [];
-    this.killstreakService.reset();
     const all = this.playerService.getAll();
-    const spawnCTPoints = this.currentMapData.spawnCTPoints || [this.currentMapData.spawnCT];
-    const spawnTPoints = this.currentMapData.spawnTPoints || [this.currentMapData.spawnT];
+    const md = this.currentMapData;
+    const spawnCTPoints =
+      md?.spawnCTPoints?.length > 0 ? md.spawnCTPoints : [md?.spawnCT || { x: 960, y: 120 }];
+    const spawnTPoints =
+      md?.spawnTPoints?.length > 0 ? md.spawnTPoints : [md?.spawnT || { x: 960, y: 960 }];
     for (const player of all) {
       this._resetPlayerCombatState(player);
       const points = player.team === 'DEF' ? spawnCTPoints : spawnTPoints;
       const teamPlayers = all.filter(p => p.team === player.team);
       const idx = teamPlayers.indexOf(player);
       const pt = points[idx % points.length];
-      player.x = pt.x;
-      player.y = pt.y;
+      const overlapOffset = idx >= points.length ? (Math.random() - 0.5) * 20 : 0;
+      player.x = pt.x + overlapOffset;
+      player.y = pt.y + overlapOffset;
       player.invincibleUntil = this.now() + 1500;
       effects.push(...this._emitPlayerUpdate(player));
     }
     return effects;
   }
  
-  forceBackToLobby(requesterId = null) {
+  forceBackToLobby(requesterId = null, lobbyReason = 'host') {
     if (this.roundState === 'LOBBY') return [];
     // Domaine: règle d'autorisation conservée
     if (requesterId && requesterId !== 'auto-reset') {
@@ -1260,21 +1233,21 @@ export class GameEngine {
       { type: 'cancel_schedule', key: 'countdown' },
       { type: 'cancel_schedule', key: 'display_grace' },
       { type: 'cancel_schedule', key: 'auto_reset' },
-      ...this._forceBackToLobbyInternal()
+      { type: 'cancel_schedule', key: 'match_over_back_to_lobby' },
+      ...this._forceBackToLobbyInternal(lobbyReason)
     ];
   }
  
-  _forceBackToLobbyInternal() {
+  _forceBackToLobbyInternal(lobbyReason = 'unknown') {
     const effects = [];
-    this.killstreakService.reset();
     this.heroService.reset();
     this.projectileService.clear();
-    effects.push(...this.backToLobby());
+    effects.push(...this.backToLobby(lobbyReason));
     this.markDirty();
     return effects;
   }
  
-  backToLobby() {
+  backToLobby(lobbyReason = 'unknown') {
     const effects = [];
     this.roundState = transitionTo(this.roundState, RoundState.LOBBY);
     this.scores = { DEF: 0, ATT: 0 };
@@ -1284,7 +1257,6 @@ export class GameEngine {
     }
     this.inOvertime = false;
     this.readyPlayers.clear();
-    this.killstreakService.reset();
     this.lockedHeroes = {};
     /* Nouveau lobby : pas de timer vote tant que l’hôte n’a pas recliqué « Lancer la partie ». */
     this.mapVoteDeadlineMs = null;
@@ -1307,7 +1279,7 @@ export class GameEngine {
       effects.push(...this._emitPlayerUpdate(p, { roundState: 'LOBBY' }));
     }
     effects.push(...this.emitGamePhaseToMobiles());
-    effects.push(...this._emitNs('display', 'back_to_lobby', undefined));
+    effects.push(...this._emitNs('display', 'back_to_lobby', { reason: lobbyReason }));
     return effects;
   }
  
@@ -1379,7 +1351,12 @@ export class GameEngine {
       }));
  
       // Retour lobby après délai
-      effects.push({ type: 'schedule', key: 'match_over_back_to_lobby', delayMs: 10_000, action: { type: 'force_lobby', payload: { requesterId: 'auto-reset' } } });
+      effects.push({
+        type: 'schedule',
+        key: 'match_over_back_to_lobby',
+        delayMs: 10_000,
+        action: { type: 'force_lobby', payload: { requesterId: 'auto-reset', reason: 'match_over' } }
+      });
       this.markDirty();
       return effects;
     }

@@ -45,7 +45,6 @@ export function playShoot() {
 
 /**
  * Identité sonore par arme (procédural, Web Audio).
- * STREAK_DRONE : tir du drone killstreak (style laser court).
  */
 export function playWeaponShoot(weaponId) {
   const w = String(weaponId || '').toUpperCase();
@@ -75,10 +74,6 @@ export function playWeaponShoot(weaponId) {
       }
       break;
     }
-    case 'STREAK_DRONE':
-      playTone(1320, 0.045, 'sine', 0.055);
-      setTimeout(() => playTone(1980, 0.032, 'sine', 0.04), 30);
-      break;
     default:
       playShoot();
   }

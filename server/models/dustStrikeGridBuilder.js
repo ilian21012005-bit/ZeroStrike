@@ -1,20 +1,7 @@
 /**
- * Dust Strike — layout Dust II HORIZONTAL compact.
- * Grille 80×45 → cellules 24×24 px (1920×1080).
- *
- * Orientation : gauche = T spawn | droite = CT + sites.
- *
- * Répartition verticale (compacte, murs épais) :
- *   rows 0-1  : bordure
- *   rows 2-4  : B TUNNEL (3 rows — couloir étroit)
- *   rows 5-16 : MUR ÉPAIS (12 rows, Short/Cat à l'intérieur)
- *   rows 17-23: MID (7 rows — avec bâtiment + 2 portes)
- *   rows 24-35: MUR ÉPAIS (12 rows)
- *   rows 36-40: LONG A (5 rows — légèrement plus large)
- *   rows 41-44: bordure + buffer
- *
- * Sens lecture : T (gauche) → B site / A site / CT (droite).
- * Légende : X mur, . sol, O cover, B/A sites, C/T spawns.
+ * Dist2 — inspiration radar **Dust II** (CS:GO), pack visuel cible : Kenney tower-defense-top-down.
+ * Grille 80×45 : T gauche, **long A** bas, **short/cat** haut, **tunnels B**, mid **xbox**,
+ * sites A/B et CT à droite (lecture radar classique).
  */
 
 import {
@@ -36,27 +23,34 @@ import {
 export function buildDustStrikeGrid() {
   const g = createSolidGrid(R, C);
 
+  /* Tunnels B (haut) — choke T */
   carve(g, 2, 40, 2, 5);
-  carve(g, 17, 23, 2, 13);
+  carve(g, 17, 24, 2, 13);
 
+  /* Short / cat (haut) — séparation longue vers CT */
   carve(g, 2, 4, 2, 58);
 
+  /* Long A (bas) — corridor radar « long » élargi */
   carve(g, 2, 16, 56, 77);
 
+  /* Raccourci A (pizza) */
   carve(g, 4, 18, 57, 66);
 
+  /* Profondeur CT + A */
   carve(g, 15, 29, 64, 77);
 
+  /* Mid + xbox (bâtiment double porte) */
   carve(g, 17, 23, 8, 64);
 
   addWall(g, 17, 23, 34, 38);
-
   carve(g, 17, 18, 34, 38);
   carve(g, 22, 23, 34, 38);
   carve(g, 20, 20, 34, 38);
 
-  carve(g, 36, 40, 2, 58);
+  /* Long A plein pied vers site */
+  carve(g, 36, 40, 2, 62);
 
+  /* Site A et espace plant */
   carve(g, 29, 40, 56, 77);
 
   addOuterBorder(g);
@@ -69,6 +63,10 @@ export function buildDustStrikeGrid() {
 
   fillSpawnMarkers(g, 18, 22, 4, 9, 'T');
 
+  /* Mur léger « séparation cat / mid » côté radar (lisibilité choke) */
+  addWall(g, 5, 9, 26, 30);
+  carve(g, 6, 8, 26, 30);
+
   applyCovers(g, [
     [4, 59], [7, 63], [9, 73],
     [37, 59], [32, 63], [38, 73],
@@ -77,7 +75,8 @@ export function buildDustStrikeGrid() {
     [18, 14], [21, 22],
     [18, 52], [21, 47],
     [10, 61],
-    [21, 68]
+    [21, 68],
+    [12, 28], [8, 50]
   ]);
 
   setIfFloor(g, 3, 62, 'B');

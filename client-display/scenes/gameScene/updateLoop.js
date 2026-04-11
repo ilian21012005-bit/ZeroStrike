@@ -100,56 +100,6 @@ export function gameSceneUpdate(scene) {
       if (Math.abs(entry.shootKickOffset) < 0.002) entry.shootKickOffset = 0;
     }
   }
-  for (const [, entry] of scene.streakDogs) {
-    if (entry.sprite && entry.targetX !== undefined) {
-      entry.sprite.x += (entry.targetX - entry.sprite.x) * LERP_FACTOR;
-      entry.sprite.y += (entry.targetY - entry.sprite.y) * LERP_FACTOR;
-      if (entry.healthBar) entry.healthBar.setPosition(entry.sprite.x, entry.sprite.y - 20);
-    }
-  }
-  if (scene.streakDrone?.sprite && scene.streakDrone.targetX !== undefined) {
-    scene.streakDrone.sprite.x += (scene.streakDrone.targetX - scene.streakDrone.sprite.x) * LERP_FACTOR;
-    scene.streakDrone.sprite.y += (scene.streakDrone.targetY - scene.streakDrone.sprite.y) * LERP_FACTOR;
-    if (scene.streakDrone.healthBar) {
-      scene.streakDrone.healthBar.setPosition(scene.streakDrone.sprite.x, scene.streakDrone.sprite.y - 22);
-    }
-  }
-
-  for (const [, pEntry] of scene.players) {
-    if (!pEntry.sprite || pEntry.sprite.alpha <= 0) continue;
-    const px = pEntry.sprite.x;
-    const py = pEntry.sprite.y;
-    for (const [id, pu] of scene.powerUps) {
-      if (pu.collected || !pu.sprite) continue;
-      const dx = pu.sprite.x - px;
-      const dy = pu.sprite.y - py;
-      const distSq = dx * dx + dy * dy;
-      if (distSq < 40 * 40) {
-        pu.collected = true;
-        scene.tweens.add({
-          targets: pu.sprite,
-          alpha: 0,
-          scale: 1.8,
-          duration: 220,
-          onComplete: () => pu.sprite.destroy()
-        });
-        scene.powerUps.delete(id);
-        const colorByType = {
-          speed: 0x00ff88,
-          damage: 0xff3366,
-          shield: 0x66ccff
-        };
-        const glowColor = colorByType[pu.type] ?? 0xffff66;
-        if (pEntry.glow) {
-          pEntry.glow.setFillStyle(glowColor, 0.45);
-          scene.tweens.add({
-            targets: pEntry.glow,
-            alpha: { from: 0.8, to: 0.35 },
-            duration: 1500,
-            yoyo: false
-          });
-        }
-      }
-    }
-  }
+  // Power-up collection supprimée côté client : la collecte est gérée
+  // exclusivement par le serveur (handlePowerUpPickups → powerup_despawn).
 }

@@ -51,18 +51,19 @@ export class GameApp {
     if (counts.display > 0) {
       this.socketPort.emitNamespace('display', 'state_update', fullState);
     }
-    // payload lobby mobiles
-    const lobbyPayload = {
-      roundState: fullState.roundState,
-      voteCounts: fullState.voteCounts,
-      maps: fullState.maps,
-      hostId: this.engine.hostId,
-      settings: fullState.settings,
-      roomCode: this.engine.roomCode,
-      lockedHeroes: this.engine.lockedHeroes,
-      playerCount: this.engine.playerService.getAll().length
-    };
-    this.socketPort.emitNamespace('mobile', 'lobby_state', lobbyPayload);
+    if (fullState.roundState === 'LOBBY') {
+      const lobbyPayload = {
+        roundState: fullState.roundState,
+        voteCounts: fullState.voteCounts,
+        maps: fullState.maps,
+        hostId: this.engine.hostId,
+        settings: fullState.settings,
+        roomCode: this.engine.roomCode,
+        lockedHeroes: this.engine.lockedHeroes,
+        playerCount: this.engine.playerService.getAll().length
+      };
+      this.socketPort.emitNamespace('mobile', 'lobby_state', lobbyPayload);
+    }
   }
  
   /**

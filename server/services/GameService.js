@@ -21,17 +21,15 @@
  */
 import { PlayerService } from './PlayerService.js';
 import { ProjectileService } from './ProjectileService.js';
-import { KillstreakService } from './KillstreakService.js';
 import { HeroService } from './HeroService.js';
 import { getMapData, MAP_LIST } from '../models/Map.js';
 import { getWeapon, WEAPONS } from '../models/Weapon.js';
-import { PowerUpManager } from '../managers/GameManager.js';
+import { PowerUpManager } from '../managers/PowerUpManager.js';
 import { getHero } from '../models/Heroes.js';
 import {
   ROUND_DURATION, BUY_PHASE_DURATION, ROUND_END_DURATION,
   BOMB_TIMER, DEFUSE_RADIUS, MONEY_WIN, MONEY_LOSS, MONEY_KILL, ROUNDS_TO_WIN,
   PLAYER_MAX_HEALTH, TOJI_SPEED_MULT, TOJI_BURST_SPEED_MULT, ICHIGO_BANKAI_SPEED_MULT,
-  STREAK_MINI_DRONE_HP, STREAK_DRONE_HP,
   DM_KILL_LIMIT_DEFAULT,
   LOSS_STREAK_BONUS,
   OVERTIME_BONUS_MONEY,
@@ -116,9 +114,7 @@ export class GameService {
     /** Code affiché sur le display ; requis pour un premier join mobile (rejoin session exempté) */
     this.roomCode = generateRoomCode(5);
 
-    // Sous-services extraits du God Class (dépendent de `this` — instanciés en dernier)
-    this.killstreakService = new KillstreakService(this);
-    this.heroService       = new HeroService(this);
+    this.heroService = new HeroService(this);
   }
 
   init() {
@@ -145,6 +141,7 @@ export class GameService {
       console.log('[GameService] Display hôte enregistré:', socket.id);
     }
     socket.emit('map_data', {
+      mapId: this.currentMapId,
       walls: this.walls,
       bombSites: this.currentMapData.bombSites || [],
       freeCells: this.currentMapData.freeCells || []
@@ -264,6 +261,7 @@ export class GameService {
 
         this.displayNamespace.emit('map_chosen', { mapId: chosenId, voteCounts: counts });
         this.displayNamespace.emit('map_data', {
+          mapId: this.currentMapId,
           walls: this.walls,
           bombSites: this.currentMapData.bombSites || [],
           freeCells: this.currentMapData.freeCells || []
@@ -365,7 +363,6 @@ export class GameService {
     if (this._displayGraceTimer) { clearTimeout(this._displayGraceTimer); this._displayGraceTimer = null; }
     for (const h of this._respawnTimeouts) clearTimeout(h);
     this._respawnTimeouts.clear();
-    this.killstreakService.reset();
     this.heroService.reset();
     this.projectileService.clear();
     this.backToLobby();
@@ -869,17 +866,11 @@ export class GameService {
       this.playerService.updatePosition(player, dt, this.walls);
     }
 
-    const ks = this.killstreakService;
-    const streakTargets = [
-      ...ks.streakDogs.map(d => ({ id: d.id, x: d.x, y: d.y, radius: 14 })),
-      ...(ks.streakDrone ? [{ id: ks.streakDrone.id, x: ks.streakDrone.x, y: ks.streakDrone.y, radius: 30 }] : [])
-    ];
     this.projectileService.tick(
       dt,
       this.walls,
       (target, damage, killerId, weapon) => this.onProjectileHit(target, damage, killerId, weapon),
-      (type, x, y) => this.emitSound(type, x, y),
-      { streakTargets, onHitStreak: (id, damage, ownerId, weaponName) => ks.onStreakHit(id, damage, ownerId, weaponName) }
+      (type, x, y) => this.emitSound(type, x, y)
     );
 
     if (this.powerUpManager && this.settings.enablePowerUps) {
@@ -887,7 +878,6 @@ export class GameService {
       this.handlePowerUpPickups();
     }
     this.heroService.tick(dt);
-    this.killstreakService.tick(dt);
 
     if (this.settings.mode !== 'DM' && allPlayers.length > 0) {
       const defAlive = this.playerService.getAliveByTeam('DEF').length;
@@ -950,8 +940,6 @@ export class GameService {
     if (target.health <= 0) {
       target.isDead = true;
       target.sprayAccumRad = 0;
-      target.killstreak = 0;
-      target.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
       // Compter les kills par manche pour le mode Deathmatch
       if (this.settings.mode === 'DM' && killer && killer.team) {
         this.roundKills[killer.team] = (this.roundKills[killer.team] || 0) + 1;
@@ -965,13 +953,11 @@ export class GameService {
       target.roundDeaths = (target.roundDeaths || 0) + 1;
       if (this.stats) this.stats.recordKill(killerName, victimName);
       if (killer) {
-        killer.killstreak = (killer.killstreak || 0) + 1;
         killer.roundKills = (killer.roundKills || 0) + 1;
         killer.money += this.settings.moneyKill ?? MONEY_KILL;
         this._emitPlayerUpdate(killer);
-        // Confirmation de kill au tireur (toast + son côté mobile)
         const killerSock = this.mobileNamespace.sockets.get(killer.id);
-        if (killerSock) killerSock.emit('kill_confirmed', { victimName, weaponName, killstreak: killer.killstreak });
+        if (killerSock) killerSock.emit('kill_confirmed', { victimName, weaponName });
       }
       this.killFeed.unshift({ killer: killerName, victim: victimName, weapon: weaponName });
       if (this.killFeed.length > 5) this.killFeed.pop();
@@ -1011,12 +997,6 @@ export class GameService {
     this._emitPlayerUpdate(target);
   }
 
-  /** @deprecated Délégué à KillstreakService — conservé pour compatibilité éventuelle */
-  onStreakHit(streakId, damage, ownerId, weaponName) {
-    return this.killstreakService.onStreakHit(streakId, damage, ownerId, weaponName);
-  }
-
-
   /**
    * @param {string} type
    * @param {number} x
@@ -1041,8 +1021,6 @@ export class GameService {
       ammoReserve: player.ammoReserve,
       isDead: player.isDead,
       currentWeapon: player.currentWeapon,
-      killstreak: player.isDead ? 0 : player.killstreak,
-      streakAvailable: this.killstreakService.getStreakAvailable(player),
       health: player.health,
       maxHealth: player.maxHealth,
       team: player.team,
@@ -1058,8 +1036,6 @@ export class GameService {
   _resetPlayerCombatState(player) {
     player.isDead = false;
     player.health = player.maxHealth;
-    player.killstreak = 0;
-    player.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
     player.speedBoostUntil = 0;
     player.tojiBurstUntil = 0;
     player.ichigoBankaiUntil = 0;
@@ -1085,22 +1061,6 @@ export class GameService {
     player.sprayAccumRad = 0;
     player.roundKills  = 0;
     player.roundDeaths = 0;
-  }
-
-  /** Wrapper public — délègue à KillstreakService */
-  getStreakAvailable(player) {
-    return this.killstreakService.getStreakAvailable(player);
-  }
-
-  /** Wrapper public — délègue à KillstreakService */
-  onStreakActivate(socketId, data) {
-    this.killstreakService.onStreakActivate(socketId, data);
-    this.markDirty();
-  }
-
-  /** Wrapper public — délègue à KillstreakService */
-  applyBombardmentDamage(x, y) {
-    this.killstreakService.applyBombardmentDamage(x, y);
   }
 
   defuseBomb(player) {
@@ -1311,7 +1271,6 @@ export class GameService {
     }
     this.inOvertime = false;
     this.readyPlayers.clear();
-    this.killstreakService.reset();
     this.lockedHeroes = {};
     const all = this.playerService.getAll();
     for (const p of all) {
@@ -1336,7 +1295,6 @@ export class GameService {
   }
 
   respawnAllPlayers() {
-    this.killstreakService.reset();
     if (this.powerUpManager) {
       this.powerUpManager.setMap(this.currentMapData);
     }
@@ -1384,7 +1342,6 @@ export class GameService {
   }
 
   buildState() {
-    const ks = this.killstreakService;
     const hs = this.heroService;
     const projectiles = this.projectileService.getAll().map(p => ({
       id: p.id,
@@ -1416,9 +1373,6 @@ export class GameService {
       scores: this.scores,
       inOvertime: this.settings.mode === 'SND' ? !!this.inOvertime : false,
       teamLossStreak: this.settings.mode === 'SND' ? { ...this.teamLossStreak } : { ATT: 0, DEF: 0 },
-      streakDogs: ks.streakDogs.map(d => ({ id: d.id, x: d.x, y: d.y, ownerTeam: d.ownerTeam, health: d.health, maxHealth: STREAK_MINI_DRONE_HP })),
-      streakDrone: ks.streakDrone ? { id: ks.streakDrone.id, x: ks.streakDrone.x, y: ks.streakDrone.y, ownerTeam: ks.streakDrone.ownerTeam, health: ks.streakDrone.health, maxHealth: STREAK_DRONE_HP } : null,
-      pendingBombardment: ks.pendingBombardment ? { x: ks.pendingBombardment.x, y: ks.pendingBombardment.y } : null,
       narutoClones: hs.narutoClones.map(c => ({ id: c.id, x: c.x, y: c.y, ownerTeam: c.ownerTeam, health: c.health })),
       killuaTrails: hs.killuaTrails.map(t => ({ id: t.id, x: t.x, y: t.y })),
       /** Toujours présent : HUD display (mode / preset) pendant la partie */

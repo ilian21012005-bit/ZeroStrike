@@ -87,8 +87,6 @@ let currentContext = { canPlant: false, canDefuse: false, needReload: false };
 let currentMoney = 800;
 let powerupToastTimer = null;
 let currentWeapon = 'PISTOL';
-let currentKillstreak = 0;
-let streakAvailable = { BOMBARDMENT: false, DOGS: false, DRONE: false };
 let contextPollInterval = null;
 let lockedHeroes = {};
 let _phaseTimerInterval = null;
@@ -96,15 +94,6 @@ let _pingInterval = null;
 let _pingSentAt = 0;
 let _isReady = false;
 
-const KILLSTREAK_BOMBARDMENT = 5;
-const KILLSTREAK_DOGS = 7;
-const KILLSTREAK_DRONE = 10;
-
-const killstreakDisplayEl = document.getElementById('killstreak-display');
-const streakBombardmentBtn = document.getElementById('streak-bombardment');
-const streakDogsBtn = document.getElementById('streak-dogs');
-const streakDroneBtn = document.getElementById('streak-drone');
-const bombardmentZonesEl = document.getElementById('bombardment-zones');
 const mobileLobbyEl = document.getElementById('mobile-lobby');
 const mobileLobbySettingsEl = document.getElementById('mobile-lobby-settings');
 const mobileLobbyPlayerCountEl = document.getElementById('mobile-lobby-player-count');
@@ -181,8 +170,6 @@ function updateUI(data) {
     updateHeroRosterUI(); // recalcule l'abordabilité des héros
   }
   if (data.currentWeapon !== undefined) currentWeapon = data.currentWeapon;
-  if (data.killstreak !== undefined) currentKillstreak = data.killstreak;
-  if (data.streakAvailable !== undefined) streakAvailable = data.streakAvailable;
   if (data.isDead !== undefined && statusEl) {
     statusEl.textContent = data.isDead ? 'MORT - Prochain round' : '';
   }
@@ -190,26 +177,6 @@ function updateUI(data) {
     showPowerupToast(data.powerUpCollected);
   }
   refreshShopButtons();
-  refreshStreakUI();
-}
-
-function refreshStreakUI() {
-  if (killstreakDisplayEl) {
-    killstreakDisplayEl.textContent = `${currentKillstreak} / ${KILLSTREAK_BOMBARDMENT}`;
-  }
-  if (streakBombardmentBtn) {
-    streakBombardmentBtn.disabled = !streakAvailable.BOMBARDMENT;
-    streakBombardmentBtn.classList.toggle('ready', streakAvailable.BOMBARDMENT);
-  }
-  if (streakDogsBtn) {
-    streakDogsBtn.disabled = !streakAvailable.DOGS;
-    streakDogsBtn.classList.toggle('ready', streakAvailable.DOGS);
-  }
-  if (streakDroneBtn) {
-    streakDroneBtn.disabled = !streakAvailable.DRONE;
-    streakDroneBtn.classList.toggle('ready', streakAvailable.DRONE);
-  }
-  if (bombardmentZonesEl) bombardmentZonesEl.classList.add('hidden');
 }
 
 function refreshHeroPowerButtons() {
@@ -498,27 +465,6 @@ function initButtons(socket) {
     }, { passive: false });
   });
 
-  streakBombardmentBtn?.addEventListener('pointerdown', (e) => {
-    e?.preventDefault();
-    if (!streakAvailable.BOMBARDMENT) return;
-    bombardmentZonesEl?.classList.toggle('hidden', false);
-  }, { passive: false });
-  streakDogsBtn?.addEventListener('pointerdown', (e) => {
-    e?.preventDefault();
-    if (streakAvailable.DOGS) socket?.emit('streak_activate', { streakType: 'DOGS' });
-  }, { passive: false });
-  streakDroneBtn?.addEventListener('pointerdown', (e) => {
-    e?.preventDefault();
-    if (streakAvailable.DRONE) socket?.emit('streak_activate', { streakType: 'DRONE' });
-  }, { passive: false });
-  bombardmentZonesEl?.querySelectorAll('.zone-btn').forEach((btn) => {
-    btn.addEventListener('pointerdown', (e) => {
-      e?.preventDefault();
-      const zone = btn.dataset.zone || 'MID';
-      if (streakAvailable.BOMBARDMENT) socket?.emit('streak_activate', { streakType: 'BOMBARDMENT', zone });
-      bombardmentZonesEl?.classList.add('hidden');
-    }, { passive: false });
-  });
 }
 
 function setupSocketListeners(socket) {
@@ -560,8 +506,6 @@ function setupSocketListeners(socket) {
     _lobbyVoteCountsCache = {};
     currentMoney      = 800;
     currentWeapon     = 'PISTOL';
-    currentKillstreak = 0;
-    streakAvailable   = { BOMBARDMENT: false, DOGS: false, DRONE: false };
     currentContext    = { canPlant: false, canDefuse: false, needReload: false };
     lockedHeroes      = {};
 
@@ -602,12 +546,11 @@ function setupSocketListeners(socket) {
   // ── Kill confirmation ────────────────────────────────────────────────────────
   const killToastEl = document.getElementById('kill-toast');
   let _killToastTimer = null;
-  socket.on('kill_confirmed', ({ victimName, killstreak } = {}) => {
+  socket.on('kill_confirmed', ({ victimName } = {}) => {
     _audio.killConfirm();
     if (!killToastEl) return;
     if (_killToastTimer) clearTimeout(_killToastTimer);
-    const label = killstreak >= 3 ? `☠ ${victimName}  🔥×${killstreak}` : `☠ ${victimName}`;
-    killToastEl.textContent = label;
+    killToastEl.textContent = `☠ ${victimName}`;
     killToastEl.classList.remove('hidden', 'toast-show');
     void killToastEl.offsetWidth;
     killToastEl.classList.add('toast-show');
@@ -703,7 +646,11 @@ function setupSocketListeners(socket) {
     }
   });
   _pingInterval = setInterval(doPing, 4000);
-  setTimeout(doPing, 1000); // premier ping après 1s
+  setTimeout(doPing, 1000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) socket.emit('get_context');
+  });
 
   // ── Flash dégâts reçus ──────────────────────────────────────────────────────
   const damageFlashEl = document.getElementById('damage-flash');

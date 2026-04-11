@@ -44,17 +44,12 @@ export function registerMobileController(mobileNamespace, gameApp) {
       gameApp.dispatch({ type: 'hero_select', payload: { socketId: socket.id, data } });
     }, 300));
 
-    // streak_activate : 1 activation toutes les 500 ms
-    socket.on('streak_activate', throttle((data) => {
-      gameApp.dispatch({ type: 'streak_activate', payload: { socketId: socket.id, data } });
-    }, 500));
-
     socket.on('force_lobby', throttle((cb) => {
       if (gameApp.engine.hostId !== socket.id) {
         if (typeof cb === 'function') cb({ ok: false, error: 'not_mobile_host' });
         return;
       }
-      gameApp.dispatch({ type: 'force_lobby', payload: { requesterId: socket.id } });
+      gameApp.dispatch({ type: 'force_lobby', payload: { requesterId: socket.id, reason: 'mobile_host' } });
       if (typeof cb === 'function') cb({ ok: true });
     }, 1000));
 

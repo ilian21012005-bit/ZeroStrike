@@ -3,20 +3,33 @@
  * Autotiling 4-bits : pour chaque cellule mur on regarde ses 4 voisins
  * (N/S/E/O) et on choisit le bon asset Kenney + rotation.
  *
- * Mapping bitmask (N=1, S=2, E=4, W=8) → { key, rotation° } :
- *  - Pure V (NS) → dg_wall 90°
- *  - Pure H (EW) → dg_wall 0°
- *  - L-corner (1V+1H) → dg_wall_edge (rotation selon orientation)
- *  - T-junction / croix → dg_wall dans la direction dominante
- *  - Isolé → dg_wall_half (petit carré symétrique)
+ * Textures : préfixe par carte (registry `mapVisualPrefix`, ex. mvn_, td_, urb_, dg_)
+ * avec repli sur dg_* si le pack dédié n’est pas chargé.
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { UITheme } from '../../config/uiTheme.js';
+import { getVisualPrefixForMap } from '../../../shared/mapVisualTheme.js';
 
 /** Taille de cellule déduite des murs serveur (32×18 → 60, 80×45 → 24, …). */
 export function inferMapCellSize(mapData) {
   const w = mapData?.walls?.[0];
   return w && Number.isFinite(w.width) && w.width > 0 ? w.width : 60;
+}
+
+function mapVisualPrefix(scene) {
+  const reg = scene.registry.get('mapVisualPrefix');
+  if (typeof reg === 'string' && reg.length) return reg;
+  const id = scene.registry.get('mapData')?.mapId;
+  return getVisualPrefixForMap(id);
+}
+
+/** @param {string} base Sans préfixe (ex. wall, tiles_cracked, decor_crate). */
+export function themedTextureKey(scene, base) {
+  const p = mapVisualPrefix(scene);
+  const preferred = `${p}_${base}`;
+  if (scene.textures.exists(preferred)) return preferred;
+  const fallback = `dg_${base}`;
+  return scene.textures.exists(fallback) ? fallback : null;
 }
 
 export function createVignette(scene) {
@@ -28,10 +41,30 @@ export function createVignette(scene) {
   );
 }
 
-export function drawFloorVariants(scene, add) {
+export function clearFloorSprites(scene) {
+  if (!scene.floorTileSprites?.length) return;
+  for (const o of scene.floorTileSprites) {
+    if (o && !o.destroyed && typeof o.destroy === 'function') o.destroy();
+  }
+  scene.floorTileSprites = [];
+}
+
+export function clearBombSiteSprites(scene) {
+  if (!scene.bombSiteSprites?.length) return;
+  for (const o of scene.bombSiteSprites) {
+    if (o && !o.destroyed && typeof o.destroy === 'function') o.destroy();
+  }
+  scene.bombSiteSprites = [];
+}
+
+export function drawFloorVariants(scene, addFn) {
   const mapData = scene.registry.get('mapData');
   if (!mapData?.freeCells) return;
   const CELL = inferMapCellSize(mapData);
+  const add = addFn || ((obj) => { scene.rootScale.add(obj); return obj; });
+
+  clearFloorSprites(scene);
+  if (!scene.floorTileSprites) scene.floorTileSprites = [];
 
   for (const cell of mapData.freeCells) {
     const col = Math.round((cell.x - CELL / 2) / CELL);
@@ -39,16 +72,17 @@ export function drawFloorVariants(scene, add) {
     const seed = Math.abs((col * 73 + row * 37)) % 100;
 
     let key;
-    if      (seed < 20 && scene.textures.exists('dg_tiles_cracked'))    key = 'dg_tiles_cracked';
-    else if (seed < 50 && scene.textures.exists('dg_tiles'))            key = 'dg_tiles';
-    else if (seed < 65 && scene.textures.exists('dg_tiles_center'))     key = 'dg_tiles_center';
-    else if (seed < 75 && scene.textures.exists('dg_tiles_decorative')) key = 'dg_tiles_decorative';
-    else if (scene.textures.exists('dg_tile'))                          key = 'dg_tile';
-    else if (scene.textures.exists('dg_planks'))                        key = 'dg_planks';
-    else continue;
+    if      (seed < 20) key = themedTextureKey(scene, 'tiles_cracked');
+    else if (seed < 50) key = themedTextureKey(scene, 'tiles');
+    else if (seed < 65) key = themedTextureKey(scene, 'tiles_center');
+    else if (seed < 75) key = themedTextureKey(scene, 'tiles_decorative');
+    if (!key) key = themedTextureKey(scene, 'tile');
+    if (!key) key = themedTextureKey(scene, 'planks');
+    if (!key) continue;
 
     const img = add(scene.add.image(cell.x, cell.y, key).setDepth(-9));
     img.setDisplaySize(CELL, CELL);
+    scene.floorTileSprites.push(img);
   }
 }
 
@@ -73,14 +107,8 @@ function buildWallGrid(walls, cw, ch) {
 
 /**
  * Renvoie { key, deg } pour un asset Kenney et une rotation en degrés.
- *
- * wall_edge.png à 0° : bras vers S et E (coin NW d'une pièce ouverte).
- *   → rotation 0°   : voisins S+E
- *   → rotation 90°  : voisins S+W
- *   → rotation 180° : voisins N+W
- *   → rotation 270° : voisins N+E
  */
-function autoTile(row, col, wallGrid, hasEdge, hasHalf) {
+function autoTile(row, col, wallGrid, scene) {
   const N = wallGrid.has(`${row - 1},${col}`);
   const S = wallGrid.has(`${row + 1},${col}`);
   const E = wallGrid.has(`${row},${col + 1}`);
@@ -89,31 +117,37 @@ function autoTile(row, col, wallGrid, hasEdge, hasHalf) {
   const vCount = (N ? 1 : 0) + (S ? 1 : 0);
   const hCount = (E ? 1 : 0) + (W ? 1 : 0);
 
+  const wallK = themedTextureKey(scene, 'wall');
+  const edgeK = themedTextureKey(scene, 'wall_edge');
+  const halfK = themedTextureKey(scene, 'wall_half');
+  const hasEdge = !!edgeK;
+  const hasHalf = !!halfK;
+
   // ── Cellule isolée ──────────────────────────────────────────────────
   if (vCount === 0 && hCount === 0) {
-    return { key: hasHalf ? 'dg_wall_half' : 'dg_wall', deg: 0 };
+    return { key: halfK || wallK, deg: 0 };
   }
 
   // ── Segment purement vertical ───────────────────────────────────────
-  if (hCount === 0) return { key: 'dg_wall', deg: 90 };
+  if (hCount === 0) return { key: wallK, deg: 90 };
 
   // ── Segment purement horizontal ─────────────────────────────────────
-  if (vCount === 0) return { key: 'dg_wall', deg: 0 };
+  if (vCount === 0) return { key: wallK, deg: 0 };
 
   // ── Coin en L (1 voisin V + 1 voisin H) ────────────────────────────
   if (hasEdge && vCount === 1 && hCount === 1) {
-    if (S && E) return { key: 'dg_wall_edge', deg: 0   };
-    if (S && W) return { key: 'dg_wall_edge', deg: 90  };
-    if (N && W) return { key: 'dg_wall_edge', deg: 180 };
-    if (N && E) return { key: 'dg_wall_edge', deg: 270 };
+    if (S && E) return { key: edgeK, deg: 0   };
+    if (S && W) return { key: edgeK, deg: 90  };
+    if (N && W) return { key: edgeK, deg: 180 };
+    if (N && E) return { key: edgeK, deg: 270 };
   }
 
   // ── Jonction en T ou croix : direction dominante ────────────────────
-  if (vCount > hCount) return { key: 'dg_wall', deg: 90  };
-  if (hCount > vCount) return { key: 'dg_wall', deg: 0   };
+  if (vCount > hCount) return { key: wallK, deg: 90  };
+  if (hCount > vCount) return { key: wallK, deg: 0   };
 
   // ── Croix parfaite (2V + 2H) ────────────────────────────────────────
-  return { key: hasHalf ? 'dg_wall_half' : 'dg_wall', deg: 0 };
+  return { key: halfK || wallK, deg: 0 };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -133,10 +167,7 @@ export function drawWalls(scene) {
     ? mapData.walls
     : getFallbackWalls(inferMapCellSize(mapData || {}));
 
-  const hasDungeonTiles = scene.textures.exists('dg_wall');
-  const hasEdge = hasDungeonTiles && scene.textures.exists('dg_wall_edge');
-  const hasHalf = hasDungeonTiles && scene.textures.exists('dg_wall_half');
-
+  const hasDungeonTiles = !!themedTextureKey(scene, 'wall');
   const cw = walls.find(w => w.kind !== 'obstacle')?.width  || 24;
   const ch = walls.find(w => w.kind !== 'obstacle')?.height || 24;
   const wallGrid = hasDungeonTiles ? buildWallGrid(walls, cw, ch) : null;
@@ -149,10 +180,9 @@ export function drawWalls(scene) {
     // ── Obstacles (caisses, barils) ──────────────────────────────────
     if (kind === 'obstacle') {
       const seed = Math.abs((w.x * 7 + w.y * 13)) % 4;
-      const decoKeys = ['dg_decor_crate', 'dg_decor_barrels', 'dg_decor_barrel', 'dg_decor_chest'];
-      const key = decoKeys.find((k, i) => i === seed && scene.textures.exists(k))
-                || decoKeys.find(k => scene.textures.exists(k))
-                || null;
+      const bases = ['decor_crate', 'decor_barrels', 'decor_barrel', 'decor_chest'];
+      const resolved = bases.map((b) => themedTextureKey(scene, b));
+      const key = resolved[seed] || resolved.find(Boolean) || null;
       if (key) {
         const img = add(scene.add.image(cx, cy, key).setDepth(1));
         img.setDisplaySize(w.width * 0.88, w.height * 0.88);
@@ -162,10 +192,11 @@ export function drawWalls(scene) {
     }
 
     // ── Murs avec autotiling ─────────────────────────────────────────
-    if (hasDungeonTiles) {
+    if (hasDungeonTiles && wallGrid) {
       const col = Math.round(w.x / cw);
       const row = Math.round(w.y / ch);
-      const { key, deg } = autoTile(row, col, wallGrid, hasEdge, hasHalf);
+      const { key, deg } = autoTile(row, col, wallGrid, scene);
+      if (!key) continue;
 
       const img = add(scene.add.image(cx, cy, key).setDepth(-5));
       img.setDisplaySize(w.width + 1, w.height + 1);
@@ -203,14 +234,21 @@ export function drawBombZone(scene) {
   const cell = inferMapCellSize(mapData || {});
   const labelPx = Math.max(22, Math.min(40, Math.round(cell * 1.15)));
 
+  clearBombSiteSprites(scene);
+  if (!scene.bombSiteSprites) scene.bombSiteSprites = [];
+
   for (const site of bombSites) {
     const r = site.radius || 55;
     const size = r * 2;
-    add(scene.add.rectangle(site.x, site.y, size, size, UITheme.siteFill, 0.2))
-      .setStrokeStyle(3, UITheme.siteStroke, 0.55)
-      .setDepth(0.3);
-    add(scene.add.text(site.x, site.y, site.id, {
-      fontSize: `${labelPx}px`, fontFamily: 'Arial Black', fontStyle: 'bold', color: '#ECE8E4'
-    }).setOrigin(0.5).setAlpha(0.9).setDepth(1));
+    scene.bombSiteSprites.push(
+      add(scene.add.rectangle(site.x, site.y, size, size, UITheme.siteFill, 0.2))
+        .setStrokeStyle(3, UITheme.siteStroke, 0.55)
+        .setDepth(0.3)
+    );
+    scene.bombSiteSprites.push(
+      add(scene.add.text(site.x, site.y, site.id, {
+        fontSize: `${labelPx}px`, fontFamily: 'Arial Black', fontStyle: 'bold', color: '#ECE8E4'
+      }).setOrigin(0.5).setAlpha(0.9).setDepth(1))
+    );
   }
 }

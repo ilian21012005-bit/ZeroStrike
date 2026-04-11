@@ -1,6 +1,7 @@
 /**
- * Chadigo (Harbor) — asymétrie : bloc « container » au mid-droite force un contournement.
- * Sites A/B décalés verticalement ; T gauche, CT droite.
+ * Chadigo — inspiration radar **Vertigo** (CS:GO), pack visuel cible : Kenney rpg-urban-pack.
+ * Grille 80×45 : **deux masses verticales** (tours) avec **fente + passerelle** façon zone grue,
+ * site B haut / A bas, T gauche — lecture « deux niveaux » en une seule couche abstraite.
  */
 
 import {
@@ -27,35 +28,36 @@ export function buildHarborStrikeGrid() {
 
   carve(g, 2, 4, 2, 58);
 
-  /* Site B (haut — côté « quai ») */
+  /* Site B (plateforme haute — radar Vertigo nord) */
   carve(g, 2, 15, 56, 77);
+  carve(g, 4, 17, 52, 58);
 
-  carve(g, 4, 17, 57, 66);
+  carve(g, 15, 31, 63, 77);
 
-  carve(g, 15, 30, 63, 77);
-
-  /* Mid gauche (approche T) */
+  /* Approche mid côté T */
   carve(g, 17, 23, 8, 48);
 
-  /* Bloc container : passage nord / sud uniquement */
-  addWall(g, 11, 32, 44, 52);
-  carve(g, 11, 13, 44, 52);
-  carve(g, 30, 32, 44, 52);
-  carve(g, 20, 23, 44, 45);
-  carve(g, 20, 23, 51, 52);
+  /* Tour A + Tour B : fente centrale (cols 47–49) pour « allée grue » */
+  addWall(g, 6, 33, 36, 46);
+  carve(g, 17, 22, 36, 46);
+  addWall(g, 6, 33, 50, 63);
+  carve(g, 17, 22, 50, 63);
 
-  /* Mid droit après container */
-  carve(g, 17, 23, 53, 64);
+  /* Passerelle horizontale reliant les deux côtés au-dessus de la fente */
+  carve(g, 14, 18, 44, 55);
 
-  /* Bâtiment mid léger (lecture différente de Dust) */
-  addWall(g, 17, 23, 36, 40);
-  carve(g, 17, 18, 36, 40);
-  carve(g, 22, 23, 36, 40);
-  carve(g, 20, 20, 36, 40);
+  /* Mid droit après les tours */
+  carve(g, 17, 23, 52, 66);
+
+  /* Petit îlot mid (reprise lecture radar) */
+  addWall(g, 17, 23, 34, 38);
+  carve(g, 17, 18, 34, 38);
+  carve(g, 22, 23, 34, 38);
+  carve(g, 20, 20, 34, 38);
 
   carve(g, 36, 40, 2, 58);
 
-  /* Site A (bas — « bateau / dock ») */
+  /* Site A (bas — radar Vertigo sud) */
   carve(g, 30, 40, 56, 77);
 
   addOuterBorder(g);
@@ -76,7 +78,8 @@ export function buildHarborStrikeGrid() {
     [18, 14], [21, 26],
     [18, 58], [21, 56],
     [14, 48], [25, 48],
-    [21, 67]
+    [21, 67],
+    [20, 47], [20, 52]
   ]);
 
   setIfFloor(g, 5, 64, 'B');

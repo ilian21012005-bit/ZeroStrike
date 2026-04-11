@@ -5,6 +5,16 @@
  */
 import { getLobbyBaseUrl } from '../services/SocketService.js';
 import { HERO_ASSET_IDS } from '../../shared/heroIds.js';
+import {
+  MAP_TILE_SUFFIXES,
+  MAP_DECOR_SUFFIXES,
+  getVisualPrefixForMap,
+  getVisualTintForMap
+} from '../../shared/mapVisualTheme.js';
+
+/** Dossiers `/tiles/{id}/` (hors Ascension = tuiles racine `/tiles/*.png`). */
+const MAP_TILE_PACK_DIRS = ['dist2', 'maven', 'chadigo'];
+const MAP_IDS_FOR_FALLBACK = ['dist2', 'ascension', 'maven', 'chadigo'];
 
 const CHAR_PATH = '/characters/';
 
@@ -62,6 +72,17 @@ export default class BootScene extends Phaser.Scene {
       this.load.image(`dg_decor_${d}`, `/tiles/decor_${d}.png`);
     }
 
+    // ── Packs optionnels par carte (Kenney : un dossier par mapId) ───────────
+    for (const mapId of MAP_TILE_PACK_DIRS) {
+      const prefix = getVisualPrefixForMap(mapId);
+      for (const t of MAP_TILE_SUFFIXES) {
+        this.load.image(`${prefix}_${t}`, `/tiles/${mapId}/${t}.png`);
+      }
+      for (const d of MAP_DECOR_SUFFIXES) {
+        this.load.image(`${prefix}_${d}`, `/tiles/${mapId}/${d}.png`);
+      }
+    }
+
     // ── Explosions (Kenney Top-Down Tanks Redux) ─────────────────────────────
     for (let i = 1; i <= 5; i++) {
       this.load.image(`explosion_frame_${i}`, `/objects/explosion${i}.png`);
@@ -87,6 +108,7 @@ export default class BootScene extends Phaser.Scene {
       this.registry.set('lobbyVideoKey', 'lobby_video');
     }
     this.createAllTextures();
+    this._ensureThemedTileFallbacks();
     this.scene.start('LobbyScene');
   }
 
@@ -444,5 +466,48 @@ export default class BootScene extends Phaser.Scene {
     const g = Math.max(0, Math.round(parseInt(c.substr(2, 2), 16) * (1 - amount)));
     const b = Math.max(0, Math.round(parseInt(c.substr(4, 2), 16) * (1 - amount)));
     return `rgb(${r},${g},${b})`;
+  }
+
+  /**
+   * Si les PNG `/tiles/{mapId}/` manquent, clone les `dg_*` vers `{prefix}_*` avec teinte multiply.
+   */
+  _ensureThemedTileFallbacks() {
+    const suffixes = [...MAP_TILE_SUFFIXES, ...MAP_DECOR_SUFFIXES];
+    for (const mapId of MAP_IDS_FOR_FALLBACK) {
+      const prefix = getVisualPrefixForMap(mapId);
+      const tint = getVisualTintForMap(mapId);
+      for (const suf of suffixes) {
+        const destKey = `${prefix}_${suf}`;
+        if (this.textures.exists(destKey)) continue;
+        const srcKey = `dg_${suf}`;
+        if (!this.textures.exists(srcKey)) continue;
+        this._tintCloneTexture(destKey, srcKey, tint);
+      }
+    }
+  }
+
+  /**
+   * @param {string} destKey
+   * @param {string} srcKey
+   * @param {{ r: number, g: number, b: number, a: number }} tint
+   */
+  _tintCloneTexture(destKey, srcKey, tint) {
+    const src = this.textures.get(srcKey);
+    const img = src.getSourceImage();
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return;
+    const cvs = this.textures.createCanvas(destKey, w, h);
+    const ctx = cvs.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    if (tint && tint.a > 0) {
+      ctx.save();
+      ctx.globalAlpha = tint.a;
+      ctx.fillStyle = `rgb(${tint.r},${tint.g},${tint.b})`;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+    cvs.refresh();
   }
 }

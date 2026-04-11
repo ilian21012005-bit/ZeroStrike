@@ -6,13 +6,19 @@ import * as Effects from './effects.js';
 import * as HeroEffects from './heroEffects.js';
 import * as MapLayer from './mapLayer.js';
 import { onStateUpdate } from './stateUpdate.js';
+import { getVisualPrefixForMap } from '../../../shared/mapVisualTheme.js';
 
 export function registerGameSceneSockets(scene) {
   const s = scene.socket;
   s.off('map_data');
   s.on('map_data', (data) => {
     scene.registry.set('mapData', data);
+    scene.registry.set('mapVisualPrefix', getVisualPrefixForMap(data?.mapId));
+    MapLayer.clearFloorSprites(scene);
+    MapLayer.clearBombSiteSprites(scene);
     MapLayer.drawWalls(scene);
+    if (typeof MapLayer.drawFloorVariants === 'function') MapLayer.drawFloorVariants(scene);
+    MapLayer.drawBombZone(scene);
   });
   s.off('state_update');
   s.on('state_update', (state) => onStateUpdate(scene, state));
@@ -22,10 +28,10 @@ export function registerGameSceneSockets(scene) {
   s.on('player_comment', ({ name, text }) => Hud.onPlayerComment(scene, name, text));
   s.on('match_end', (data) => Hud.onMatchEnd(scene, data));
   s.on('overtime_start', () => Hud.onOvertimeStart(scene));
-  s.on('back_to_lobby', () => scene.scene.start('LobbyScene'));
-  s.on('streak_bombardment_start', (data) => Effects.onStreakBombardmentStart(scene, data));
-  s.on('streak_bombardment_impact', (data) => Effects.onStreakBombardmentImpact(scene, data));
-  s.on('streak_drone_ended', (data) => Effects.onStreakDroneEnded(scene, data));
+  s.on('back_to_lobby', (payload) => {
+    scene.registry.set('lobbyReturnReason', payload?.reason ?? null);
+    scene.scene.start('LobbyScene');
+  });
   s.on('powerup_spawn', (data) => Effects.spawnPowerUp(scene, data));
   s.on('powerup_despawn', (data) => Effects.despawnPowerUp(scene, data));
 

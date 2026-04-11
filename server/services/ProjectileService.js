@@ -39,9 +39,8 @@ export class ProjectileService {
     return list;
   }
 
-  tick(dt, walls, onHit, onSound, options = {}) {
-    const { streakTargets = [], onHitStreak } = options;
-    const toRemove = new Set(); // Set pour O(1) sur les vérifications
+  tick(dt, walls, onHit, onSound) {
+    const toRemove = new Set();
     const now = Date.now();
 
     // Capture players une seule fois pour tout le tick
@@ -81,16 +80,6 @@ export class ProjectileService {
         }
       }
       if (toRemove.has(proj)) continue;
-
-      // Collision cibles streak
-      for (const target of streakTargets) {
-        if (circleCollision({ x: newX, y: newY, radius: proj.radius }, { x: target.x, y: target.y, radius: target.radius })) {
-          toRemove.add(proj);
-          if (onHitStreak) onHitStreak(target.id, proj.damage, proj.ownerId, proj.weaponName || 'Rifle');
-          if (onSound) onSound('impact', newX, newY);
-          break;
-        }
-      }
 
       proj.x = newX;
       proj.y = newY;

@@ -1,14 +1,13 @@
 /**
- * Tests unitaires — Logique de jeu (combat, killstreak, state machine)
+ * Tests unitaires — Logique de jeu (state machine, sanitisation)
  *
  * Couvre :
  *   - RoundStateMachine : transitions valides / invalides
- *   - KillstreakService.getStreakAvailable : calcul des killstreaks disponibles
- *   - GameService.updateSettings : validation des bornes des paramètres
+ *   - Sanitisation du nom joueur
  *
  * Exécution :  node --test tests/gameLogic.test.js
  */
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 // ─── RoundStateMachine ────────────────────────────────────────────────────────
@@ -66,85 +65,6 @@ describe('RoundStateMachine', () => {
 
   it('canTransitionTo retourne false pour une transition invalide', () => {
     assert.ok(!canTransitionTo(RoundState.LOBBY, RoundState.MATCH_OVER));
-  });
-});
-
-// ─── KillstreakService.getStreakAvailable ─────────────────────────────────────
-
-import { KillstreakService } from '../server/services/KillstreakService.js';
-import {
-  KILLSTREAK_BOMBARDMENT,
-  KILLSTREAK_DOGS,
-  KILLSTREAK_DRONE
-} from '../server/config/constants.js';
-
-/**
- * Stub minimal de GameService pour tester KillstreakService en isolation.
- * Seuls les champs accessibles par getStreakAvailable sont nécessaires.
- */
-function makeGameStub() {
-  return {
-    roundState: 'ACTION_PHASE',
-    playerService: { get: () => null, getAll: () => [], getAliveByTeam: () => [] },
-    displayNamespace: { emit: () => {} },
-    mobileNamespace: { sockets: { get: () => null } },
-    settings: { moneyKill: 300 },
-    killFeed: [],
-    stats: null,
-    currentMapData: { bombSites: [] },
-    markDirty: () => {},
-    _emitPlayerUpdate: () => {}
-  };
-}
-
-describe('KillstreakService.getStreakAvailable', () => {
-  let ks;
-
-  beforeEach(() => {
-    ks = new KillstreakService(makeGameStub());
-  });
-
-  it('aucune streak disponible si killstreak = 0', () => {
-    const player = { killstreak: 0, streakUsed: { BOMBARDMENT: false, DOGS: false, DRONE: false } };
-    const avail = ks.getStreakAvailable(player);
-    assert.ok(!avail.BOMBARDMENT && !avail.DOGS && !avail.DRONE);
-  });
-
-  it('BOMBARDMENT disponible quand killstreak >= seuil', () => {
-    const player = { killstreak: KILLSTREAK_BOMBARDMENT, streakUsed: { BOMBARDMENT: false, DOGS: false, DRONE: false } };
-    const avail = ks.getStreakAvailable(player);
-    assert.ok(avail.BOMBARDMENT);
-  });
-
-  it('BOMBARDMENT indisponible si déjà utilisé', () => {
-    const player = { killstreak: KILLSTREAK_BOMBARDMENT, streakUsed: { BOMBARDMENT: true, DOGS: false, DRONE: false } };
-    const avail = ks.getStreakAvailable(player);
-    assert.ok(!avail.BOMBARDMENT);
-  });
-
-  it('DOGS disponible quand killstreak >= seuil', () => {
-    const player = { killstreak: KILLSTREAK_DOGS, streakUsed: { BOMBARDMENT: false, DOGS: false, DRONE: false } };
-    const avail = ks.getStreakAvailable(player);
-    assert.ok(avail.DOGS);
-  });
-
-  it('DRONE disponible quand killstreak >= seuil', () => {
-    const player = { killstreak: KILLSTREAK_DRONE, streakUsed: { BOMBARDMENT: false, DOGS: false, DRONE: false } };
-    const avail = ks.getStreakAvailable(player);
-    assert.ok(avail.DRONE);
-  });
-
-  it('tout disponible avec un très grand killstreak', () => {
-    const player = { killstreak: 99, streakUsed: { BOMBARDMENT: false, DOGS: false, DRONE: false } };
-    const avail = ks.getStreakAvailable(player);
-    assert.ok(avail.BOMBARDMENT && avail.DOGS && avail.DRONE);
-  });
-
-  it('gère gracieusement un joueur sans streakUsed', () => {
-    const player = { killstreak: 99 };
-    const avail = ks.getStreakAvailable(player);
-    // Ne doit pas planter, résultat basé sur killstreak
-    assert.ok(avail.BOMBARDMENT !== undefined);
   });
 });
 

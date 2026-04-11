@@ -7,6 +7,7 @@ import * as AudioManager from '../utils/AudioManager.js';
 import { loadDisplayPreferences, saveDisplayPreferences } from '../utils/displayPreferences.js';
 import { sanitizeHudText } from '../utils/sanitizeDisplay.js';
 import { applyPresetToSettings, PRESET_BUNDLES } from '../../shared/gamePresets.js';
+import { getVisualPrefixForMap } from '../../shared/mapVisualTheme.js';
 import { UITheme, Palette } from '../config/uiTheme.js';
 
 const MAX_PLAYERS = 40;
@@ -114,6 +115,7 @@ export default class LobbyScene extends Phaser.Scene {
     AudioManager.setMasterVolume(dp.masterVolume);
 
     this.connectSocket(width, height);
+    this.showLobbyReturnReasonIfAny(width);
     this.drawBackground(width, height);
     this.drawVignette(width, height);
     this.drawTitle(width, height);
@@ -171,7 +173,10 @@ export default class LobbyScene extends Phaser.Scene {
     this.socket = getOrCreateDisplaySocket(this.registry);
     this._enteringGameScene = false;
     this.socket.off('map_data');
-    this.socket.on('map_data', (data) => this.registry.set('mapData', data));
+    this.socket.on('map_data', (data) => {
+      this.registry.set('mapData', data);
+      this.registry.set('mapVisualPrefix', getVisualPrefixForMap(data?.mapId));
+    });
     // Enregistrer tout de suite (avant state_update) : évite de rater game_starting si l’événement
     // arrive pendant le reste de create() (lourd) ou si le paquet est perdu côté client.
     this.setupGameStartListeners();
@@ -243,6 +248,50 @@ export default class LobbyScene extends Phaser.Scene {
     this._lobbyCommentLineObjs.forEach((line, i) => {
       const e = this.lobbyCommentFeed[i];
       line.setText(e ? `${e.name}: ${e.text}` : '');
+    });
+  }
+
+  /**
+   * Après `back_to_lobby`, le jeu enregistre `lobbyReturnReason` dans le registry (voir socketRegistry).
+   */
+  showLobbyReturnReasonIfAny(width) {
+    const reason = this.registry.get('lobbyReturnReason');
+    this.registry.remove('lobbyReturnReason');
+    if (!reason) return;
+    const messages = {
+      display_disconnect:
+        'Grand écran déconnecté trop longtemps — partie annulée. Gardez un seul onglet /display ouvert.',
+      no_players: 'Tous les joueurs ont quitté — retour au salon.',
+      match_over: 'Fin du match — vous pouvez relancer une partie.',
+      host_menu: 'Retour au salon (bouton Quitter).',
+      mobile_host: 'Retour au salon demandé depuis la manette hôte.',
+      host: 'Retour au salon.',
+      unknown: 'Retour au salon.'
+    };
+    const text = messages[reason] || messages.unknown;
+    const banner = this.add
+      .text(width / 2, 56, text, {
+        fontSize: '18px',
+        fontFamily: BO2.fontUi,
+        color: LOBBY_WHITE,
+        align: 'center',
+        wordWrap: { width: width - 80 }
+      })
+      .setOrigin(0.5, 0)
+      .setDepth(250);
+    applyShadow(banner);
+    this.tweens.add({
+      targets: banner,
+      alpha: 0,
+      delay: 7000,
+      duration: 2200,
+      onComplete: () => {
+        try {
+          banner.destroy();
+        } catch {
+          /* */
+        }
+      }
     });
   }
 
@@ -1388,6 +1437,9 @@ export default class LobbyScene extends Phaser.Scene {
     this.chosenMapId = data?.mapId || null;
     const voteCounts = data?.voteCounts || {};
     this.updateMapVoteCounts(voteCounts);
+    // Pendant ~2,5 s le serveur est encore en LOBBY ; on ouvre tout de suite la scène jeu pour éviter
+    // l’impression de « retour au vote » (map_data + BUY_PHASE arrivent juste après).
+    this.goToGameSceneFromLobby();
   }
 
   /**

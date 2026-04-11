@@ -24,7 +24,7 @@ export class Player {
     this.health = PLAYER_MAX_HEALTH;
     this.maxHealth = PLAYER_MAX_HEALTH;
     this.isDead = false;
-    this.money = 800;
+    this.money = 0;
     this.currentWeapon = DEFAULT_WEAPON_ID;
     const w = getWeapon(this.currentWeapon);
     this.ammo = w.magSize;
@@ -34,10 +34,6 @@ export class Player {
     this.sprayAccumRad = 0;
     this.lastInputMove = { angle: 0, force: 0 };
     this.lastInputTime = 0;
-    /** Killstreak : nombre de kills sans mourir (reset à la mort) */
-    this.killstreak = 0;
-    /** Streaks déjà utilisés cette vie (reset à la mort) */
-    this.streakUsed = { BOMBARDMENT: false, DOGS: false, DRONE: false };
     /** Stats du round en cours — reset à chaque début de round */
     this.roundKills  = 0;
     this.roundDeaths = 0;

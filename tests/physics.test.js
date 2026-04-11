@@ -11,7 +11,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { segmentRectCollision, circleCollision, aabbCollision, normalizeAngle } from '../server/utils/physics.js';
+import { segmentRectCollision, circleCollision, aabbCollision, normalizeAngle, resolveMoveThroughWalls } from '../server/utils/physics.js';
 
 // ─── segmentRectCollision ─────────────────────────────────────────────────────
 
@@ -54,8 +54,33 @@ describe('segmentRectCollision', () => {
   });
 
   it('retourne true pour un point immobile à l\'intérieur du rectangle', () => {
-    // Un projectile qui ne bouge pas mais part de l'intérieur du mur = collision
     assert.ok(segmentRectCollision(150, 125, 150, 125, wall));
+  });
+
+  it('segment vertical sur le bord gauche exact du rectangle (0/0)', () => {
+    // x1 === rect.x, dx === 0 → anciennement NaN
+    assert.ok(segmentRectCollision(100, 50, 100, 200, wall));
+  });
+
+  it('segment vertical sur le bord droit exact du rectangle (0/0)', () => {
+    assert.ok(segmentRectCollision(300, 50, 300, 200, wall));
+  });
+
+  it('segment horizontal sur le bord haut exact du rectangle (0/0)', () => {
+    // y1 === rect.y, dy === 0
+    assert.ok(segmentRectCollision(50, 100, 350, 100, wall));
+  });
+
+  it('segment horizontal sur le bord bas exact du rectangle (0/0)', () => {
+    assert.ok(segmentRectCollision(50, 150, 350, 150, wall));
+  });
+
+  it('point immobile sur le coin exact du rectangle', () => {
+    assert.ok(segmentRectCollision(100, 100, 100, 100, wall));
+  });
+
+  it('segment court entièrement à l\'intérieur du rectangle', () => {
+    assert.ok(segmentRectCollision(150, 120, 160, 130, wall));
   });
 });
 
@@ -106,6 +131,37 @@ describe('aabbCollision', () => {
       { x: 0, y: 0, width: 10, height: 10 },
       { x: 10, y: 0, width: 10, height: 10 }
     ));
+  });
+});
+
+// ─── resolveMoveThroughWalls ──────────────────────────────────────────────
+
+describe('resolveMoveThroughWalls', () => {
+  const wall = { x: 200, y: 0, width: 24, height: 200 };
+
+  it('arrête le joueur avant un mur sur le trajet (dash)', () => {
+    const result = resolveMoveThroughWalls(100, 100, 300, 100, 16, [wall]);
+    assert.ok(result.x < 200, `x devrait être < 200, got ${result.x}`);
+    assert.equal(result.y, 100);
+  });
+
+  it('laisse passer si aucun mur', () => {
+    const result = resolveMoveThroughWalls(100, 100, 300, 100, 16, []);
+    assert.equal(result.x, 300);
+    assert.equal(result.y, 100);
+  });
+
+  it('retourne la position d\'origine si le mur est adjacent', () => {
+    const tightWall = { x: 117, y: 84, width: 24, height: 32 };
+    const result = resolveMoveThroughWalls(100, 100, 200, 100, 16, [tightWall]);
+    assert.equal(result.x, 100);
+    assert.equal(result.y, 100);
+  });
+
+  it('gère distance zéro (pas de déplacement)', () => {
+    const result = resolveMoveThroughWalls(100, 100, 100, 100, 16, [wall]);
+    assert.equal(result.x, 100);
+    assert.equal(result.y, 100);
   });
 });
 

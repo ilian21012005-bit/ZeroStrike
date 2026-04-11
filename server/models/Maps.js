@@ -8,7 +8,7 @@
  */
 import { buildAscensionGrid } from './ascensionGridBuilder.js';
 import { buildDustStrikeGrid } from './dustStrikeGridBuilder.js';
-import { buildHarborStrikeGrid } from './harborStrikeGridBuilder.js';
+import { getChadigoTiledGrid } from './tiledChadigoGrid.js';
 import { buildUrbanStrikeGrid } from './urbanStrikeGridBuilder.js';
 
 /** MAP 1 : DUST STRIKE (Dist2) */
@@ -20,8 +20,8 @@ export const ascensionGrid = buildAscensionGrid();
 /** MAP 3 : MAVEN (Urban) — couloirs resserrés, cover dense */
 export const urbanStrikeGrid = buildUrbanStrikeGrid();
 
-/** MAP 4 : CHADIGO (Harbor) — container mid, sites décalés */
-export const harborStrikeGrid = buildHarborStrikeGrid();
+/** MAP 4 : CHADIGO — grille lue depuis `public/maps/tiled/vertigotmx.tmx` (calques Tiled). */
+export const chadigoTiledGrid = getChadigoTiledGrid();
 
 // ─── CONSTANTES DE PARSING ───────────────────────────────────────────────────
 const BOMB_SITE_RADIUS = 55;
@@ -33,7 +33,7 @@ export const MAP_LIST = [
   { id: 'dist2',     name: 'Dist2',     grid: dustStrikeGrid   },
   { id: 'ascension', name: 'Ascension', grid: ascensionGrid    },
   { id: 'maven',     name: 'Maven',     grid: urbanStrikeGrid  },
-  { id: 'chadigo',   name: 'Chadigo',   grid: harborStrikeGrid },
+  { id: 'chadigo',   name: 'Chadigo',   grid: chadigoTiledGrid },
 ];
 
 /**
@@ -161,17 +161,32 @@ export function parseGrid(grid) {
     }
   }
 
-  const colC = spawnCT ? spawnCTCol : 16;
-  const rowC = spawnCT ? spawnCTRow : 1;
-  const colT = spawnT  ? spawnTCol  : 16;
-  const rowT = spawnT  ? spawnTRow  : 16;
+  const allCTCols = new Set();
+  const allCTRows = new Set();
+  const allTCols  = new Set();
+  const allTRows  = new Set();
+  for (let row = 0; row < GRID_ROWS; row++) {
+    for (let col = 0; col < GRID_COLS; col++) {
+      if (grid[row][col] === 'C') { allCTCols.add(col); allCTRows.add(row); }
+      if (grid[row][col] === 'T') { allTCols.add(col);  allTRows.add(row);  }
+    }
+  }
+
+  const inSpawnZone = (c, cols, rows) => {
+    for (const sc of cols) {
+      for (const sr of rows) {
+        if (Math.abs(c.col - sc) <= SPAWN_ZONE_RADIUS && Math.abs(c.row - sr) <= SPAWN_ZONE_RADIUS) return true;
+      }
+    }
+    return false;
+  };
 
   const spawnCTPoints = freeCells
-    .filter(c => Math.abs(c.col - colC) <= SPAWN_ZONE_RADIUS && Math.abs(c.row - rowC) <= SPAWN_ZONE_RADIUS)
+    .filter(c => inSpawnZone(c, allCTCols, allCTRows))
     .map(c => ({ x: c.x, y: c.y }));
 
   const spawnTPoints = freeCells
-    .filter(c => Math.abs(c.col - colT) <= SPAWN_ZONE_RADIUS && Math.abs(c.row - rowT) <= SPAWN_ZONE_RADIUS)
+    .filter(c => inSpawnZone(c, allTCols, allTRows))
     .map(c => ({ x: c.x, y: c.y }));
 
   return {

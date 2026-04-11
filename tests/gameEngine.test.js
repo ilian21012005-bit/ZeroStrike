@@ -28,6 +28,55 @@ describe('GameEngine.updateSettings', () => {
   });
 });
  
+describe('GameEngine.onInputAim — validation NaN', () => {
+  let engine;
+  beforeEach(() => {
+    engine = new GameEngine({ now: () => Date.now() });
+    engine.init();
+    engine.roundState = RoundState.LOBBY;
+    engine.roomCode = 'ABCDE';
+    engine.onPlayerJoin({ socketId: 'mob1', name: 'T', roomCode: 'ABCDE' });
+    const p = engine.playerService.get('mob1');
+    p.isDead = false;
+    p.rot = 1.5;
+  });
+
+  it('convertit null en 0 (Number(null) = 0, angle valide)', () => {
+    engine.onInputAim('mob1', { angle: null });
+    assert.equal(engine.playerService.get('mob1').rot, 0);
+  });
+
+  it('garde la rotation précédente si angle = "abc"', () => {
+    engine.onInputAim('mob1', { angle: 'abc' });
+    assert.equal(engine.playerService.get('mob1').rot, 1.5);
+  });
+
+  it('garde la rotation précédente si angle = undefined', () => {
+    engine.onInputAim('mob1', {});
+    assert.equal(engine.playerService.get('mob1').rot, 1.5);
+  });
+
+  it('garde la rotation précédente si angle = NaN', () => {
+    engine.onInputAim('mob1', { angle: NaN });
+    assert.equal(engine.playerService.get('mob1').rot, 1.5);
+  });
+
+  it('garde la rotation précédente si angle = Infinity', () => {
+    engine.onInputAim('mob1', { angle: Infinity });
+    assert.equal(engine.playerService.get('mob1').rot, 1.5);
+  });
+
+  it('accepte un angle numérique valide', () => {
+    engine.onInputAim('mob1', { angle: 3.14 });
+    assert.equal(engine.playerService.get('mob1').rot, 3.14);
+  });
+
+  it('accepte angle = 0', () => {
+    engine.onInputAim('mob1', { angle: 0 });
+    assert.equal(engine.playerService.get('mob1').rot, 0);
+  });
+});
+
 describe('GameEngine.onPlayerJoin — code partie', () => {
   let engine;
   beforeEach(() => {

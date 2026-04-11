@@ -42,7 +42,7 @@ export function registerDisplayController(displayNamespace, gameApp) {
         if (typeof cb === 'function') cb({ ok: false, error: 'not_display_host' });
         return;
       }
-      gameApp.dispatch({ type: 'force_lobby', payload: { requesterId: socket.id } });
+      gameApp.dispatch({ type: 'force_lobby', payload: { requesterId: socket.id, reason: 'host_menu' } });
       if (typeof cb === 'function') cb({ ok: true });
     });
  
