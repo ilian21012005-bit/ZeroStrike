@@ -5,21 +5,24 @@
  *             c = 3e site bombe (id « C » en jeu, ex. Maven/Haven — ne pas confondre avec spawn)
  *             C = spawn CT (DEF)   T = spawn T (ATT)   O = obstacle (caisse, collision)
  *
- * Cartes S&D : grilles 80×45 (cellules 24×24 px) lues depuis les .tmj Tiled sous `public/maps/tiled/tilesets/`.
+ * Cartes S&D : grilles 80×45 (cellules 24×24 px) générées par les builders ASCII (`*GridBuilder.js`).
  */
-import { getTiledGridForMapId } from './tiledChadigoGrid.js';
+import { buildAscensionGrid } from './ascensionGridBuilder.js';
+import { buildDustStrikeGrid } from './dustStrikeGridBuilder.js';
+import { buildHarborStrikeGrid } from './harborStrikeGridBuilder.js';
+import { buildUrbanStrikeGrid } from './urbanStrikeGridBuilder.js';
 
-/** MAP 1 : Dist2 — `dist2.tmj` */
-export const dustStrikeGrid = getTiledGridForMapId('dist2');
+/** MAP 1 : Dist2 */
+export const dustStrikeGrid = buildDustStrikeGrid();
 
-/** MAP 2 : Ascension — `ascension.tmj` */
-export const ascensionGrid = getTiledGridForMapId('ascension');
+/** MAP 2 : Ascension */
+export const ascensionGrid = buildAscensionGrid();
 
-/** MAP 3 : Maven — `maven.tmj` */
-export const urbanStrikeGrid = getTiledGridForMapId('maven');
+/** MAP 3 : Maven */
+export const urbanStrikeGrid = buildUrbanStrikeGrid();
 
-/** MAP 4 : Chadigo — `vertigotmx.tmj` */
-export const chadigoTiledGrid = getTiledGridForMapId('chadigo');
+/** MAP 4 : Chadigo */
+export const chadigoGrid = buildHarborStrikeGrid();
 
 // ─── CONSTANTES DE PARSING ───────────────────────────────────────────────────
 const BOMB_SITE_RADIUS = 55;
@@ -31,11 +34,8 @@ export const MAP_LIST = [
   { id: 'dist2',     name: 'Dist2',     grid: dustStrikeGrid },
   { id: 'ascension', name: 'Ascension', grid: ascensionGrid },
   { id: 'maven',     name: 'Maven',     grid: urbanStrikeGrid },
-  /**
-   * Chadigo : marqueurs Kenney explicites sur les calques spawn → un point par tuile (`spawnFromMarkersOnly`).
-   * Les autres cartes Tiled utilisent l’élargissement par rayon autour des marqueurs pour 20v20.
-   */
-  { id: 'chadigo', name: 'Chadigo', grid: chadigoTiledGrid, spawnFromMarkersOnly: true },
+  /** Chadigo : zones de spawn par rayon (grille Harbor). */
+  { id: 'chadigo', name: 'Chadigo', grid: chadigoGrid },
 ];
 
 /**
@@ -43,8 +43,8 @@ export const MAP_LIST = [
  * Dimensions déduites de la grille (ex. 80×45) ; monde 1920×1080.
  *
  * @param {object} [options]
- * @param {boolean} [options.spawnFromMarkersOnly] — si true : un point de spawn par case `C` / `T` uniquement
- *   (cartes Tiled avec calques spawn dédiés). Sinon : zones élargies autour des marqueurs (20v20 sur grilles manuelles).
+ * @param {boolean} [options.spawnFromMarkersOnly] — si true : un point de spawn par case `C` / `T` uniquement ;
+ *   sinon : zones élargies autour des marqueurs (20v20).
  */
 export function parseGrid(grid, options = {}) {
   const spawnFromMarkersOnly = options.spawnFromMarkersOnly === true;

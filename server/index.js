@@ -70,7 +70,7 @@ app.use('/display', express.static(join(rootDir, 'client-display', 'dist')));
 app.use('/mobile', express.static(join(rootDir, 'client-mobile', 'dist')));
 // Assets de cartes (radars / backgrounds détaillés)
 app.use('/map', express.static(join(rootDir, 'map')));
-// Spritesheets Kenney référencées par les .tsx Tiled (chemins /Kenney/…)
+// Packs Kenney locaux (chemins /Kenney/…)
 app.use('/Kenney', express.static(join(rootDir, 'Kenney')));
 
 // --- Health check (Render / orchestrateurs) ---

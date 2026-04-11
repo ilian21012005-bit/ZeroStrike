@@ -1,7 +1,7 @@
 /**
  * Maven — inspiration radar **Haven** (Valorant), pack visuel cible : Kenney top-down-shooter.
  * Grille 80×45 : T gauche, **cour centrale à 3 entrées** (piliers), sites en poches DEF droite
- * (B haut / A bas). Sans 3e site Valorant : on garde A+B mais la géométrie évoque le tripartite Haven.
+ * (B haut / A bas). 3e site bombe (`c` → id C en jeu) au milieu pour alignement Haven / tests.
  */
 
 import {
@@ -78,6 +78,8 @@ export function buildUrbanStrikeGrid() {
 
   setIfFloor(g, 7, 64, 'B');
   setIfFloor(g, 36, 64, 'A');
+  /* 3e site bombe (cour centrale), distinct des spawns CT (`C` majuscule) */
+  setIfFloor(g, 20, 44, 'c');
 
   return gridToStringRows(g);
 }

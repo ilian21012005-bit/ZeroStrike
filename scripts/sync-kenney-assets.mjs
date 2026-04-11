@@ -1,6 +1,6 @@
 /**
- * Copie les PNG Kenney locaux vers public/tiles, public/maps/tiled/images,
- * public/characters, public/objects, map/ (chemins alignés sur BootScene + .tsx Tiled).
+ * Copie les PNG Kenney locaux vers public/tiles, public/characters, public/objects, map/
+ * (chemins alignés sur BootScene).
  *
  * Sources attendues (décompressées sous Kenney/) :
  *   kenney_scribble-dungeons/PNG/Double (128px)
@@ -22,14 +22,9 @@ const SCRIBBLE = join(ROOT, 'Kenney', 'kenney_scribble-dungeons', 'PNG', 'Double
 const TDS_TILES = join(ROOT, 'Kenney', 'kenney_top-down-shooter', 'PNG', 'Tiles');
 const TOWER_RETINA = join(ROOT, 'Kenney', 'kenney_tower-defense-top-down', 'PNG', 'Retina');
 const ROLLING_RETINA = join(ROOT, 'Kenney', 'kenney_rolling-ball-assets', 'PNG', 'Retina');
-const ROLLING_SHEET = join(ROOT, 'Kenney', 'kenney_rolling-ball-assets', 'Spritesheet', 'rollingBall_sheet@2.png');
-const SCRIBBLE_SHEET = join(ROOT, 'Kenney', 'kenney_scribble-dungeons', 'Tilesheet', 'tilesheet@2.png');
-const TOWER_SHEET = join(ROOT, 'Kenney', 'kenney_tower-defense-top-down', 'Tilesheet', 'towerDefense_tilesheet@2.png');
-const MAVEN_TILESHEET = join(ROOT, 'Kenney', 'kenney_top-down-shooter', 'Spritesheet', 'spritesheet_tiles.png');
 const TDS_PNG = join(ROOT, 'Kenney', 'kenney_top-down-shooter', 'PNG');
 
 const OUT_TILES = join(ROOT, 'public', 'tiles');
-const OUT_TILED_IMG = join(ROOT, 'public', 'maps', 'tiled', 'images');
 const OUT_CHAR = join(ROOT, 'public', 'characters');
 const OUT_OBJ = join(ROOT, 'public', 'objects');
 const OUT_MAP = join(ROOT, 'map');
@@ -261,14 +256,6 @@ function copyObjects() {
   cp(join(TOWER_RETINA, 'towerDefense_tile090.png'), join(OUT_OBJ, 'barricade.png'));
 }
 
-function copyTiledSheets() {
-  mkdirSync(OUT_TILED_IMG, { recursive: true });
-  cp(ROLLING_SHEET, join(OUT_TILED_IMG, 'rollingBall_sheet@2.png'));
-  cp(SCRIBBLE_SHEET, join(OUT_TILED_IMG, 'tilesheet@2.png'));
-  cp(MAVEN_TILESHEET, join(OUT_TILED_IMG, 'spritesheet_tiles.png'));
-  cp(TOWER_SHEET, join(OUT_TILED_IMG, 'towerDefense_tilesheet@2.png'));
-}
-
 async function main() {
   if (!existsSync(SCRIBBLE)) {
     console.error('[sync-kenney] Dossier introuvable :', SCRIBBLE);
@@ -282,9 +269,6 @@ async function main() {
   copyTowerPack(join(OUT_TILES, 'dist2'));
   copyTdsPack(join(OUT_TILES, 'maven'));
   copyRollingPack(join(OUT_TILES, 'chadigo'));
-
-  console.log('[sync-kenney] Feuilles Tiled…');
-  copyTiledSheets();
 
   console.log('[sync-kenney] Personnages + héros placeholder…');
   copyCharacters();

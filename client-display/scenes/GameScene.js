@@ -12,15 +12,10 @@ import * as Effects from './gameScene/effects.js';
 import { registerGameSceneSockets } from './gameScene/socketRegistry.js';
 import { gameSceneUpdate } from './gameScene/updateLoop.js';
 import { getVisualPrefixForMap } from '../../shared/mapVisualTheme.js';
-import * as TiledMapLayer from './gameScene/tiledMapLayer.js';
 
 export default class GameScene extends Phaser.Scene {
   constructor() {
     super({ key: 'GameScene' });
-  }
-
-  shutdown() {
-    TiledMapLayer.destroyTiledVisual(this);
   }
 
   create() {
@@ -37,7 +32,6 @@ export default class GameScene extends Phaser.Scene {
     this.playerDustEmitters = new Map();
     this.freezeOverlay = null;
 
-    // Fond sous la carte : hors du Container (les TilemapLayer ne peuvent pas y être non plus).
     this.mapBgRect = this.add
       .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x2a2a1e)
       .setDepth(-13);
@@ -50,7 +44,6 @@ export default class GameScene extends Phaser.Scene {
       if (this.mapBgRect && !this.mapBgRect.destroyed) {
         this.mapBgRect.setScale(sx, sy);
       }
-      TiledMapLayer.applyTiledWorldScale(this);
     };
     this.scale.on('resize', syncViewportScale);
     syncViewportScale();
@@ -73,33 +66,14 @@ export default class GameScene extends Phaser.Scene {
 
     this.socket = getOrCreateDisplaySocket(this.registry);
 
-    const finishAfterMapVisual = () => {
-      MapLayer.drawWalls(this);
-      MapLayer.drawDecorations(this);
-      MapLayer.drawBombZone(this);
-      registerGameSceneSockets(this);
-      Hud.createHUD(this);
-      Effects.registerExplosionAnim(this);
-      MapLayer.createVignette(this);
-    };
-
-    const useTiled = TiledMapLayer.supportsTiledVisual(md0.mapId);
-    if (useTiled) {
-      TiledMapLayer.loadTiledMap(
-        this,
-        md0.mapId,
-        () => finishAfterMapVisual(),
-        (err) => {
-          console.warn('[GameScene] Rendu Tiled indisponible, repli Kenney :', err?.message ?? err);
-          MapLayer.drawFloorVariants(this, add);
-          finishAfterMapVisual();
-        }
-      );
-      return;
-    }
-
     MapLayer.drawFloorVariants(this, add);
-    finishAfterMapVisual();
+    MapLayer.drawWalls(this);
+    MapLayer.drawDecorations(this);
+    MapLayer.drawBombZone(this);
+    registerGameSceneSockets(this);
+    Hud.createHUD(this);
+    Effects.registerExplosionAnim(this);
+    MapLayer.createVignette(this);
   }
 
   update() {

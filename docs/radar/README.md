@@ -9,7 +9,7 @@ Place ici des captures **vue du dessus** des maps officielles pour caler les it�
 | `vertigo.png` | Chadigo | Vertigo (CS:GO) |
 | `ascent.png` | Ascension | Ascent (Valorant) |
 
-Les grilles logiques (`server/models/*GridBuilder.js`) sont conçues pour **évoquer** ces radars sur une grille **80×45** ; ce dossier sert de **moodboard** pour les prochains ajustements ou pour l’export Tiled (`docs/TILED_MAPS_KENNEY.md`).
+Les grilles logiques (`server/models/*GridBuilder.js`) sont conçues pour **évoquer** ces radars sur une grille **80×45** ; ce dossier sert de **moodboard** pour les prochains ajustements.
 
 **Packs Kenney par carte (visuel cible)** :
 

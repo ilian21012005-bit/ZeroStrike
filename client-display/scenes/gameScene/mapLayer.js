@@ -60,7 +60,6 @@ export function clearBombSiteSprites(scene) {
 }
 
 export function drawFloorVariants(scene, addFn) {
-  if (scene.registry.get('tiledMapActive')) return;
   const mapData = scene.registry.get('mapData');
   if (!mapData?.freeCells) return;
   const CELL = inferMapCellSize(mapData);
@@ -164,15 +163,6 @@ function autoTile(row, col, wallGrid, scene) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function drawWalls(scene) {
-  if (scene.registry.get('tiledMapActive')) {
-    if (scene.walls?.length) {
-      for (const o of scene.walls) {
-        if (o && !o.destroyed && typeof o.destroy === 'function') o.destroy();
-      }
-    }
-    scene.walls = [];
-    return;
-  }
   // Nettoyer les sprites précédents (map_data peut arriver plusieurs fois)
   if (scene.walls?.length) {
     for (const o of scene.walls) {
