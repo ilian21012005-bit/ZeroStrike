@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAP_LIST, parseGrid, getMapData } from '../server/models/Maps.js';
+import { MAP_LIST, parseGrid, getMapData } from '../server/models/maps/Maps.js';
 
 const GRID_ROWS = 45;
 const GRID_COLS = 80;

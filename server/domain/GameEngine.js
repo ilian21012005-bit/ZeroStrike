@@ -8,7 +8,7 @@
 import { PlayerService } from '../services/PlayerService.js';
 import { ProjectileService } from '../services/ProjectileService.js';
 import { HeroService } from '../services/HeroService.js';
-import { getMapData, MAP_LIST } from '../models/Map.js';
+import { getMapData, MAP_LIST } from '../models/maps/Map.js';
 import { getWeapon, WEAPONS } from '../models/Weapon.js';
 import { getHero } from '../models/Heroes.js';
 import {

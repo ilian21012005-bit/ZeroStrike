@@ -1,10 +1,11 @@
 /**
  * Configuration Phaser (résolution logique : voir config/constants.js)
+ * Scènes = couche Vue (MVC client display).
  */
 import Phaser from 'phaser';
-import BootScene from '../scenes/BootScene.js';
-import LobbyScene from '../scenes/LobbyScene.js';
-import GameScene from '../scenes/GameScene.js';
+import BootScene from '../views/BootScene.js';
+import LobbyScene from '../views/LobbyScene.js';
+import GameScene from '../views/GameScene.js';
 import { GAME_WIDTH, GAME_HEIGHT } from './constants.js';
 
 export const phaserConfig = {

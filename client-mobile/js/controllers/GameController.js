@@ -249,8 +249,12 @@ function initJoysticks(socket) {
     }
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
-    // Même convention que le serveur : vx,vy → cos/sin(angle) (Phaser : 0 rad = droite).
-    const angle = Math.atan2(vy, vx);
+    /**
+     * nipplejs : vector.y > 0 = stick vers le haut (écran).
+     * Serveur : vy = sin(angle) avec y monde qui augmente vers le bas (comme Phaser).
+     * atan2(vy, vx) mélange les deux repères → diagonales « haut* » deviennent « bas* » ; on inverse Y.
+     */
+    const angle = Math.atan2(-vy, vx);
     const force = Math.max(0, Math.min(1, dist / MAX_DIST_PX));
     socket.emit('input_move', { angle: Number.isFinite(angle) ? angle : 0, force });
   });
@@ -276,7 +280,7 @@ function initJoysticks(socket) {
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
     if (Math.abs(vx) < 0.01 && Math.abs(vy) < 0.01) return;
-    const angle = Math.atan2(vy, vx);
+    const angle = Math.atan2(-vy, vx);
     socket.emit('input_aim', { angle: Number.isFinite(angle) ? angle : 0 });
   });
 }

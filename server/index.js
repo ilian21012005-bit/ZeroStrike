@@ -5,7 +5,10 @@
  *   Express (HTTP static) + Socket.io (/display, /mobile)
  *   → GameApp (domaine pur + adaptateurs I/O, 60 TPS via GameLoopService)
  *   → SQLite (classement)
- *   Maps : grilles ASCII locales (pas de base de données externe)
+ *   Maps : grilles ASCII locales (`models/maps/`, pas de base de données externe)
+ *
+ * Découpage type MVC : controllers/ (HTTP + sockets), services/ (orchestration),
+ * domain/ (moteur), models/ (+ models/maps/ pour les cartes), middleware/, infra/, database/.
  *
  * Ordre de démarrage :
  *   1. main() : classement SQLite + init GameService
@@ -72,6 +75,15 @@ app.use('/mobile', express.static(join(rootDir, 'client-mobile', 'dist')));
 app.use('/map', express.static(join(rootDir, 'map')));
 // Packs Kenney locaux (chemins /Kenney/…)
 app.use('/Kenney', express.static(join(rootDir, 'Kenney')));
+/** Tuiles jeu (scribble-dungeons) : le display charge uniquement `/tiles/*.png` (pack Kenney local). */
+const scribbleTilesDir = join(
+  rootDir,
+  'Kenney',
+  'kenney_scribble-dungeons',
+  'PNG',
+  'Default (64px)'
+);
+app.use('/tiles', express.static(scribbleTilesDir));
 
 // --- Health check (Render / orchestrateurs) ---
 app.get('/health', (req, res) => {

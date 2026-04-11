@@ -22,7 +22,7 @@
 import { PlayerService } from './PlayerService.js';
 import { ProjectileService } from './ProjectileService.js';
 import { HeroService } from './HeroService.js';
-import { getMapData, MAP_LIST } from '../models/Map.js';
+import { getMapData, MAP_LIST } from '../models/maps/Map.js';
 import { getWeapon, WEAPONS } from '../models/Weapon.js';
 import { PowerUpManager } from '../managers/PowerUpManager.js';
 import { getHero } from '../models/Heroes.js';

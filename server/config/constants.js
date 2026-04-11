@@ -5,7 +5,7 @@
  * Note : certaines valeurs sont surchargées par `gameService.settings`
  *        quand le host modifie les paramètres via l'écran de lobby.
  *
- * Spawns : définis par la carte dans server/models/Map.js (spawnCT / spawnT).
+ * Spawns : définis par la carte dans server/models/maps/Map.js (spawnCT / spawnT).
  */
 
 // ── Durées de phase (secondes) ───────────────────────────────────────────────
