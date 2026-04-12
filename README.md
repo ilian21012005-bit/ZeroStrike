@@ -108,6 +108,9 @@ npm run dev:mobile
 ```bash
 # Tests unitaires (Node native runner)
 npm test
+
+# Export Tiled JSON → grille ASCII 80×45 (voir docs/maps/TILED_DELIVERY_CDC.md)
+npm run tiled-to-ascii -- chemin/vers/map.json -o grille.txt
 ```
 
 La **CI GitHub Actions** (`.github/workflows/ci.yml`) exécute `npm test` puis `npm run build` sur les branches `main` / `master` et les pull requests.
@@ -121,6 +124,8 @@ La **CI GitHub Actions** (`.github/workflows/ci.yml`) exécute `npm test` puis `
 | [INSTALL.md](INSTALL.md) | Installation détaillée, Docker, dépannage, accès LAN |
 | [MAINTENANCE.md](MAINTENANCE.md) | Config, logs, observabilité, tuning gameplay, flux des presets |
 | [AUDIT_TECHNIQUE.md](AUDIT_TECHNIQUE.md) | Revue sécurité / réseau (point de vue durcissement) |
+| [docs/maps/TILED_DELIVERY_CDC.md](docs/maps/TILED_DELIVERY_CDC.md) | Livraison cartes Tiled (80×45), gabarit d'archive, intégration ASCII |
+| [docs/maps/TILED_NATIVE_RENDER_SPEC.md](docs/maps/TILED_NATIVE_RENDER_SPEC.md) | Rendu Phaser = export Tiled, collision serveur depuis le même `.tmj` |
 | [.env.example](.env.example) | Variables d’environnement optionnelles |
 
 ---

@@ -7,6 +7,7 @@
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { UITheme } from '../../config/uiTheme.js';
+import * as TiledMapLayer from './tiledMapLayer.js';
 
 /** Préfixe unique des tuiles chargées dans BootScene (plus de packs dupliqués par mapId). */
 const TILE_TEXTURE_PREFIX = 'dg';
@@ -222,6 +223,38 @@ export function drawWalls(scene) {
 
 export function drawDecorations(scene) {
   // Désactivé : obstacles 'O' dans la grille remplacent les décos aléatoires
+}
+
+/**
+ * Réaffiche sol / murs (ou tilemap Tiled) + sites bombe. Utilisé au `map_data` et en GameScene.
+ * @param {Phaser.Scene} scene
+ * @param {(obj: Phaser.GameObjects.GameObject) => Phaser.GameObjects.GameObject} add
+ * @param {() => void} [onDone] — appelé après chargement async Tiled (sinon immédiat).
+ */
+export function redrawAllMapVisuals(scene, add, onDone) {
+  clearFloorSprites(scene);
+  clearBombSiteSprites(scene);
+  if (scene.walls?.length) {
+    for (const o of scene.walls) {
+      if (o && !o.destroyed && typeof o.destroy === 'function') o.destroy();
+    }
+  }
+  scene.walls = [];
+  TiledMapLayer.clearTiledMap(scene);
+
+  const md = scene.registry.get('mapData');
+  if (md?.tiledNativeRender && md?.tiledMapPath) {
+    TiledMapLayer.startTiledMapLoad(scene, () => {
+      drawBombZone(scene);
+      onDone?.();
+    });
+    return;
+  }
+  drawFloorVariants(scene, add);
+  drawWalls(scene);
+  drawDecorations(scene);
+  drawBombZone(scene);
+  onDone?.();
 }
 
 export function drawBombZone(scene) {

@@ -22,7 +22,7 @@
 import { PlayerService } from './PlayerService.js';
 import { ProjectileService } from './ProjectileService.js';
 import { HeroService } from './HeroService.js';
-import { getMapData, MAP_LIST } from '../models/maps/Map.js';
+import { getMapData, MAP_LIST, mapDataForSocket } from '../models/maps/Map.js';
 import { getWeapon, WEAPONS } from '../models/Weapon.js';
 import { PowerUpManager } from '../managers/PowerUpManager.js';
 import { getHero } from '../models/Heroes.js';
@@ -140,12 +140,10 @@ export class GameService {
       this.displayHostId = socket.id;
       console.log('[GameService] Display hôte enregistré:', socket.id);
     }
-    socket.emit('map_data', {
-      mapId: this.currentMapId,
-      walls: this.walls,
-      bombSites: this.currentMapData.bombSites,
-      freeCells: this.currentMapData.freeCells
-    });
+    socket.emit(
+      'map_data',
+      mapDataForSocket(this.currentMapId, this.currentMapData, this.walls)
+    );
     socket.emit('state_update', this.buildState());
   }
 
@@ -267,12 +265,10 @@ export class GameService {
         this.markDirty();
 
         this.displayNamespace.emit('map_chosen', { mapId: chosenId, voteCounts: counts });
-        this.displayNamespace.emit('map_data', {
-          mapId: this.currentMapId,
-          walls: this.walls,
-          bombSites: this.currentMapData.bombSites,
-          freeCells: this.currentMapData.freeCells
-        });
+        this.displayNamespace.emit(
+          'map_data',
+          mapDataForSocket(this.currentMapId, this.currentMapData, this.walls)
+        );
 
         setTimeout(() => {
           this.startRound();

@@ -73,6 +73,8 @@ app.use('/display', express.static(join(rootDir, 'client-display', 'dist')));
 app.use('/mobile', express.static(join(rootDir, 'client-mobile', 'dist')));
 // Assets cartes servis sous /map/ (fichiers dans assets/served/map/)
 app.use('/map', express.static(join(rootDir, 'assets', 'served', 'map')));
+/** Cartes Tiled (.tmj, .tsx) pour le display — chemins /maps/tiled/... */
+app.use('/maps', express.static(join(rootDir, 'maps')));
 // Packs Kenney — URL publique inchangée /Kenney/ (fichiers dans vendor/kenney/)
 app.use('/Kenney', express.static(join(rootDir, 'vendor', 'kenney')));
 /** Tuiles jeu (scribble-dungeons) : display charge `/tiles/*.png`. */

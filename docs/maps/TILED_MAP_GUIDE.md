@@ -1,9 +1,13 @@
 # Guide Complet — Créer une vraie map pour ZeroStrike avec Tiled
 
-> **Note (projet actuel)** : le gameplay utilise des **grilles ASCII** (`server/models/maps/`). Ce document est une **archive / référence** pour une éventuelle réintroduction de Tiled. Tileset : `vendor/kenney/kenney_scribble-dungeons/`.
+> **Moteur actuel (à respecter pour jouer la carte)** : grilles ASCII **80×45** cellules, monde 1920×1080 px (~24×24 px par case). Voir le **cahier des charges livrable** : [`TILED_DELIVERY_CDC.md`](TILED_DELIVERY_CDC.md) et le gabarit [`tiled-package-template/README.md`](tiled-package-template/README.md).
 
-> Style cible : **Dead Ops Arcade (BO2)** — pierre sombre, murs épais, couloirs tactiques, lumières néon  
-> Tileset disponible : `kenney_scribble-dungeons` (154 tuiles 64×64px, style "sketchy dungeon")
+> **Sections 3 à 8 ci-dessous** : exemple historique en **32×18** tuiles **64×64 px** (Dead Ops) — utile pour le **workflow Tiled** (calques, export JSON, propriétés), mais **pas** les dimensions du serveur ZeroStrike aujourd’hui. Pour une nouvelle carte, crée plutôt une map **80×45** (tuiles 24×24 px recommandées) ou prévois une conversion manuelle.
+
+> **Note** : le gameplay utilise des grilles ASCII (`server/models/maps/`). Conversion depuis export JSON : [`scripts/tiled-to-ascii.mjs`](../../scripts/tiled-to-ascii.mjs). Tileset : `vendor/kenney/kenney_scribble-dungeons/`.
+
+> Style cible (référence visuelle) : **Dead Ops Arcade (BO2)** — pierre sombre, murs épais, couloirs tactiques  
+> Tileset disponible : `kenney_scribble-dungeons` (154 tuiles 64×64px dans le pack ; en 80×45 tu peux utiliser la même feuille en l’important avec une grille 24×24 dans Tiled si tu redécoupes, ou garder 64×64 pour l’édition puis exporter — l’important est la **grille 80×45** côté logique)
 
 ---
 

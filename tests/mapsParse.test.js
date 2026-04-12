@@ -13,6 +13,21 @@ const MIN_SPAWN_PER_TEAM = 40;
 describe('Maps — grilles générées (80×45)', () => {
   for (const m of MAP_LIST) {
     it(`${m.id}: dimensions, sites A/B, zones de spawn`, () => {
+      if (m.tiledFile) {
+        const d = getMapData(m.id);
+        assert.ok(d.tiledNativeRender);
+        assert.ok(d.tiledMapPath?.includes(m.tiledFile));
+        assert.equal(d.bombSites.length, 2);
+        const siteIds = [...d.bombSites.map((b) => b.id)].sort().join('');
+        assert.equal(siteIds, 'AB');
+        assert.ok(d.spawnCTPoints.length >= 1, 'spawn DEF (Tiled)');
+        assert.ok(d.spawnTPoints.length >= 1, 'spawn ATT (Tiled)');
+        assert.ok(d.walls.length > 50, 'murs Tiled présents');
+        assert.equal(d.width, 1920);
+        assert.equal(d.height, 1080);
+        return;
+      }
+
       const grid = m.grid;
       assert.equal(grid.length, GRID_ROWS, 'nombre de lignes');
       assert.ok(grid.every((row) => row.length === GRID_COLS), 'largeur uniforme 80');

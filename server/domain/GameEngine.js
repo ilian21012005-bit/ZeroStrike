@@ -8,7 +8,7 @@
 import { PlayerService } from '../services/PlayerService.js';
 import { ProjectileService } from '../services/ProjectileService.js';
 import { HeroService } from '../services/HeroService.js';
-import { getMapData, MAP_LIST } from '../models/maps/Map.js';
+import { getMapData, MAP_LIST, mapDataForSocket } from '../models/maps/Map.js';
 import { getWeapon, WEAPONS } from '../models/Weapon.js';
 import { getHero } from '../models/Heroes.js';
 import {
@@ -350,12 +350,12 @@ export class GameEngine {
     this.markDirty();
     // Snapshot initial display: map_data + state_update
     effects.push(
-      ...this._emitSock('display', socketId, 'map_data', {
-        mapId: this.currentMapId,
-        walls: this.walls,
-        bombSites: this.currentMapData.bombSites,
-        freeCells: this.currentMapData.freeCells
-      }),
+      ...this._emitSock(
+        'display',
+        socketId,
+        'map_data',
+        mapDataForSocket(this.currentMapId, this.currentMapData, this.walls)
+      ),
       ...this._emitSock('display', socketId, 'state_update', this.buildState())
     );
     return effects.flat();
@@ -441,12 +441,13 @@ export class GameEngine {
     this.markDirty();
 
     effects.push(...this._emitNs('display', 'map_chosen', { mapId: chosenId, voteCounts: counts }));
-    effects.push(...this._emitNs('display', 'map_data', {
-      mapId: this.currentMapId,
-      walls: this.walls,
-      bombSites: this.currentMapData.bombSites,
-      freeCells: this.currentMapData.freeCells
-    }));
+    effects.push(
+      ...this._emitNs(
+        'display',
+        'map_data',
+        mapDataForSocket(this.currentMapId, this.currentMapData, this.walls)
+      )
+    );
  
     effects.push({ type: 'schedule', key: 'map_reveal_start_round', delayMs: 2500, action: { type: 'start_round_after_reveal' } });
     return effects;

@@ -8,6 +8,7 @@ import { loadDisplayPreferences } from '../utils/displayPreferences.js';
 import * as AudioManager from '../utils/AudioManager.js';
 import { registerGameSceneSockets } from '../controllers/gameSocketController.js';
 import * as MapLayer from './game/mapLayer.js';
+import * as TiledMapLayer from './game/tiledMapLayer.js';
 import * as Hud from './game/hud.js';
 import * as Effects from './game/effects.js';
 import { gameSceneUpdate } from './game/updateLoop.js';
@@ -35,6 +36,7 @@ export default class GameScene extends Phaser.Scene {
       .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x2a2a1e)
       .setDepth(-13);
 
+    this.tiledMapLayers = [];
     this.rootScale = this.add.container(0, 0);
     const syncViewportScale = () => {
       const sx = this.scale.width / GAME_WIDTH;
@@ -43,6 +45,7 @@ export default class GameScene extends Phaser.Scene {
       if (this.mapBgRect && !this.mapBgRect.destroyed) {
         this.mapBgRect.setScale(sx, sy);
       }
+      TiledMapLayer.syncTiledMapLayersScale(this);
     };
     this.scale.on('resize', syncViewportScale);
     syncViewportScale();
@@ -64,14 +67,25 @@ export default class GameScene extends Phaser.Scene {
 
     this.socket = getOrCreateDisplaySocket(this.registry);
 
-    MapLayer.drawFloorVariants(this, add);
-    MapLayer.drawWalls(this);
-    MapLayer.drawDecorations(this);
-    MapLayer.drawBombZone(this);
-    registerGameSceneSockets(this);
-    Hud.createHUD(this);
-    Effects.registerExplosionAnim(this);
-    MapLayer.createVignette(this);
+    const finishGameSceneSetup = () => {
+      registerGameSceneSockets(this);
+      Hud.createHUD(this);
+      Effects.registerExplosionAnim(this);
+      MapLayer.createVignette(this);
+    };
+
+    if (md0.tiledNativeRender && md0.tiledMapPath) {
+      TiledMapLayer.startTiledMapLoad(this, () => {
+        MapLayer.drawBombZone(this);
+        finishGameSceneSetup();
+      });
+    } else {
+      MapLayer.drawFloorVariants(this, add);
+      MapLayer.drawWalls(this);
+      MapLayer.drawDecorations(this);
+      MapLayer.drawBombZone(this);
+      finishGameSceneSetup();
+    }
   }
 
   update() {

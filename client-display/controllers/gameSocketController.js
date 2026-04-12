@@ -17,11 +17,11 @@ export function registerGameSceneSockets(scene) {
       return;
     }
     scene.registry.set('mapData', data);
-    MapLayer.clearFloorSprites(scene);
-    MapLayer.clearBombSiteSprites(scene);
-    MapLayer.drawFloorVariants(scene);
-    MapLayer.drawWalls(scene);
-    MapLayer.drawBombZone(scene);
+    const add = (obj) => {
+      scene.rootScale.add(obj);
+      return obj;
+    };
+    MapLayer.redrawAllMapVisuals(scene, add);
   });
   s.off('state_update');
   s.on('state_update', (state) => onStateUpdate(scene, state));

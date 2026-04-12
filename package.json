@@ -20,7 +20,8 @@
     "spritesheet": "node scripts/make-spritesheet.js",
     "build": "npm run build:display && npm run build:mobile",
     "test": "node scripts/run-tests.mjs",
-    "test:watch": "node scripts/run-tests.mjs --watch"
+    "test:watch": "node scripts/run-tests.mjs --watch",
+    "tiled-to-ascii": "node scripts/tiled-to-ascii.mjs"
   },
   "dependencies": {
     "cors": "^2.8.6",

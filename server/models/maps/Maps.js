@@ -11,8 +11,9 @@ import { buildAscensionGrid } from './ascensionGridBuilder.js';
 import { buildDustStrikeGrid } from './dustStrikeGridBuilder.js';
 import { buildHarborStrikeGrid } from './harborStrikeGridBuilder.js';
 import { buildUrbanStrikeGrid } from './urbanStrikeGridBuilder.js';
+import { parseTiledMapFile, resolveTiledMapPath } from './tiledMapParser.js';
 
-/** MAP 1 : Dist2 */
+/** Grille ASCII Dist2 (outil / fallback) — la carte jouée est le fichier Tiled `dist2.tmj`. */
 export const dustStrikeGrid = buildDustStrikeGrid();
 
 /** MAP 2 : Ascension */
@@ -31,9 +32,10 @@ const SPAWN_ZONE_RADIUS = 6;
 
 // ─── LISTE MAÎTRE ────────────────────────────────────────────────────────────
 export const MAP_LIST = [
-  { id: 'dist2',     name: 'Dist2',     grid: dustStrikeGrid },
+  /** Rendu natif Tiled + physique dérivée du même .tmj (voir TILED_NATIVE_RENDER_SPEC.md). */
+  { id: 'dist2', name: 'Dist2', tiledFile: 'dist2.tmj' },
   { id: 'ascension', name: 'Ascension', grid: ascensionGrid },
-  { id: 'maven',     name: 'Maven',     grid: urbanStrikeGrid },
+  { id: 'maven', name: 'Maven', grid: urbanStrikeGrid },
   /** Chadigo : zones de spawn par rayon (grille Harbor). */
   { id: 'chadigo', name: 'Chadigo', grid: chadigoGrid },
 ];
@@ -248,5 +250,32 @@ export function getMapData(mapId) {
   if (!entry) {
     throw new Error(`[Maps] mapId inconnu : ${String(mapId)} (attendu un id de MAP_LIST).`);
   }
+  if (entry.tiledFile) {
+    const abs = resolveTiledMapPath(entry.tiledFile);
+    return parseTiledMapFile(abs, {
+      mapId,
+      tiledMapPath: `/maps/tiled/tilesets/${entry.tiledFile}`,
+    });
+  }
+  if (!entry.grid) {
+    throw new Error(`[Maps] Carte "${entry.id}" : ni tiledFile ni grille ASCII.`);
+  }
   return parseGrid(entry.grid, { spawnFromMarkersOnly: entry.spawnFromMarkersOnly === true });
+}
+
+/**
+ * Payload `map_data` Socket.io (display) — inclut les champs Tiled si actifs.
+ */
+export function mapDataForSocket(mapId, mapData, walls) {
+  const o = {
+    mapId,
+    walls,
+    bombSites: mapData.bombSites,
+    freeCells: mapData.freeCells,
+  };
+  if (mapData.tiledNativeRender && mapData.tiledMapPath) {
+    o.tiledNativeRender = true;
+    o.tiledMapPath = mapData.tiledMapPath;
+  }
+  return o;
 }
