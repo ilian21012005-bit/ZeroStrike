@@ -32,8 +32,17 @@ const SPAWN_ZONE_RADIUS = 6;
 
 // ─── LISTE MAÎTRE ────────────────────────────────────────────────────────────
 export const MAP_LIST = [
-  /** Rendu natif Tiled + physique dérivée du même .tmj (voir TILED_NATIVE_RENDER_SPEC.md). */
-  { id: 'dist2', name: 'Dist2', tiledFile: 'dist2.tmj' },
+  /**
+   * Carte Dist2 : parse `dist2.tmj` par défaut (`tiledDebugGrid` côté display).
+   * Repli ASCII : même `dustStrikeGrid` que l’ancien builder si le .tmj échoue, ou si
+   * `process.env.ZS_USE_ASCII_MAP === 'dist2'`.
+   */
+  {
+    id: 'dist2',
+    name: 'Dist2',
+    tiledFile: 'dist2.tmj',
+    asciiFallbackGrid: dustStrikeGrid,
+  },
   { id: 'ascension', name: 'Ascension', grid: ascensionGrid },
   { id: 'maven', name: 'Maven', grid: urbanStrikeGrid },
   /** Chadigo : zones de spawn par rayon (grille Harbor). */
@@ -251,11 +260,33 @@ export function getMapData(mapId) {
     throw new Error(`[Maps] mapId inconnu : ${String(mapId)} (attendu un id de MAP_LIST).`);
   }
   if (entry.tiledFile) {
+    const forceAscii =
+      entry.asciiFallbackGrid &&
+      typeof process !== 'undefined' &&
+      process.env &&
+      process.env.ZS_USE_ASCII_MAP === entry.id;
+    if (forceAscii) {
+      console.warn(
+        `[Maps] Carte "${entry.id}" : ZS_USE_ASCII_MAP=${entry.id} — parse grille ASCII (pas le .tmj).`
+      );
+      return parseGrid(entry.asciiFallbackGrid, {
+        spawnFromMarkersOnly: entry.spawnFromMarkersOnly === true,
+      });
+    }
     const abs = resolveTiledMapPath(entry.tiledFile);
-    return parseTiledMapFile(abs, {
-      mapId,
-      tiledMapPath: `/maps/tiled/tilesets/${entry.tiledFile}`,
-    });
+    try {
+      return parseTiledMapFile(abs, { mapId });
+    } catch (err) {
+      if (entry.asciiFallbackGrid) {
+        console.warn(
+          `[Maps] Parse Tiled "${entry.tiledFile}" échoué, repli ASCII : ${err?.message || err}`
+        );
+        return parseGrid(entry.asciiFallbackGrid, {
+          spawnFromMarkersOnly: entry.spawnFromMarkersOnly === true,
+        });
+      }
+      throw err;
+    }
   }
   if (!entry.grid) {
     throw new Error(`[Maps] Carte "${entry.id}" : ni tiledFile ni grille ASCII.`);
@@ -264,7 +295,7 @@ export function getMapData(mapId) {
 }
 
 /**
- * Payload `map_data` Socket.io (display) — inclut les champs Tiled si actifs.
+ * Payload `map_data` Socket.io (display) — grille couleur Tiled si carte .tmj.
  */
 export function mapDataForSocket(mapId, mapData, walls) {
   const o = {
@@ -273,9 +304,8 @@ export function mapDataForSocket(mapId, mapData, walls) {
     bombSites: mapData.bombSites,
     freeCells: mapData.freeCells,
   };
-  if (mapData.tiledNativeRender && mapData.tiledMapPath) {
-    o.tiledNativeRender = true;
-    o.tiledMapPath = mapData.tiledMapPath;
+  if (mapData.tiledDebugGrid) {
+    o.tiledDebugGrid = mapData.tiledDebugGrid;
   }
   return o;
 }

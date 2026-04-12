@@ -7,7 +7,19 @@
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { UITheme } from '../../config/uiTheme.js';
-import * as TiledMapLayer from './tiledMapLayer.js';
+
+/** Aligné sur server/models/maps/tiledMapParser.js (TILED_DEBUG_CELL_*). */
+const TILED_DEBUG_PALETTE = {
+  0: 0x1e1e18,
+  1: 0x3a4d32,
+  2: 0x4a3d58,
+  3: 0x1e4a6e,
+  4: 0x6e3a1e,
+  5: 0x6e6e1a,
+  6: 0x8a5a12,
+  7: 0x6e2a6e,
+  8: 0x2c2c28,
+};
 
 /** Préfixe unique des tuiles chargées dans BootScene (plus de packs dupliqués par mapId). */
 const TILE_TEXTURE_PREFIX = 'dg';
@@ -51,6 +63,54 @@ export function clearBombSiteSprites(scene) {
     if (o && !o.destroyed && typeof o.destroy === 'function') o.destroy();
   }
   scene.bombSiteSprites = [];
+}
+
+export function clearTiledDebugGridSprites(scene) {
+  if (!scene.tiledDebugGridSprites?.length) return;
+  for (const o of scene.tiledDebugGridSprites) {
+    if (o && !o.destroyed && typeof o.destroy === 'function') o.destroy();
+  }
+  scene.tiledDebugGridSprites = [];
+}
+
+/**
+ * Aperçu fidèle aux calques Tiled (sans textures) : une couleur par type de case.
+ * @param {Phaser.Scene} scene
+ * @param {(obj: Phaser.GameObjects.GameObject) => Phaser.GameObjects.GameObject} addFn
+ */
+export function drawTiledDebugGrid(scene, addFn) {
+  const mapData = scene.registry.get('mapData');
+  const td = mapData?.tiledDebugGrid;
+  if (!td?.cells || !Number.isFinite(td.width) || !Number.isFinite(td.height)) {
+    throw new Error('[mapLayer] tiledDebugGrid invalide (map_data).');
+  }
+  const W = td.width;
+  const H = td.height;
+  const wantLen = W * H;
+  if (td.cells.length !== wantLen) {
+    throw new Error(`[mapLayer] tiledDebugGrid.cells longueur ${td.cells.length}, attendu ${wantLen}.`);
+  }
+
+  const add = addFn || ((obj) => { scene.rootScale.add(obj); return obj; });
+  const cw = inferMapCellSize(mapData);
+  const ref = mapData.walls?.find((w) => w && w.kind !== 'obstacle') ?? mapData.walls?.[0];
+  const ch = ref?.height ?? cw;
+
+  clearTiledDebugGridSprites(scene);
+  if (!scene.tiledDebugGridSprites) scene.tiledDebugGridSprites = [];
+
+  for (let row = 0; row < H; row++) {
+    for (let col = 0; col < W; col++) {
+      const code = td.cells.charCodeAt(row * W + col) - 48;
+      const fill = TILED_DEBUG_PALETTE[code] ?? 0xff00ff;
+      const x = col * cw + cw / 2;
+      const y = row * ch + ch / 2;
+      const r = add(
+        scene.add.rectangle(x, y, cw, ch, fill, 0.92).setStrokeStyle(1, 0x000000, 0.15).setDepth(-10)
+      );
+      scene.tiledDebugGridSprites.push(r);
+    }
+  }
 }
 
 export function drawFloorVariants(scene, addFn) {
@@ -234,20 +294,19 @@ export function drawDecorations(scene) {
 export function redrawAllMapVisuals(scene, add, onDone) {
   clearFloorSprites(scene);
   clearBombSiteSprites(scene);
+  clearTiledDebugGridSprites(scene);
   if (scene.walls?.length) {
     for (const o of scene.walls) {
       if (o && !o.destroyed && typeof o.destroy === 'function') o.destroy();
     }
   }
   scene.walls = [];
-  TiledMapLayer.clearTiledMap(scene);
 
   const md = scene.registry.get('mapData');
-  if (md?.tiledNativeRender && md?.tiledMapPath) {
-    TiledMapLayer.startTiledMapLoad(scene, () => {
-      drawBombZone(scene);
-      onDone?.();
-    });
+  if (md?.tiledDebugGrid?.cells) {
+    drawTiledDebugGrid(scene, add);
+    drawBombZone(scene);
+    onDone?.();
     return;
   }
   drawFloorVariants(scene, add);

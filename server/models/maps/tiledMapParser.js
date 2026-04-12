@@ -1,7 +1,17 @@
 /**
  * Parse une carte Tiled JSON (.tmj) → même forme que parseGrid() pour le moteur.
- * Spécification : docs/maps/TILED_NATIVE_RENDER_SPEC.md
+ * Grille debug display (`tiledDebugGrid`) : codes par case (TILED_DEBUG_CELL_*).
  */
+/** Codes envoyés au display (chaîne de caractères '0'–'8', un caractère par case). */
+export const TILED_DEBUG_CELL_EMPTY = 0;
+export const TILED_DEBUG_CELL_GROUND = 1;
+export const TILED_DEBUG_CELL_DECOR = 2;
+export const TILED_DEBUG_CELL_SPAWN_DEF = 3;
+export const TILED_DEBUG_CELL_SPAWN_ATT = 4;
+export const TILED_DEBUG_CELL_BOMBE_A = 5;
+export const TILED_DEBUG_CELL_BOMBE_B = 6;
+export const TILED_DEBUG_CELL_BOMBE_C = 7;
+export const TILED_DEBUG_CELL_WALL = 8;
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -75,6 +85,44 @@ function cellCentersWorld(cells, tw, th) {
 /**
  * @param {boolean[][]} isWall
  */
+/**
+ * Grille 80×45 : priorité d’affichage mur > bombes > spawns > décor > sol > vide.
+ * @param {object} map
+ * @param {boolean[][]} isWall
+ * @param {number} w
+ * @param {number} h
+ * @returns {string} longueur w*h
+ */
+function buildTiledDebugGridString(map, isWall, w, h) {
+  const ground = getTileLayerData(map, 'ground');
+  const decor = getTileLayerData(map, 'decor');
+  const spawnDef = getTileLayerData(map, 'spawnDefense');
+  const spawnAtt = getTileLayerData(map, 'spawnAttaque');
+  const bombeA = getTileLayerData(map, 'bombeA');
+  const bombeB = getTileLayerData(map, 'bombeB');
+  const bombeC = getTileLayerData(map, 'bombeC');
+
+  const at = (info, col, row) =>
+    info && cellHasTile(info.data[row * w + col]);
+
+  let s = '';
+  for (let row = 0; row < h; row++) {
+    for (let col = 0; col < w; col++) {
+      let code = TILED_DEBUG_CELL_EMPTY;
+      if (at(ground, col, row)) code = TILED_DEBUG_CELL_GROUND;
+      if (at(decor, col, row)) code = TILED_DEBUG_CELL_DECOR;
+      if (at(spawnDef, col, row)) code = TILED_DEBUG_CELL_SPAWN_DEF;
+      if (at(spawnAtt, col, row)) code = TILED_DEBUG_CELL_SPAWN_ATT;
+      if (at(bombeA, col, row)) code = TILED_DEBUG_CELL_BOMBE_A;
+      if (at(bombeB, col, row)) code = TILED_DEBUG_CELL_BOMBE_B;
+      if (at(bombeC, col, row)) code = TILED_DEBUG_CELL_BOMBE_C;
+      if (isWall[row][col]) code = TILED_DEBUG_CELL_WALL;
+      s += String(code);
+    }
+  }
+  return s;
+}
+
 function wallSpriteRotationDeg(isWall, row, col, R, C) {
   const neighborIsWall = (rr, cc) =>
     rr >= 0 && rr < R && cc >= 0 && cc < C && isWall[rr][cc];
@@ -219,6 +267,12 @@ export function parseTiledMapJson(map) {
   const spawnCT = spawnCTPoints[0];
   const spawnT = spawnTPoints[0];
 
+  const tiledDebugGrid = {
+    width: GRID_COLS,
+    height: GRID_ROWS,
+    cells: buildTiledDebugGridString(map, isWall, GRID_COLS, GRID_ROWS),
+  };
+
   return {
     width: 1920,
     height: 1080,
@@ -228,7 +282,8 @@ export function parseTiledMapJson(map) {
     spawnT,
     spawnCTPoints,
     spawnTPoints,
-    freeCells
+    freeCells,
+    tiledDebugGrid,
   };
 }
 
@@ -236,7 +291,6 @@ export function parseTiledMapJson(map) {
  * @param {string} absolutePath — chemin absolu vers le .tmj
  * @param {object} [options]
  * @param {string} [options.mapId]
- * @param {string} [options.tiledMapPath] — URL publique (ex. /maps/tiled/tilesets/dist2.tmj)
  */
 export function parseTiledMapFile(absolutePath, options = {}) {
   const raw = readFileSync(absolutePath, 'utf8');
@@ -245,8 +299,6 @@ export function parseTiledMapFile(absolutePath, options = {}) {
   return {
     ...base,
     mapId: options.mapId,
-    tiledNativeRender: true,
-    tiledMapPath: options.tiledMapPath ?? null
   };
 }
 

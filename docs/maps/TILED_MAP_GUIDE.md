@@ -6,6 +6,8 @@
 
 > **Note** : le gameplay utilise des grilles ASCII (`server/models/maps/`). Conversion depuis export JSON : [`scripts/tiled-to-ascii.mjs`](../../scripts/tiled-to-ascii.mjs). Tileset : `vendor/kenney/kenney_scribble-dungeons/`.
 
+> **Affichage display (cartes `.tmj`)** : la **source de vérité** est le fichier Tiled parsé par le serveur (`server/models/maps/tiledMapParser.js`). Le client ne charge plus les PNG des tilesets : il reçoit une grille `tiledDebugGrid` (80×45 codes par case) dans `map_data` et dessine des **rectangles colorés** par calque (`ground`, `walls`, `decor`, bombes, spawns) pour valider que la carte jouée correspond à ton édition Tiled. Un rendu « vraies textures » pourra être réactivé plus tard si besoin.
+
 > Style cible (référence visuelle) : **Dead Ops Arcade (BO2)** — pierre sombre, murs épais, couloirs tactiques  
 > Tileset disponible : `kenney_scribble-dungeons` (154 tuiles 64×64px dans le pack ; en 80×45 tu peux utiliser la même feuille en l’important avec une grille 24×24 dans Tiled si tu redécoupes, ou garder 64×64 pour l’édition puis exporter — l’important est la **grille 80×45** côté logique)
 

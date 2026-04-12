@@ -125,7 +125,7 @@ La **CI GitHub Actions** (`.github/workflows/ci.yml`) exécute `npm test` puis `
 | [MAINTENANCE.md](MAINTENANCE.md) | Config, logs, observabilité, tuning gameplay, flux des presets |
 | [AUDIT_TECHNIQUE.md](AUDIT_TECHNIQUE.md) | Revue sécurité / réseau (point de vue durcissement) |
 | [docs/maps/TILED_DELIVERY_CDC.md](docs/maps/TILED_DELIVERY_CDC.md) | Livraison cartes Tiled (80×45), gabarit d'archive, intégration ASCII |
-| [docs/maps/TILED_NATIVE_RENDER_SPEC.md](docs/maps/TILED_NATIVE_RENDER_SPEC.md) | Rendu Phaser = export Tiled, collision serveur depuis le même `.tmj` |
+| [docs/maps/TILED_NATIVE_RENDER_SPEC.md](docs/maps/TILED_NATIVE_RENDER_SPEC.md) | Carte `.tmj` : parse serveur + grille couleur `tiledDebugGrid` sur le display (sans PNG tileset) |
 | [.env.example](.env.example) | Variables d’environnement optionnelles |
 
 ---

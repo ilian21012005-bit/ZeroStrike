@@ -114,7 +114,7 @@ export default class LobbyScene extends Phaser.Scene {
     const dp = loadDisplayPreferences();
     AudioManager.setMasterVolume(dp.masterVolume);
 
-    this.connectSocket(width, height);
+    /* UI d’abord : un state_update Socket peut arriver tout de suite ; sinon updatePlayerList() lit des refs null. */
     this.showLobbyReturnReasonIfAny(width);
     this.drawBackground(width, height);
     this.drawVignette(width, height);
@@ -123,11 +123,13 @@ export default class LobbyScene extends Phaser.Scene {
     this.drawPlayerList(width, height);
     this.drawMapVoteBlocks(width, height);
     this.drawMobileUrl(width, height);
+    this.connectSocket(width, height);
     this.updatePlayerList();
 
     this._onLobbyResize = (gameSize) => {
-      const w = gameSize?.width ?? this.cameras.main.width;
-      const h = gameSize?.height ?? this.cameras.main.height;
+      const cam = this.cameras?.main;
+      const w = gameSize?.width ?? cam?.width ?? this.scale.width;
+      const h = gameSize?.height ?? cam?.height ?? this.scale.height;
       this._resizeLobbyBackground(w, h);
     };
     this.scale.off('resize', this._onLobbyResize);
@@ -145,12 +147,13 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   _resizeLobbyBackground(width, height) {
+    if (!this.cameras?.main) return;
     if (this._vignetteGfx) {
       this._vignetteGfx.clear();
       this._vignetteGfx.fillStyle(0x000000, 0.5);
       this._vignetteGfx.fillRect(0, 0, width, height);
     }
-    if (this._vignetteTint) {
+    if (this._vignetteTint && !this._vignetteTint.destroyed && this._vignetteTint.scene) {
       this._vignetteTint.setPosition(width / 2, height / 2);
       this._vignetteTint.setSize(width + 200, height + 200);
     }
@@ -194,8 +197,8 @@ export default class LobbyScene extends Phaser.Scene {
         if (this._lobbySettingsRefresh) this._lobbySettingsRefresh();
       }
       if (state.roundState === 'LOBBY' && state.roomCode) {
-        const { width: cw, height: ch } = this.cameras.main;
-        this.syncLobbyRoomJoin(state.roomCode, cw, ch);
+        const cam = this.cameras?.main;
+        if (cam) this.syncLobbyRoomJoin(state.roomCode, cam.width, cam.height);
       }
       if (this.playerListTitle) this.updatePlayerList();
       if (this.mapBlocks.length) this.updateMapVoteCounts(state.voteCounts || {});
@@ -235,7 +238,9 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   refreshLobbyCommentFeed() {
-    const { width, height } = this.cameras.main;
+    const cam = this.cameras?.main;
+    if (!cam) return;
+    const { width, height } = cam;
     if (!this._lobbyCommentLineObjs.length) {
       for (let i = 0; i < 5; i++) {
         const line = this.add.text(width - 14, height - 20 - i * 22, '', {
@@ -300,7 +305,9 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   showStartDenied(msg) {
-    const { width } = this.cameras.main;
+    const cam = this.cameras?.main;
+    if (!cam) return;
+    const { width } = cam;
     if (!this.startDeniedText) {
       this.startDeniedText = this.add.text(width / 2, 112, '', {
         fontSize: '20px',
@@ -952,6 +959,9 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   updatePlayerList() {
+    if (!this.playerListTitle || !this.playerListPanelBg || this.playerListPanelBg.destroyed) return;
+    if (!this.playerListContainer || this.playerListContainer.destroyed) return;
+
     const state = this.lobbyState;
     const players = state.players || [];
  
@@ -1089,7 +1099,9 @@ export default class LobbyScene extends Phaser.Scene {
       this.playerActionOverlay = null;
     }
 
-    const { width } = this.cameras.main;
+    const cam = this.cameras?.main;
+    if (!cam) return;
+    const { width } = cam;
     const container = this.add.container(width - 260, 190).setDepth(95);
     const bg = this.add.rectangle(0, 0, 320, 160, 0x000000, 0.92).setStrokeStyle(2, BO2.orangeHex, 1);
     container.add(bg);

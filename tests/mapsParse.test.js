@@ -15,8 +15,7 @@ describe('Maps — grilles générées (80×45)', () => {
     it(`${m.id}: dimensions, sites A/B, zones de spawn`, () => {
       if (m.tiledFile) {
         const d = getMapData(m.id);
-        assert.ok(d.tiledNativeRender);
-        assert.ok(d.tiledMapPath?.includes(m.tiledFile));
+        assert.ok(d.tiledDebugGrid?.cells?.length === 80 * 45);
         assert.equal(d.bombSites.length, 2);
         const siteIds = [...d.bombSites.map((b) => b.id)].sort().join('');
         assert.equal(siteIds, 'AB');
