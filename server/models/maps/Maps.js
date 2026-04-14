@@ -43,10 +43,24 @@ export const MAP_LIST = [
     tiledFile: 'dist2.tmj',
     asciiFallbackGrid: dustStrikeGrid,
   },
-  { id: 'ascension', name: 'Ascension', grid: ascensionGrid },
-  { id: 'maven', name: 'Maven', grid: urbanStrikeGrid },
-  /** Chadigo : zones de spawn par rayon (grille Harbor). */
-  { id: 'chadigo', name: 'Chadigo', grid: chadigoGrid },
+  {
+    id: 'ascension',
+    name: 'Ascension',
+    tiledFile: 'ascension.tmj',
+    asciiFallbackGrid: ascensionGrid,
+  },
+  {
+    id: 'maven',
+    name: 'Maven',
+    tiledFile: 'maven.tmj',
+    asciiFallbackGrid: urbanStrikeGrid,
+  },
+  {
+    id: 'chadigo',
+    name: 'Chadigo',
+    tiledFile: 'chadigo.tmj',
+    asciiFallbackGrid: chadigoGrid,
+  },
 ];
 
 /**
