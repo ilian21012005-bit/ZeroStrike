@@ -317,6 +317,9 @@ export function redrawAllMapVisuals(scene, add, onDone) {
 }
 
 export function drawBombZone(scene) {
+  // Option A : masquer complètement l’overlay visuel des sites A/B sur le display.
+  // Les zones de plant/défuse restent gérées côté serveur via les calques Tiled bombeA/bombeB.
+  return;
   const add = (obj) => { scene.rootScale.add(obj); return obj; };
   const mapData = scene.registry.get('mapData');
   const bombSites = mapData?.bombSites;

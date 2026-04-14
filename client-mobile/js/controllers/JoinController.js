@@ -12,6 +12,9 @@ const nameInput   = document.getElementById('name-input');
 const joinBtn     = document.getElementById('join-btn');
 const joinStatusEl = document.getElementById('join-status');
 const roomCodeInput = document.getElementById('room-code-input');
+const avatarInput = document.getElementById('avatar-input');
+const avatarPreview = document.getElementById('avatar-preview');
+const avatarClearBtn = document.getElementById('avatar-clear-btn');
 
 const JOIN_CONNECT_TIMEOUT_MS = 22000;
 const REJOIN_TIMEOUT_MS       = 10000;
@@ -103,7 +106,7 @@ function attemptAutoRejoin(savedSession) {
 
   function onSessionConfirmed({ sessionId }) {
     // Toujours LOBBY ici : l’équipe réelle vient du 1er ui_update (initGameController).
-    saveSession(sessionId, savedSession.name, 'LOBBY');
+    saveSession(sessionId, savedSession.name, 'LOBBY', savedSession.avatarDataUrl ?? null);
   }
 
   function onUiUpdate(data) {
@@ -150,7 +153,100 @@ function attemptAutoRejoin(savedSession) {
   /* Un seul emit (évite le throttle 500 ms serveur si double join_game) */
   emitJoinWhenReady(socket, {
     name:      savedSession.name,
-    sessionId: savedSession.sessionId
+    sessionId: savedSession.sessionId,
+    avatarDataUrl: savedSession.avatarDataUrl ?? null
+  });
+}
+
+function setAvatarPreview(dataUrl) {
+  if (!avatarPreview) return;
+  if (!dataUrl) {
+    avatarPreview.style.backgroundImage = '';
+    avatarPreview.classList.remove('has-avatar');
+    avatarClearBtn?.classList.add('hidden');
+    return;
+  }
+  avatarPreview.style.backgroundImage = `url("${dataUrl}")`;
+  avatarPreview.classList.add('has-avatar');
+  avatarClearBtn?.classList.remove('hidden');
+}
+
+async function fileToAvatarDataUrl(file, size = 96) {
+  if (!file) return null;
+  if (!file.type?.startsWith('image/')) return null;
+
+  const srcUrl = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = srcUrl;
+    await new Promise((res, rej) => {
+      img.onload = () => res();
+      img.onerror = () => rej(new Error('image_load_failed'));
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return null;
+
+    const sw = img.naturalWidth || img.width;
+    const sh = img.naturalHeight || img.height;
+    const s = Math.min(sw, sh);
+    const sx = Math.max(0, Math.floor((sw - s) / 2));
+    const sy = Math.max(0, Math.floor((sh - s) / 2));
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
+
+    return canvas.toDataURL('image/jpeg', 0.86);
+  } catch {
+    return null;
+  } finally {
+    try { URL.revokeObjectURL(srcUrl); } catch { /* ignore */ }
+  }
+}
+
+function getTmpAvatarDataUrl() {
+  try {
+    const raw = localStorage.getItem('zs_avatar_tmp');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.avatarDataUrl === 'string' ? parsed.avatarDataUrl : null;
+  } catch {
+    return null;
+  }
+}
+
+function setTmpAvatarDataUrl(avatarDataUrl) {
+  try {
+    if (!avatarDataUrl) localStorage.removeItem('zs_avatar_tmp');
+    else localStorage.setItem('zs_avatar_tmp', JSON.stringify({ avatarDataUrl }));
+  } catch {
+    // ignore
+  }
+}
+
+function setupAvatarField() {
+  const saved = getStoredSession();
+  const initial = saved?.avatarDataUrl ?? getTmpAvatarDataUrl();
+  if (initial) setAvatarPreview(initial);
+
+  avatarInput?.addEventListener('change', async () => {
+    const file = avatarInput?.files?.[0];
+    const dataUrl = await fileToAvatarDataUrl(file, 96);
+    setAvatarPreview(dataUrl);
+    const st = getStoredSession();
+    if (st?.sessionId) saveSession(st.sessionId, st.name, st.team ?? 'LOBBY', dataUrl);
+    else setTmpAvatarDataUrl(dataUrl);
+  });
+
+  avatarClearBtn?.addEventListener('click', () => {
+    if (avatarInput) avatarInput.value = '';
+    setAvatarPreview(null);
+    const st = getStoredSession();
+    if (st?.sessionId) saveSession(st.sessionId, st.name, st.team ?? 'LOBBY', null);
+    setTmpAvatarDataUrl(null);
   });
 }
 
@@ -199,7 +295,8 @@ function setupJoinButton() {
     }, JOIN_CONNECT_TIMEOUT_MS);
 
     const roomCode = normalizeClientRoomCode(roomCodeInput?.value);
-    emitJoinWhenReady(socket, { name, roomCode });
+    const avatarDataUrl = getStoredSession()?.avatarDataUrl ?? getTmpAvatarDataUrl();
+    emitJoinWhenReady(socket, { name, roomCode, avatarDataUrl });
 
     socket.once('connect_error', () => {
       if (joinStatusEl) joinStatusEl.textContent = 'Impossible de joindre le serveur (réseau / pare-feu).';
@@ -207,7 +304,9 @@ function setupJoinButton() {
     });
 
     socket.once('session_confirmed', ({ sessionId }) => {
-      saveSession(sessionId, name, 'LOBBY');
+      const avatarDataUrl = getTmpAvatarDataUrl();
+      saveSession(sessionId, name, 'LOBBY', avatarDataUrl);
+      setTmpAvatarDataUrl(null);
     });
 
     socket.once('ui_update', (data) => {
@@ -234,6 +333,7 @@ export function initJoinController() {
   }
 
   setupJoinButton();
+  setupAvatarField();
 
   // Reset robuste du formulaire quand on revient depuis une session terminée (kicked, display_left, etc.)
   // GameController déclenche cet event.

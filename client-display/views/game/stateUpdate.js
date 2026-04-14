@@ -3,7 +3,7 @@
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { charSlot } from './helpers.js';
-import { getPhaseLabel } from './hud.js';
+import { getPhaseLabel, updateTopBarAvatars } from './hud.js';
 import { formatGameModeHudLine } from '../../../shared/gamePresets.js';
 import { isReduceFx } from './reduceFx.js';
 import { UITheme } from '../../config/uiTheme.js';
@@ -91,7 +91,14 @@ export function onStateUpdate(scene, state) {
   }
   const showTimer = state.roundState === 'ACTION_PHASE';
   scene.timerText.setVisible(showTimer);
-  if (showTimer) scene.timerText.setText(`${state.roundTime}s`);
+  if (showTimer) {
+    const t = Math.max(0, Math.ceil(state.roundTime ?? 0));
+    const m = Math.floor(t / 60);
+    const s = t % 60;
+    scene.timerText.setText(`${m}:${String(s).padStart(2, '0')}`);
+  }
+
+  updateTopBarAvatars(scene, state.players);
 
   for (const p of state.players) {
     let entry = scene.players.get(p.id);

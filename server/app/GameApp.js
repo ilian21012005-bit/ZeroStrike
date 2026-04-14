@@ -54,6 +54,23 @@ export class GameApp {
     if (counts.display > 0) {
       this.socketPort.emitNamespace('display', 'state_update', fullState);
     }
+    // HUD léger pour mobiles (timer/score/avatars) — utile en partie (hors lobby).
+    // On évite d'envoyer le fullState à tous les mobiles (plus lourd).
+    this.socketPort.emitNamespace('mobile', 'hud_state', {
+      roundState: fullState.roundState,
+      phaseTime: fullState.phaseTime,
+      roundTime: fullState.roundTime,
+      scores: fullState.scores,
+      players: Array.isArray(fullState.players)
+        ? fullState.players.map((p) => ({
+          id: p.id,
+          team: p.team,
+          isDead: p.isDead,
+          name: p.name,
+          avatar: p.avatar || null,
+        }))
+        : [],
+    });
     if (fullState.roundState === 'LOBBY') {
       const lobbyPayload = {
         roundState: fullState.roundState,

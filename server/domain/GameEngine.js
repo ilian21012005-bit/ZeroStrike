@@ -13,7 +13,9 @@ import { getWeapon, WEAPONS } from '../models/Weapon.js';
 import { getHero } from '../models/Heroes.js';
 import {
   ROUND_DURATION, BUY_PHASE_DURATION, ROUND_END_DURATION,
-  BOMB_TIMER, DEFUSE_RADIUS, MONEY_WIN, MONEY_LOSS, MONEY_KILL, ROUNDS_TO_WIN,
+  BOMB_TIMER, DEFUSE_RADIUS, BOMB_PLANT_DURATION_MS, BOMB_DEFUSE_DURATION_MS,
+  POWERUP_SPAWN_INTERVAL_SEC, POWERUP_MAX_SIMULTANEOUS, POWERUP_MAP_LIFE_SEC, POWERUP_EFFECT_DURATION_SEC,
+  MONEY_WIN, MONEY_LOSS, MONEY_KILL, ROUNDS_TO_WIN,
   PLAYER_MAX_HEALTH, TOJI_SPEED_MULT, TOJI_BURST_SPEED_MULT, ICHIGO_BANKAI_SPEED_MULT,
   DM_KILL_LIMIT_DEFAULT,
   MAP_LOBBY_VOTE_DISPLAY_SEC,
@@ -50,10 +52,10 @@ export class GameEngine {
     this.powerUps = []; // { id, x, y, type, effectDurationSec, mapLifeSec, spawnedAt }
     this._nextPowerUpId = 0;
     this._powerUpTimerSec = 0;
-    this._powerUpSpawnIntervalSec = 15;
-    this._powerUpMaxSimultaneous = 4;
-    this._powerUpMapLifeSec = 30;
-    this._powerUpEffectDurationSec = 10;
+    this._powerUpSpawnIntervalSec = POWERUP_SPAWN_INTERVAL_SEC;
+    this._powerUpMaxSimultaneous = POWERUP_MAX_SIMULTANEOUS;
+    this._powerUpMapLifeSec = POWERUP_MAP_LIFE_SEC;
+    this._powerUpEffectDurationSec = POWERUP_EFFECT_DURATION_SEC;
     this.roundState = RoundState.LOBBY;
     this.phaseTime = 0;
     this.roundTime = ROUND_DURATION;
@@ -489,7 +491,7 @@ export class GameEngine {
   onPlayerJoin(payload) {
     const socketId = payload?.socketId;
     const socketEmit = [];
-    const { name, team, sessionId, roomCode: clientRoomCode } = payload || {};
+    const { name, team, sessionId, roomCode: clientRoomCode, avatarDataUrl } = payload || {};
     const rawSessionId = typeof sessionId === 'string' ? sessionId.slice(0, 64) : null;
     const savedSession = rawSessionId ? this._sessions.get(rawSessionId) : null;
     const isRejoin = !!savedSession && savedSession.expiresAt > this.now();
@@ -526,6 +528,19 @@ export class GameEngine {
       return socketEmit;
     }
  
+    const validateAvatarDataUrl = (raw) => {
+      if (raw == null || raw === '') return null;
+      if (typeof raw !== 'string') return null;
+      // data:image/(png|jpeg|webp);base64,...
+      if (!raw.startsWith('data:image/')) return null;
+      const m = raw.match(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/);
+      if (!m) return null;
+      // Limite de taille (approx) : on borne le payload total.
+      // 80KB de string => ~60KB binaire. Suffisant pour un 96×96 compressé.
+      if (raw.length > 80_000) return null;
+      return raw;
+    };
+
     player.sessionId = isRejoin ? savedSession.sessionId : randomUUID();
     if (socketId) socketEmit.push(...this._emitSock('mobile', socketId, 'session_confirmed', { sessionId: player.sessionId }));
  
@@ -538,6 +553,13 @@ export class GameEngine {
       const w = getWeapon(player.currentWeapon);
       player.ammo = w.magSize;
       player.ammoReserve = w.reserveMax;
+    }
+
+    // Avatar (optionnel): restauré au rejoin, sinon validation du payload client.
+    if (isRejoin) {
+      player.avatar = savedSession.avatar || null;
+    } else {
+      player.avatar = validateAvatarDataUrl(avatarDataUrl);
     }
  
     this._repositionPlayerForMap(player, this.currentMapData);
@@ -582,6 +604,7 @@ export class GameEngine {
         team: leavingPlayer.team,
         money: leavingPlayer.money,
         currentWeapon: leavingPlayer.currentWeapon,
+        avatar: leavingPlayer.avatar || null,
         expiresAt: now + 30 * 60 * 1000
       });
     }
@@ -737,9 +760,18 @@ export class GameEngine {
  
     const effects = [];
     const weapon = getWeapon(player.currentWeapon);
+
+    const cancelBombInteract = (reason) => {
+      if (!player.bombInteract) return;
+      player.bombInteract = null;
+      player._bombInteractLastEmitAt = 0;
+      effects.push(...this._emitSock('mobile', socketId, 'bomb_action', { state: 'cancel', reason }));
+    };
  
     switch (type) {
       case 'SHOOT': {
+        // Pas de tir pendant une pose/défuse : annuler l'interaction.
+        cancelBombInteract('shoot');
         if (player.silencedUntil > now) break;
         if (now - (player.lastShotAt || 0) < weapon.fireCooldownMs) break;
         player.lastShotAt = now;
@@ -790,6 +822,8 @@ export class GameEngine {
         break;
       }
       case 'RELOAD': {
+        // Reload annule aussi une interaction bombe.
+        cancelBombInteract('reload');
         if (player.ammoReserve > 0 && player.ammo < weapon.magSize) {
           const need = weapon.magSize - player.ammo;
           const reload = Math.min(need, player.ammoReserve);
@@ -803,21 +837,21 @@ export class GameEngine {
         break;
       }
       case 'PLANT': {
+        // Démarrer une pose temporisée (si dans une zone bombe Tiled)
         if (player.team === 'ATT' && !this.bomb?.planted) {
           for (const site of this.currentMapData.bombSites) {
             const dx = player.x - site.x;
             const dy = player.y - site.y;
             if (Math.sqrt(dx * dx + dy * dy) < site.radius) {
-              this.bomb = {
-                planted: true,
+              player.bombInteract = {
+                type: 'PLANT',
                 siteId: site.id,
-                x: player.x,
-                y: player.y,
-                timer: this.settings.bombTimer ?? BOMB_TIMER,
-                planterName: player.name
+                startedAt: now,
+                durationMs: BOMB_PLANT_DURATION_MS
               };
-              effects.push(...this._emitSock('mobile', socketId, 'haptic', { duration: 80 }));
-              effects.push(...this._stats('addPlant', player.name));
+              player._bombInteractLastEmitAt = 0;
+              effects.push(...this._emitSock('mobile', socketId, 'bomb_action', { state: 'start', type: 'PLANT', durationMs: BOMB_PLANT_DURATION_MS }));
+              effects.push(...this._emitSock('mobile', socketId, 'haptic', { duration: 40 }));
               this.markDirty();
               break;
             }
@@ -826,11 +860,20 @@ export class GameEngine {
         break;
       }
       case 'DEFUSE': {
+        // Démarrer un défuse temporisé (si proche de la bombe posée)
         if (player.team === 'DEF' && this.bomb?.planted) {
           const dx = player.x - this.bomb.x;
           const dy = player.y - this.bomb.y;
           if (Math.sqrt(dx * dx + dy * dy) < DEFUSE_RADIUS) {
-            effects.push(...this.defuseBomb(player));
+            player.bombInteract = {
+              type: 'DEFUSE',
+              startedAt: now,
+              durationMs: BOMB_DEFUSE_DURATION_MS
+            };
+            player._bombInteractLastEmitAt = 0;
+            effects.push(...this._emitSock('mobile', socketId, 'bomb_action', { state: 'start', type: 'DEFUSE', durationMs: BOMB_DEFUSE_DURATION_MS }));
+            effects.push(...this._emitSock('mobile', socketId, 'haptic', { duration: 40 }));
+            this.markDirty();
           }
         }
         break;
@@ -992,6 +1035,83 @@ export class GameEngine {
  
     const allPlayers = this.playerService.getAll();
     const now = this.now();
+
+    // ── Bombe : pose / défuse temporisés ───────────────────────────────────────
+    for (const p of allPlayers) {
+      if (p.isDead || !p.bombInteract) continue;
+
+      // Annulation si mouvement (joystick) : interaction “hold”.
+      const force = Number(p.lastInputMove?.force ?? 0);
+      if (Number.isFinite(force) && force > 0.05) {
+        p.bombInteract = null;
+        p._bombInteractLastEmitAt = 0;
+        effects.push(...this._emitSock('mobile', p.id, 'bomb_action', { state: 'cancel', reason: 'move' }));
+        continue;
+      }
+
+      const it = p.bombInteract;
+      const elapsed = now - (it.startedAt || now);
+      const progress = Math.max(0, Math.min(1, elapsed / Math.max(1, it.durationMs || 1)));
+
+      // Validité selon type (distance / état de bombe)
+      let valid = true;
+      if (it.type === 'PLANT') {
+        if (p.team !== 'ATT' || this.bomb?.planted) valid = false;
+        const site = this.currentMapData?.bombSites?.find((s) => s.id === it.siteId);
+        if (!site) valid = false;
+        else {
+          const dx = p.x - site.x;
+          const dy = p.y - site.y;
+          if (Math.sqrt(dx * dx + dy * dy) >= site.radius) valid = false;
+        }
+      } else if (it.type === 'DEFUSE') {
+        if (p.team !== 'DEF' || !this.bomb?.planted) valid = false;
+        const dx = p.x - (this.bomb?.x ?? 0);
+        const dy = p.y - (this.bomb?.y ?? 0);
+        if (Math.sqrt(dx * dx + dy * dy) >= DEFUSE_RADIUS) valid = false;
+      } else {
+        valid = false;
+      }
+
+      if (!valid) {
+        p.bombInteract = null;
+        p._bombInteractLastEmitAt = 0;
+        effects.push(...this._emitSock('mobile', p.id, 'bomb_action', { state: 'cancel', reason: 'invalid' }));
+        continue;
+      }
+
+      // Émettre la progression à ~10 Hz pour l'UI mobile.
+      const last = Number(p._bombInteractLastEmitAt || 0);
+      if (!last || now - last >= 100) {
+        p._bombInteractLastEmitAt = now;
+        effects.push(...this._emitSock('mobile', p.id, 'bomb_action', { state: 'progress', type: it.type, progress }));
+      }
+
+      if (progress >= 1) {
+        p.bombInteract = null;
+        p._bombInteractLastEmitAt = 0;
+        effects.push(...this._emitSock('mobile', p.id, 'bomb_action', { state: 'complete', type: it.type }));
+        effects.push(...this._emitSock('mobile', p.id, 'haptic', { pattern: [30, 40, 30] }));
+
+        if (it.type === 'PLANT') {
+          const site = this.currentMapData.bombSites.find((s) => s.id === it.siteId);
+          this.bomb = {
+            planted: true,
+            siteId: site?.id || 'A',
+            x: p.x,
+            y: p.y,
+            timer: this.settings.bombTimer ?? BOMB_TIMER,
+            planterName: p.name
+          };
+          effects.push(...this._stats('addPlant', p.name));
+          this.markDirty();
+        } else if (it.type === 'DEFUSE') {
+          effects.push(...this.defuseBomb(p));
+          this.markDirty();
+        }
+      }
+    }
+
     const sprayDecay = SPRAY_DECAY_PER_SEC_BASE * getGunplayTuning(this.settings.gamePreset || 'FUN').sprayDecay;
     for (const player of allPlayers) {
       if (!player.isDead && (player.sprayAccumRad || 0) > 0) {
@@ -1169,6 +1289,7 @@ export class GameEngine {
       health: p.health ?? p.maxHealth,
       maxHealth: p.maxHealth,
       heroId: p.heroId || null,
+      avatar: p.avatar || null,
       // Lobby: indicateur prêt (pour le display)
       isReady: this.roundState === 'LOBBY' ? this.readyPlayers.has(p.id) : undefined
     }));

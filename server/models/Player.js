@@ -53,6 +53,9 @@ export class Player {
     this.heroPowerUsed  = false; // pouvoir A utilisé ce round
     this.heroPowerBUsed = false; // pouvoir B utilisé ce round
 
+    /** Avatar (optionnel) — data URL validée côté serveur (petite taille). */
+    this.avatar = null;
+
     /** États de contrôle altérés */
     this.frozenUntil   = 0; // gelé (ne peut ni bouger ni tirer)
     this.stunUntil     = 0; // stun (ne peut pas bouger)

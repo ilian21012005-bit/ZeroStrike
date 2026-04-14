@@ -37,6 +37,15 @@
           <label for="name-input">PSEUDO</label>
           <input type="text" id="name-input" placeholder="MAX 12 CARACTÈRES" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
         </div>
+        <div class="join-field">
+          <label for="avatar-input">PHOTO (OPTIONNEL)</label>
+          <div class="join-avatar-row">
+            <div id="avatar-preview" class="join-avatar-preview" aria-hidden="true"></div>
+            <input type="file" id="avatar-input" accept="image/*" class="join-avatar-input">
+            <button type="button" id="avatar-clear-btn" class="join-avatar-clear-btn hidden">Retirer</button>
+          </div>
+          <p class="join-field-hint">Elle sera affichée en haut de l’écran (HUD). Petite image carrée recommandée.</p>
+        </div>
 
         <button id="join-btn">
           <span>REJOINDRE LA PARTIE</span>
@@ -86,6 +95,20 @@
       <div id="joystick-left"></div>
       <div id="joystick-right"></div>
 
+      <!-- Top bar (timer + score + avatars) -->
+      <div id="mobile-topbar" class="mobile-topbar" aria-label="HUD haut">
+        <div id="mobile-topbar-att" class="mobile-topbar-team mobile-topbar-team--att" aria-label="Attaquants"></div>
+        <div class="mobile-topbar-center" aria-label="Timer et score">
+          <div id="mobile-topbar-timer" class="mobile-topbar-timer">0:00</div>
+          <div class="mobile-topbar-scoreline">
+            <span id="mobile-topbar-score-def" class="mobile-topbar-score mobile-topbar-score--def">0</span>
+            <span class="mobile-topbar-sep">–</span>
+            <span id="mobile-topbar-score-att" class="mobile-topbar-score mobile-topbar-score--att">0</span>
+          </div>
+        </div>
+        <div id="mobile-topbar-def" class="mobile-topbar-team mobile-topbar-team--def" aria-label="Défenseurs"></div>
+      </div>
+
       <!-- HUD en jeu -->
       <div id="hud">
         <div class="hud-health">
@@ -116,7 +139,13 @@
       <!-- Boutons d'action -->
       <div id="buttons">
         <button id="btn-shoot" class="action-btn btn-shoot">TIR</button>
-        <button id="action-btn" class="action-btn btn-action">RELOAD</button>
+        <div class="action-progress-wrap" aria-label="Action (pose/défuse/reload)">
+          <svg id="action-progress-ring" class="action-progress-ring hidden" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="action-progress-bg" cx="22" cy="22" r="18"></circle>
+            <circle id="action-progress-fg" class="action-progress-fg" cx="22" cy="22" r="18"></circle>
+          </svg>
+          <button id="action-btn" class="action-btn btn-action">RELOAD</button>
+        </div>
         <button id="hero-power-btn" class="action-btn btn-power hidden">A</button>
         <button id="hero-power-b-btn" class="action-btn btn-power-b hidden">B</button>
       </div>

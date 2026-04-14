@@ -14,10 +14,10 @@ export class PowerUpManager {
     this.displayNamespace = displayNamespace;
     this.powerUps = []; // { id, x, y, type, effectDurationSec, mapLifeSec, spawnedAt }
     this.nextId = 0;
-    this.spawnIntervalSec = 15; // délai entre apparitions (réduit pour plus d'action)
+    this.spawnIntervalSec = 18; // délai entre apparitions
     this.maxSimultaneous = 4;
-    this.mapLifeSec = 30;       // durée d'affichage sur la carte (avant expiration auto)
-    this.effectDurationSec = 10; // durée de l'effet sur le joueur après ramassage
+    this.mapLifeSec = 45;       // durée d'affichage sur la carte (avant expiration auto)
+    this.effectDurationSec = 18; // durée de l'effet sur le joueur après ramassage
     this.timerSec = 0;
     this.setMap(mapData);
   }

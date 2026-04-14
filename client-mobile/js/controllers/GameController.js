@@ -76,10 +76,17 @@ const shopOverlay = document.getElementById('shop-overlay');
 const shopMoneyEl = document.getElementById('shop-money');
 const shopWeaponsEl = document.getElementById('shop-weapons');
 const actionBtn = document.getElementById('action-btn');
+const actionRingEl = document.getElementById('action-progress-ring');
+const actionRingFgEl = document.getElementById('action-progress-fg');
 const heroRosterEl = document.getElementById('hero-roster');
 const heroGridEl = document.getElementById('hero-grid');
 const heroPowerBtn  = document.getElementById('hero-power-btn');
 const heroPowerBBtn = document.getElementById('hero-power-b-btn');
+const topbarTimerEl = document.getElementById('mobile-topbar-timer');
+const topbarScoreDefEl = document.getElementById('mobile-topbar-score-def');
+const topbarScoreAttEl = document.getElementById('mobile-topbar-score-att');
+const topbarAttEl = document.getElementById('mobile-topbar-att');
+const topbarDefEl = document.getElementById('mobile-topbar-def');
 
 let leftStick = null;
 let rightStick = null;
@@ -93,6 +100,76 @@ let _phaseTimerInterval = null;
 let _pingInterval = null;
 let _pingSentAt = 0;
 let _isReady = false;
+
+let _hudStateCache = null;
+
+function _fmtClock(sec) {
+  const t = Math.max(0, Math.ceil(Number(sec) || 0));
+  const m = Math.floor(t / 60);
+  const s = t % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function _setMobileTopbarFromHudState(hs) {
+  if (!hs) return;
+  if (topbarScoreDefEl) topbarScoreDefEl.textContent = String(hs.scores?.DEF ?? 0);
+  if (topbarScoreAttEl) topbarScoreAttEl.textContent = String(hs.scores?.ATT ?? 0);
+  const showActionTimer = hs.roundState === 'ACTION_PHASE';
+  if (topbarTimerEl) topbarTimerEl.textContent = showActionTimer ? _fmtClock(hs.roundTime) : '';
+
+  const players = Array.isArray(hs.players) ? hs.players : [];
+  const att = players.filter(p => p.team === 'ATT').sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, 6);
+  const def = players.filter(p => p.team === 'DEF').sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, 6);
+
+  const render = (rootEl, list) => {
+    if (!rootEl) return;
+    rootEl.innerHTML = '';
+    for (const p of list) {
+      const wrap = document.createElement('div');
+      wrap.className = `mobile-topbar-avatar${p.isDead ? ' is-dead' : ''}`;
+      const img = document.createElement('img');
+      img.alt = '';
+      if (p.avatar) img.src = p.avatar;
+      wrap.appendChild(img);
+      rootEl.appendChild(wrap);
+    }
+  };
+  render(topbarAttEl, att);
+  render(topbarDefEl, def);
+}
+
+let _bombAction = null; // { type, startedAt, durationMs }
+let _bombActionRaf = null;
+
+function _setActionRingProgress(p01) {
+  if (!actionRingEl || !actionRingFgEl) return;
+  const p = Math.max(0, Math.min(1, Number(p01) || 0));
+  const r = 18;
+  const C = 2 * Math.PI * r;
+  actionRingFgEl.style.strokeDasharray = `${Math.round(C * p)} ${Math.round(C)}`;
+}
+
+function _stopBombActionUi() {
+  _bombAction = null;
+  if (_bombActionRaf) { cancelAnimationFrame(_bombActionRaf); _bombActionRaf = null; }
+  if (actionRingEl) actionRingEl.classList.add('hidden');
+  if (actionBtn) actionBtn.classList.remove('is-interacting');
+  _setActionRingProgress(0);
+}
+
+function _startBombActionUi(type, durationMs) {
+  _bombAction = { type, startedAt: performance.now(), durationMs: Math.max(1, Number(durationMs) || 1) };
+  if (actionRingEl) actionRingEl.classList.remove('hidden');
+  if (actionBtn) actionBtn.classList.add('is-interacting');
+  const tick = () => {
+    if (!_bombAction) return;
+    const t = (performance.now() - _bombAction.startedAt) / _bombAction.durationMs;
+    _setActionRingProgress(t);
+    if (t < 1) _bombActionRaf = requestAnimationFrame(tick);
+  };
+  if (_bombActionRaf) cancelAnimationFrame(_bombActionRaf);
+  _bombActionRaf = requestAnimationFrame(tick);
+}
 
 const mobileLobbyEl = document.getElementById('mobile-lobby');
 const mobileLobbySettingsEl = document.getElementById('mobile-lobby-settings');
@@ -484,10 +561,36 @@ function setupSocketListeners(socket) {
     }
   });
 
+  // ── Bombe : pose/défuse temporisés (UI cercle) ──────────────────────────────
+  socket.on('bomb_action', (payload = {}) => {
+    const state = payload?.state;
+    if (state === 'start') {
+      _startBombActionUi(payload?.type, payload?.durationMs);
+      return;
+    }
+    if (state === 'progress') {
+      if (payload?.progress !== undefined) _setActionRingProgress(payload.progress);
+      return;
+    }
+    if (state === 'complete') {
+      _stopBombActionUi();
+      return;
+    }
+    if (state === 'cancel') {
+      _stopBombActionUi();
+    }
+  });
+
+  // HUD global (timer/score/avatars) — envoyé en continu par le serveur (léger).
+  socket.on('hud_state', (hs) => {
+    _hudStateCache = hs || null;
+    _setMobileTopbarFromHudState(_hudStateCache);
+  });
+
   // Mise à jour du sessionId sauvegardé (confirmé par le serveur après rejoin)
   socket.on('session_confirmed', ({ sessionId }) => {
     const saved = getStoredSession();
-    if (saved && sessionId) saveSession(sessionId, saved.name, saved.team ?? 'LOBBY');
+    if (saved && sessionId) saveSession(sessionId, saved.name, saved.team ?? 'LOBBY', saved.avatarDataUrl ?? null);
   });
 
   // Fin de session : display hôte parti ou partie terminée → retour à l'écran de connexion
@@ -513,6 +616,7 @@ function setupSocketListeners(socket) {
     currentWeapon     = 'PISTOL';
     currentContext    = { canPlant: false, canDefuse: false, needReload: false };
     lockedHeroes      = {};
+    _stopBombActionUi();
 
     const msg =
       reason === 'kicked'
@@ -545,7 +649,11 @@ function setupSocketListeners(socket) {
   socket.on('connect', () => {
     const saved = getStoredSession();
     if (!saved?.sessionId) return;
-    socket.emit('join_game', { name: saved.name, sessionId: saved.sessionId });
+    socket.emit('join_game', {
+      name: saved.name,
+      sessionId: saved.sessionId,
+      avatarDataUrl: saved.avatarDataUrl ?? null
+    });
   });
 
   // ── Kill confirmation ────────────────────────────────────────────────────────
@@ -753,7 +861,7 @@ function setupSocketListeners(socket) {
     updateUI(data);
     const st = getStoredSession();
     if (st?.sessionId && (data.team === 'ATT' || data.team === 'DEF')) {
-      saveSession(st.sessionId, st.name, data.team);
+      saveSession(st.sessionId, st.name, data.team, st.avatarDataUrl ?? null);
     }
     // Masquer l'écran de mort dès que le joueur est de nouveau en vie
     if (data.isDead === false) {
@@ -902,7 +1010,7 @@ export function initGameController(socket, initialUI) {
     }
     const st = getStoredSession();
     if (st?.sessionId && (initialUI.team === 'ATT' || initialUI.team === 'DEF')) {
-      saveSession(st.sessionId, st.name, initialUI.team);
+      saveSession(st.sessionId, st.name, initialUI.team, st.avatarDataUrl ?? null);
     }
   }
   setupSocketListeners(socket);

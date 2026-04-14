@@ -25,9 +25,25 @@ export const BUY_PHASE_DURATION  = 14;  // Moins d’attente morte avant l’act
 export const ROUND_END_DURATION  = 5;   // Pause entre deux rounds
 export const BOMB_TIMER          = 38;  // CT un peu plus pénalisés s’ils retardent le retake
 
+// ── Bombe (SND) ───────────────────────────────────────────────────────────────
+/** Temps de pose (ms) — évite le plant instantané, crée une fenêtre de contestation. */
+export const BOMB_PLANT_DURATION_MS = 3000;
+/** Temps de désamorçage (ms) — plus long que la pose pour favoriser la défense de zone. */
+export const BOMB_DEFUSE_DURATION_MS = 4500;
+
 // ── Géométrie ────────────────────────────────────────────────────────────────
 /** Rayon un peu plus large : défuse moins frustrant sur manette / grand écran */
 export const DEFUSE_RADIUS = 118;
+
+// ── Power-ups (bonus) ─────────────────────────────────────────────────────────
+/** Intervalle entre spawns (sec). */
+export const POWERUP_SPAWN_INTERVAL_SEC = 18;
+/** Nombre max simultané sur la carte. */
+export const POWERUP_MAX_SIMULTANEOUS = 4;
+/** Durée de vie sur la carte (sec) avant despawn si non ramassé. */
+export const POWERUP_MAP_LIFE_SEC = 45;
+/** Durée des effets (sec). */
+export const POWERUP_EFFECT_DURATION_SEC = 18;
 
 // ── Argent — récompense un peu mieux les frags et les rounds gagnés (économie plus lisible) ──
 export const MONEY_WIN  = 3100;

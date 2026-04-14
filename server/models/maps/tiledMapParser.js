@@ -210,10 +210,36 @@ export function parseTiledMapJson(map) {
     }
   }
 
+  // Free cells = uniquement les cases jouables.
+  // Problème observé : certaines maps Tiled ont des zones “vide” hors arène (hors murs),
+  // non marquées walls. Sans filtre, les power-ups peuvent spawn “dehors”.
+  // → On privilégie les cases où le calque ground/decor/spawn/bombe a une tuile.
+  const ground = getTileLayerData(map, 'ground');
+  const decor = getTileLayerData(map, 'decor');
+  const spawnDefForFree = getTileLayerData(map, 'spawnDefense');
+  const spawnAttForFree = getTileLayerData(map, 'spawnAttaque');
+  const bombeAForFree = getTileLayerData(map, 'bombeA');
+  const bombeBForFree = getTileLayerData(map, 'bombeB');
+  const bombeCForFree = getTileLayerData(map, 'bombeC');
+
+  const at = (info, col, row) => info && cellHasTile(info.data[row * GRID_COLS + col]);
+  const hasPlayableTile = (col, row) =>
+    at(ground, col, row) ||
+    at(decor, col, row) ||
+    at(spawnDefForFree, col, row) ||
+    at(spawnAttForFree, col, row) ||
+    at(bombeAForFree, col, row) ||
+    at(bombeBForFree, col, row) ||
+    at(bombeCForFree, col, row);
+
   const freeCells = [];
   for (let row = 0; row < GRID_ROWS; row++) {
     for (let col = 0; col < GRID_COLS; col++) {
       if (isWall[row][col]) continue;
+      // Si aucun calque “jouable” n’est présent, on repli sur “non-wall”
+      const useFilter =
+        !!ground?.data || !!decor?.data || !!spawnDefForFree?.data || !!spawnAttForFree?.data || !!bombeAForFree?.data || !!bombeBForFree?.data || !!bombeCForFree?.data;
+      if (useFilter && !hasPlayableTile(col, row)) continue;
       freeCells.push({
         x: col * CELL_W + CELL_W / 2,
         y: row * CELL_H + CELL_H / 2
