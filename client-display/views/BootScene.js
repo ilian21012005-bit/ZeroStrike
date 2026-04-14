@@ -39,6 +39,8 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('map_lobby_ascension', '/map/preview-ascension.png');
     this.load.image('map_lobby_maven', '/map/preview-Maven.png');
     this.load.image('map_lobby_chadigo', '/map/preview-chadigo.png');
+    // ── Fonds de map (export Tiled) — servis par express sous /maps/ ────────────
+    this.load.image('map_bg_ascension', '/maps/tiled/tilesets/ascension.png');
     // ── Sprites héros (stand / run / competence) — ids alignés sur shared/heroIds.js ──
     const HERO_POSES = ['stand', 'run', 'competence'];
     for (const h of HERO_ASSET_IDS) {

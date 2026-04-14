@@ -31,9 +31,28 @@ export default class GameScene extends Phaser.Scene {
     this.playerDustEmitters = new Map();
     this.freezeOverlay = null;
 
-    this.mapBgRect = this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x2a2a1e)
-      .setDepth(-13);
+    const md0 = this.registry.get('mapData');
+    if (!md0?.mapId || !Array.isArray(md0.walls) || md0.walls.length === 0) {
+      throw new Error(
+        '[GameScene] mapData invalide : mapId et walls requis (map_data doit précéder l’entrée en jeu).'
+      );
+    }
+
+    // Fond : image exportée Tiled si dispo, sinon rectangle neutre.
+    const bgKeyByMapId = {
+      ascension: 'map_bg_ascension'
+    };
+    const bgKey = bgKeyByMapId[md0.mapId];
+    if (bgKey && this.textures.exists(bgKey)) {
+      this.mapBgImage = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, bgKey).setDepth(-13);
+      this.mapBgImage.setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
+      this.mapBgRect = null;
+    } else {
+      this.mapBgImage = null;
+      this.mapBgRect = this.add
+        .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH + 100, GAME_HEIGHT + 100, 0x2a2a1e)
+        .setDepth(-13);
+    }
 
     this.rootScale = this.add.container(0, 0);
     const syncViewportScale = () => {
@@ -43,18 +62,14 @@ export default class GameScene extends Phaser.Scene {
       if (this.mapBgRect && !this.mapBgRect.destroyed) {
         this.mapBgRect.setScale(sx, sy);
       }
+      if (this.mapBgImage && !this.mapBgImage.destroyed) {
+        this.mapBgImage.setScale(sx, sy);
+      }
     };
     this.scale.on('resize', syncViewportScale);
     syncViewportScale();
 
     const add = (obj) => { this.rootScale.add(obj); return obj; };
-
-    const md0 = this.registry.get('mapData');
-    if (!md0?.mapId || !Array.isArray(md0.walls) || md0.walls.length === 0) {
-      throw new Error(
-        '[GameScene] mapData invalide : mapId et walls requis (map_data doit précéder l’entrée en jeu).'
-      );
-    }
 
     this.abilityDisplayBatch = [];
     this.abilityDisplayCollectTimer = null;
@@ -71,17 +86,19 @@ export default class GameScene extends Phaser.Scene {
       MapLayer.createVignette(this);
     };
 
-    if (md0.tiledDebugGrid?.cells) {
-      MapLayer.drawTiledDebugGrid(this, add);
-      MapLayer.drawBombZone(this);
-      finishGameSceneSetup();
-    } else {
-      MapLayer.drawFloorVariants(this, add);
-      MapLayer.drawWalls(this);
-      MapLayer.drawDecorations(this);
-      MapLayer.drawBombZone(this);
-      finishGameSceneSetup();
+    const backgroundOnly = !!this.mapBgImage;
+    if (!backgroundOnly) {
+      if (md0.tiledDebugGrid?.cells) {
+        MapLayer.drawTiledDebugGrid(this, add);
+        MapLayer.drawBombZone(this);
+      } else {
+        MapLayer.drawFloorVariants(this, add);
+        MapLayer.drawWalls(this);
+        MapLayer.drawDecorations(this);
+        MapLayer.drawBombZone(this);
+      }
     }
+    finishGameSceneSetup();
   }
 
   update() {
