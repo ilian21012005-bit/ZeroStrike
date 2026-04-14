@@ -17,8 +17,10 @@ export function buildDisplayStateDeltaPayload(prev, next) {
   if (prev.roundState !== next.roundState) return next;
 
   const always = ['scores', 'phaseTime', 'roundTime', 'inOvertime', 'teamLossStreak', 'roundState'];
+  /* `players` n’est pas comparé au patch : on l’inclut toujours si présent.
+   * Sinon un merge client peut garder un joueur sans `heroId` alors que le serveur
+   * a déjà enregistré le héros (symptôme : sprite Kenney + grossissement en marche). */
   const optional = [
-    'players',
     'projectiles',
     'bomb',
     'narutoClones',
@@ -42,6 +44,9 @@ export function buildDisplayStateDeltaPayload(prev, next) {
     if (!(k in next)) continue;
     if (jsonEq(prev[k], next[k])) omitted++;
     else patch[k] = next[k];
+  }
+  if (Array.isArray(next.players)) {
+    patch.players = next.players;
   }
 
   if (omitted === 0) return next;
