@@ -12,13 +12,19 @@ const MIN_SPAWN_PER_TEAM = 40;
 
 describe('Maps — grilles générées (80×45)', () => {
   for (const m of MAP_LIST) {
-    it(`${m.id}: dimensions, sites A/B, zones de spawn`, () => {
+    it(`${m.id}: dimensions, sites bombe, zones de spawn`, () => {
       if (m.tiledFile) {
         const d = getMapData(m.id);
         assert.ok(d.tiledDebugGrid?.cells?.length === 80 * 45);
-        assert.equal(d.bombSites.length, 2);
-        const siteIds = [...d.bombSites.map((b) => b.id)].sort().join('');
-        assert.equal(siteIds, 'AB');
+        if (m.id === 'maven') {
+          assert.equal(d.bombSites.length, 3);
+          const siteIdsMaven = [...d.bombSites.map((b) => b.id)].sort().join('');
+          assert.equal(siteIdsMaven, 'ABC');
+        } else {
+          assert.equal(d.bombSites.length, 2);
+          const siteIds = [...d.bombSites.map((b) => b.id)].sort().join('');
+          assert.equal(siteIds, 'AB');
+        }
         assert.ok(d.spawnCTPoints.length >= 1, 'spawn DEF (Tiled)');
         assert.ok(d.spawnTPoints.length >= 1, 'spawn ATT (Tiled)');
         assert.ok(d.walls.length > 50, 'murs Tiled présents');

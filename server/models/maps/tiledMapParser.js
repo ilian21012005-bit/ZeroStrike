@@ -258,6 +258,7 @@ export function parseTiledMapJson(map) {
 
   const layerA = getTileLayerData(map, 'bombeA');
   const layerB = getTileLayerData(map, 'bombeB');
+  const layerC = getTileLayerData(map, 'bombeC');
   if (layerA) {
     const cells = cellsWithTiles(layerA.data, GRID_COLS, GRID_ROWS);
     const c = centroidWorld(cells, CELL_W, CELL_H);
@@ -268,9 +269,16 @@ export function parseTiledMapJson(map) {
     const c = centroidWorld(cells, CELL_W, CELL_H);
     if (c) bombSites.push({ id: 'B', x: c.x, y: c.y, radius: BOMB_SITE_RADIUS });
   }
+  if (layerC) {
+    const cells = cellsWithTiles(layerC.data, GRID_COLS, GRID_ROWS);
+    const c = centroidWorld(cells, CELL_W, CELL_H);
+    if (c) bombSites.push({ id: 'C', x: c.x, y: c.y, radius: BOMB_SITE_RADIUS });
+  }
 
   if (bombSites.length < 2) {
-    throw new Error('[tiledMapParser] Au moins deux sites bombe (calques bombeA et bombeB avec tuiles).');
+    throw new Error(
+      '[tiledMapParser] Au moins deux sites bombe (tuiles sur au moins deux calques parmi bombeA, bombeB, bombeC).'
+    );
   }
 
   const spawnDef = getTileLayerData(map, 'spawnDefense');
