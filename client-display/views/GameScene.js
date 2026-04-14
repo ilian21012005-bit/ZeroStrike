@@ -40,7 +40,10 @@ export default class GameScene extends Phaser.Scene {
 
     // Fond : image exportée Tiled si dispo, sinon rectangle neutre.
     const bgKeyByMapId = {
-      ascension: 'map_bg_ascension'
+      dist2: 'map_bg_dist2',
+      ascension: 'map_bg_ascension',
+      maven: 'map_bg_maven',
+      chadigo: 'map_bg_chadigo'
     };
     const bgKey = bgKeyByMapId[md0.mapId];
     if (bgKey && this.textures.exists(bgKey)) {
