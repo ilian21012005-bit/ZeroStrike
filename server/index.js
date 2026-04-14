@@ -42,6 +42,7 @@ import {
   parsePlayerNameParam,
   parseGiphyQuerySegment
 } from './utils/apiInput.js';
+import { flushLeaderboardToDisk } from './database/LeaderboardService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -56,6 +57,11 @@ const app = express();
 app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1) || 1);
 app.use(createCorsMiddleware());
 
+// Évite les vieux bundles en cache pendant le dev (Ctrl+F5 non requis).
+function noStore(res) {
+  res.setHeader('Cache-Control', 'no-store');
+}
+
 const httpServer = createServer(app);
 const socketCorsOrigin = getAllowedOrigins();
 const io = new Server(httpServer, {
@@ -69,8 +75,8 @@ const io = new Server(httpServer, {
 // --- Vue : fichiers statiques (HTML/JS/CSS des clients) ---
 const rootDir = join(__dirname, '..');
 app.use(express.static(join(rootDir, 'public')));
-app.use('/display', express.static(join(rootDir, 'client-display', 'dist')));
-app.use('/mobile', express.static(join(rootDir, 'client-mobile', 'dist')));
+app.use('/display', express.static(join(rootDir, 'client-display', 'dist'), { setHeaders: noStore }));
+app.use('/mobile', express.static(join(rootDir, 'client-mobile', 'dist'), { setHeaders: noStore }));
 // Assets cartes servis sous /map/ (fichiers dans assets/served/map/)
 app.use('/map', express.static(join(rootDir, 'assets', 'served', 'map')));
 /** Cartes Tiled (.tmj, .tsx) pour le display — chemins /maps/tiled/... */
@@ -95,9 +101,11 @@ app.get('/health', (req, res) => {
 
 /** Page d’accueil : `public/index.html` (hub) servie par express.static pour GET / */
 app.get('/display', (req, res) => {
+  noStore(res);
   res.sendFile(join(rootDir, 'client-display', 'dist', 'index.html'));
 });
 app.get('/mobile', (req, res) => {
+  noStore(res);
   res.sendFile(join(rootDir, 'client-mobile', 'dist', 'index.html'));
 });
 
@@ -194,6 +202,17 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 // Attend que SQLite et le GameService soient prêts AVANT de démarrer
 await main(gameService);
+
+function gracefulShutdown(signal) {
+  try {
+    flushLeaderboardToDisk();
+  } catch (e) {
+    console.error(`[shutdown] ${signal} leaderboard flush`, e);
+  }
+  process.exit(0);
+}
+process.once('SIGINT', () => gracefulShutdown('SIGINT'));
+process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
 // Boucle de jeu 60 TPS — démarrée après l'init complète
 startGameLoop(gameService);

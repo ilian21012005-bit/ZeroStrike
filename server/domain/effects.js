@@ -14,8 +14,9 @@
  * @typedef {{ type: 'schedule', key: string, delayMs: number, action: DomainAction }} ScheduleEffect
  * @typedef {{ type: 'cancel_schedule', key: string }} CancelScheduleEffect
  * @typedef {{ type: 'log', level: 'info'|'warn'|'error', msg: string, data?: Record<string, any> }} LogEffect
+ * @typedef {{ type: 'game_trace', event: string, data?: Record<string, unknown> }} GameTraceEffect
  *
- * @typedef {EmitNamespaceEffect|EmitSocketEffect|StatsEffect|ScheduleEffect|CancelScheduleEffect|LogEffect} DomainEffect
+ * @typedef {EmitNamespaceEffect|EmitSocketEffect|StatsEffect|ScheduleEffect|CancelScheduleEffect|LogEffect|GameTraceEffect} DomainEffect
  */
  
 /**

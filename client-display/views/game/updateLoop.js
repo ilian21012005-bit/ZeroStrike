@@ -25,10 +25,15 @@ export function gameSceneUpdate(scene) {
     const speed = Math.hypot(sprite.x - prevX, sprite.y - prevY);
     const moving = speed > 0.3;
 
-    if (entry.heroId && entry.usesHero) {
+    /* Dès qu’un heroId est présent, on affiche les PNG héros (même si usesHero pas encore resynchronisé). */
+    if (entry.heroId) {
+      if (!entry.usesHero || entry.usesKenney) {
+        entry.usesHero = true;
+        entry.usesKenney = false;
+      }
       const nowMs = scene.game.loop.time;
       updateHeroSpriteFrame(scene, entry, aimBase, moving, nowMs);
-    } else if (entry.usesKenney && !entry.heroId) {
+    } else if (entry.usesKenney) {
       const nowMs = scene.game.loop.time;
       const WALK_MS = 180;
 
@@ -67,7 +72,7 @@ export function gameSceneUpdate(scene) {
         }
       }
     } else {
-      throw new Error('[updateLoop] Joueur sans textures Kenney ni héros valides.');
+      throw new Error('[updateLoop] Joueur sans textures Kenney ni heroId.');
     }
 
     if (entry.weaponLine) {

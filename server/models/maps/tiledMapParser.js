@@ -64,21 +64,21 @@ function cellsWithTiles(data, w, h) {
   return out;
 }
 
-function centroidWorld(cells, tw, th) {
+function centroidWorld(cells, cellW, cellH) {
   if (!cells.length) return null;
   let sx = 0;
   let sy = 0;
   for (const { col, row } of cells) {
-    sx += col * tw + tw / 2;
-    sy += row * th + th / 2;
+    sx += col * cellW + cellW / 2;
+    sy += row * cellH + cellH / 2;
   }
   return { x: sx / cells.length, y: sy / cells.length };
 }
 
-function cellCentersWorld(cells, tw, th) {
+function cellCentersWorld(cells, cellW, cellH) {
   return cells.map(({ col, row }) => ({
-    x: col * tw + tw / 2,
-    y: row * th + th / 2
+    x: col * cellW + cellW / 2,
+    y: row * cellH + cellH / 2
   }));
 }
 
@@ -253,12 +253,12 @@ export function parseTiledMapJson(map) {
   const layerB = getTileLayerData(map, 'bombeB');
   if (layerA) {
     const cells = cellsWithTiles(layerA.data, GRID_COLS, GRID_ROWS);
-    const c = centroidWorld(cells, tw, th);
+    const c = centroidWorld(cells, CELL_W, CELL_H);
     if (c) bombSites.push({ id: 'A', x: c.x, y: c.y, radius: BOMB_SITE_RADIUS });
   }
   if (layerB) {
     const cells = cellsWithTiles(layerB.data, GRID_COLS, GRID_ROWS);
-    const c = centroidWorld(cells, tw, th);
+    const c = centroidWorld(cells, CELL_W, CELL_H);
     if (c) bombSites.push({ id: 'B', x: c.x, y: c.y, radius: BOMB_SITE_RADIUS });
   }
 
@@ -274,13 +274,13 @@ export function parseTiledMapJson(map) {
 
   const spawnCTPoints = cellCentersWorld(
     cellsWithTiles(spawnDef.data, GRID_COLS, GRID_ROWS),
-    tw,
-    th
+    CELL_W,
+    CELL_H
   );
   const spawnTPoints = cellCentersWorld(
     cellsWithTiles(spawnAtt.data, GRID_COLS, GRID_ROWS),
-    tw,
-    th
+    CELL_W,
+    CELL_H
   );
 
   if (!spawnCTPoints.length) {

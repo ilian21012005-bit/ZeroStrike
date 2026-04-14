@@ -6,14 +6,12 @@ import { getServerUrl } from '../../services/SocketService.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { shake } from './reduceFx.js';
 import { sanitizeHudText } from '../../utils/sanitizeDisplay.js';
-import { formatGameModeHudLine } from '../../../shared/gamePresets.js';
 import { UITheme } from '../../config/uiTheme.js';
 
 const FONT_UI = 'Teko';
 /** HUD minimaliste : équipes froid / chaud soft */
 const HUD = {
   timerSize: '46px',
-  phaseSize: '22px',
   killSize: '19px',
   commentSize: '15px',
   killLineHeight: 28,
@@ -21,20 +19,6 @@ const HUD = {
   commentLineHeight: 24,
   commentBlockTop: 200
 };
-
-export function getPhaseLabel(state) {
-  const rs = state.roundState || '';
-  const t = state.roundState === 'ACTION_PHASE' ? (state.roundTime ?? 0) : (state.phaseTime ?? 0);
-  const m = Math.floor(Math.max(0, t) / 60);
-  const s = Math.max(0, Math.ceil(t) % 60);
-  const timeStr = `${m}:${String(s).padStart(2, '0')}`;
-  const ot = state.inOvertime ? 'PROLONGATION · ' : '';
-  if (rs === 'BUY_PHASE') return `${ot}PHASE D'ACHAT - ${timeStr}`;
-  if (rs === 'ACTION_PHASE') return `${ot}COMBAT - ${timeStr}`;
-  if (rs === 'ROUND_END') return `${ot}FIN DE MANCHE - ${timeStr}`;
-  if (rs === 'MATCH_OVER') return 'MATCH TERMINÉ';
-  return rs || timeStr;
-}
 
 /** Flash bref quand le serveur annonce la prolongation (égalité au match point) */
 export function onOvertimeStart(scene) {
@@ -132,32 +116,9 @@ export function createHUD(scene) {
   scene._topBarAvatars = { ATT: [], DEF: [] };
   scene._topBarAvatarMax = 6;
 
-  // Textes “phase” et preset restent (mais on les remonte un peu pour ne pas gêner)
-  scene.roundText = add(scene.add.text(w / 2, 98, '', {
-    fontSize: HUD.phaseSize,
-    fontFamily: FONT_UI,
-    fontStyle: '400',
-    color: '#B8B8B8',
-    stroke: UITheme.hudStroke,
-    strokeThickness: 5
-  }).setOrigin(0.5, 0).setShadow(0, 2, '#000000', 6, true, false));
-
-  scene.gameModeHud = add(scene.add.text(w / 2, 128, '', {
-    fontSize: '17px',
-    fontFamily: FONT_UI,
-    fontStyle: '500',
-    color: '#9A8A80',
-    stroke: '#000000',
-    strokeThickness: 4
-  }).setOrigin(0.5, 0).setAlpha(0.92).setShadow(0, 1, '#000000', 4, true, false));
-
-  // Killfeed en haut-droite (ancrage bas du panneau, pour garder le rendu existant)
+  // Killfeed en haut-droite (texte seul, sans panneau — les lignes restent lisibles avec ombre)
   scene.killFeedContainer = add(scene.add.container(w - 12, 304));
   scene.killFeedContainer.setScrollFactor(0);
-  const kfW = 520;
-  const kfH = 268;
-  const kfBackdrop = scene.add.rectangle(0, 0, kfW, kfH, UITheme.panelDark, 0.68).setOrigin(1, 1).setStrokeStyle(2, UITheme.killFeedBorder, 0.5);
-  scene.killFeedContainer.addAt(kfBackdrop, 0);
   scene.killFeed = [];
   scene.commentFeed = [];
 

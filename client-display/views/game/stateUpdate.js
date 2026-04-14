@@ -3,8 +3,7 @@
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { charSlot } from './helpers.js';
-import { getPhaseLabel, updateTopBarAvatars } from './hud.js';
-import { formatGameModeHudLine } from '../../../shared/gamePresets.js';
+import { updateTopBarAvatars } from './hud.js';
 import { isReduceFx } from './reduceFx.js';
 import { UITheme } from '../../config/uiTheme.js';
 import { applyHeroDisplaySize } from './heroSprites.js';
@@ -85,10 +84,6 @@ const PROJ_SCALE = {
 export function onStateUpdate(scene, state) {
   scene.scoreDef.setText(String(state.scores?.DEF || 0));
   scene.scoreAtt.setText(String(state.scores?.ATT || 0));
-  scene.roundText.setText(getPhaseLabel(state));
-  if (scene.gameModeHud && state.settings) {
-    scene.gameModeHud.setText(formatGameModeHudLine(state.settings));
-  }
   const showTimer = state.roundState === 'ACTION_PHASE';
   scene.timerText.setVisible(showTimer);
   if (showTimer) {
@@ -129,6 +124,7 @@ export function onStateUpdate(scene, state) {
       const sprite = scene.add.image(p.x, p.y, texKey).setDepth(10);
 
       if (usesKenney) {
+        sprite.setScale(1);
         sprite.setDisplaySize(52, 52);
       } else if (usesHero) {
         sprite.setOrigin(0.5, 0.88);
@@ -207,6 +203,7 @@ export function onStateUpdate(scene, state) {
         }
         entry._poseState = 'gun';
         entry.sprite.setTexture(shootKey);
+        entry.sprite.setScale(1);
         entry.sprite.setDisplaySize(52, 52);
       }
       if (p.ammo !== undefined && p.ammo > prevAmmo && (p.ammo - prevAmmo) > 1) {
@@ -217,6 +214,7 @@ export function onStateUpdate(scene, state) {
         }
         entry._poseState = 'reload';
         entry.sprite.setTexture(reloadKey);
+        entry.sprite.setScale(1);
         entry.sprite.setDisplaySize(52, 52);
       }
       entry._ammo = p.ammo ?? prevAmmo;
@@ -258,6 +256,7 @@ export function onStateUpdate(scene, state) {
       entry.sprite.setTexture(newTex);
       entry.sprite.setOrigin(0.5, 0.5);
       if (entry.usesKenney) {
+        entry.sprite.setScale(1);
         entry.sprite.setDisplaySize(52, 52);
         entry.weaponLine.setAlpha(0);
       }

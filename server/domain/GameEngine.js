@@ -226,6 +226,26 @@ export class GameEngine {
     return [{ type: 'stats', op, args }];
   }
   markDirty() { this._stateDirty = true; }
+
+  /**
+   * Traçabilité démo / debug : effet `game_trace` (JSON sur stdout si GAME_TRACE=1).
+   * Pas de noms, codes partie ni secrets — uniquement ids techniques et état de manche.
+   * @param {string} event
+   * @param {Record<string, unknown>} [extra]
+   * @returns {import('./effects.js').DomainEffect[]}
+   */
+  _gameTrace(event, extra = {}) {
+    const ex = extra && typeof extra === 'object' ? extra : {};
+    return [{
+      type: 'game_trace',
+      event,
+      data: {
+        round_state: this.roundState,
+        player_count: this.playerService.players.size,
+        ...ex
+      }
+    }];
+  }
  
   /** @returns {import('./effects.js').DomainEffect[]} */
   _emitPlayerUpdate(player, extra = {}) {
@@ -360,16 +380,24 @@ export class GameEngine {
       ),
       ...this._emitSock('display', socketId, 'state_update', this.buildState())
     );
-    return effects.flat();
+    const flat = effects.flat();
+    return [...flat, ...this._gameTrace('display_connected', { socket_id: socketId })];
   }
  
   onDisplayDisconnect(socketId) {
-    if (socketId && this.displayHostId === socketId) {
+    const wasHost = !!(socketId && this.displayHostId === socketId);
+    const trace = this._gameTrace('display_disconnected', {
+      socket_id: socketId || null,
+      was_display_host: wasHost
+    });
+    if (wasHost) {
       this.displayHostId = null;
-      // Timer de grâce: 30s, puis auto reset si partie en cours
-      return [{ type: 'schedule', key: 'display_grace', delayMs: 30_000, action: { type: 'display_grace_fire' } }];
+      return [
+        { type: 'schedule', key: 'display_grace', delayMs: 30_000, action: { type: 'display_grace_fire' } },
+        ...trace
+      ];
     }
-    return [];
+    return trace;
   }
  
   _onDisplayGraceFire() {
@@ -591,6 +619,13 @@ export class GameEngine {
     }
 
     this.markDirty();
+    socketEmit.push(
+      ...this._gameTrace('player_joined', {
+        socket_id: socketId || null,
+        player_id: player.id,
+        rejoin: !!isRejoin
+      })
+    );
     return socketEmit;
   }
  
@@ -630,6 +665,12 @@ export class GameEngine {
     this.markDirty();
  
     const eff = [];
+    eff.push(
+      ...this._gameTrace('player_disconnected', {
+        socket_id: socketId || null,
+        player_id: leavingPlayer?.id ?? null
+      })
+    );
     if (this.roundState === 'LOBBY') eff.push(...this._broadcastReadyState());
     if (heroReleased) eff.push(...this.syncHeroRoster());
     eff.push(...this._checkAutoReset());
@@ -694,10 +735,15 @@ export class GameEngine {
     if (this.roundState !== 'LOBBY') return [];
     const player = this.playerService.get(socketId);
     if (!player) return [];
-    if (ready !== false) this.readyPlayers.add(socketId);
-    else this.readyPlayers.delete(socketId);
+    const pid = player.id;
+    const wantReady = ready !== false;
+    const already = this.readyPlayers.has(pid);
+    // Idempotence : évite rebroadcast inutile si spam / double événement (même état demandé).
+    if (wantReady === already) return [];
+    if (wantReady) this.readyPlayers.add(pid);
+    else this.readyPlayers.delete(pid);
     this.markDirty();
- 
+
     const all = this.playerService.getAll();
     const total = all.length;
     const readyCount = all.filter(p => this.readyPlayers.has(p.id)).length;
@@ -995,7 +1041,7 @@ export class GameEngine {
       this.roundTime = this.settings.roundDuration ?? ROUND_DURATION;
       this.markDirty();
       // Indispensable : sinon les mobiles ne reçoivent jamais game_phase (marché reste affiché).
-      return this.emitGamePhaseToMobiles();
+      return [...this.emitGamePhaseToMobiles(), ...this._gameTrace('round_phase', { phase: this.roundState, map_id: this.currentMapId })];
     }
     return [];
   }
@@ -1262,6 +1308,7 @@ export class GameEngine {
     this.lockedHeroes = {};
     this.heroService.reset();
     this.markDirty();
+    effects.push(...this._gameTrace('round_phase', { phase: this.roundState, map_id: this.currentMapId }));
     effects.push(...this.respawnAllPlayers());
     effects.push(...this.emitGamePhaseToMobiles());
     effects.push(...this.syncHeroRoster());
@@ -1429,6 +1476,7 @@ export class GameEngine {
   backToLobby(lobbyReason = 'unknown') {
     const effects = [];
     this.roundState = transitionTo(this.roundState, RoundState.LOBBY);
+    effects.push(...this._gameTrace('round_phase', { phase: this.roundState, lobby_reason: String(lobbyReason || 'unknown').slice(0, 48) }));
     this.scores = { DEF: 0, ATT: 0 };
     this.teamLossStreak = { ATT: 0, DEF: 0 };
     for (const [sid, s] of this._sessions) {
@@ -1519,6 +1567,13 @@ export class GameEngine {
     if (this.scores.ATT === roundsToWin || this.scores.DEF === roundsToWin) {
       this.roundState = transitionTo(this.roundState, RoundState.MATCH_OVER);
       const matchWinner = this.scores.ATT === roundsToWin ? 'ATT' : 'DEF';
+      effects.push(...this._gameTrace('round_phase', {
+        phase: this.roundState,
+        map_id: this.currentMapId,
+        match_winner: matchWinner,
+        scores_att: this.scores.ATT,
+        scores_def: this.scores.DEF
+      }));
       effects.push(...this._emitNs('display', 'match_end', { winner: matchWinner, scores: this.scores }));
       const finalBoard = all.map(p => ({
         name: p.name, team: p.team, kills: p.roundKills || 0, deaths: p.roundDeaths || 0
@@ -1542,6 +1597,11 @@ export class GameEngine {
  
     this.roundState = transitionTo(this.roundState, RoundState.ROUND_END);
     this.roundKills = { ATT: 0, DEF: 0 };
+    effects.push(...this._gameTrace('round_phase', {
+      phase: this.roundState,
+      map_id: this.currentMapId,
+      round_winner: winner
+    }));
  
     const scoreboard = all.map(p => ({
       name: p.name,

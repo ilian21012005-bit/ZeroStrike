@@ -3,6 +3,10 @@
  * Collisions AABB et Cercle-Cercle
  */
 
+/** Monde logique des cartes (aligné sur tiledMapParser / Maps). */
+const MAP_WORLD_W = 1920;
+const MAP_WORLD_H = 1080;
+
 /**
  * Résout une position cible (dash/TP) en testant les murs sur le trajet.
  * Avance par pas de `stepSize` depuis (fromX, fromY) vers (toX, toY)
@@ -76,23 +80,36 @@ export function nudgeSpawnClearOfWalls(x, y, radius, walls, freeCells = null) {
   if (!walls?.length) return { x, y };
   if (!playerOverlapsAnyWall(x, y, radius, walls)) return { x, y };
 
-  const steps = [4, 8, 12, 16, 20, 24];
-  for (const s of steps) {
-    const offsets = [
-      [s, 0],
-      [-s, 0],
-      [0, s],
-      [0, -s],
-      [s, s],
-      [s, -s],
-      [-s, s],
-      [-s, -s]
+  const tryStep = (step) => {
+    const offs = [
+      [step, 0],
+      [-step, 0],
+      [0, step],
+      [0, -step],
+      [step, step],
+      [step, -step],
+      [-step, step],
+      [-step, -step]
     ];
-    for (const [dx, dy] of offsets) {
+    for (const [dx, dy] of offs) {
       const nx = x + dx;
       const ny = y + dy;
+      if (nx < radius || nx > MAP_WORLD_W - radius || ny < radius || ny > MAP_WORLD_H - radius) {
+        continue;
+      }
       if (!playerOverlapsAnyWall(nx, ny, radius, walls)) return { x: nx, y: ny };
     }
+    return null;
+  };
+  /** Petits décalages d’abord (comportement historique, murs voisins 24×24). */
+  for (let s = 4; s <= 24; s += 4) {
+    const hit = tryStep(s);
+    if (hit) return hit;
+  }
+  /** Puis pas plus grands : spawns Tiled dont le centre est sous le mur mais le couloir libre reste proche (ex. chadigo). */
+  for (let s = 28; s <= 160; s += 4) {
+    const hit = tryStep(s);
+    if (hit) return hit;
   }
 
   if (freeCells?.length) {

@@ -11,6 +11,8 @@ export const HERO_DISPLAY_MAX_HEIGHT = 58;
  * @param {Phaser.GameObjects.Image} sprite
  */
 export function applyHeroDisplaySize(sprite) {
+  /* Réinitialiser l’échelle Kenney (marche : setScale > 1) sinon setDisplaySize + scale se composent mal. */
+  sprite.setScale(1);
   const frame = sprite.frame;
   const fh = frame.height || 1;
   const fw = frame.width || 1;

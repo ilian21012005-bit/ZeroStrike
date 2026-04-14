@@ -3,6 +3,7 @@
  */
 import QRCode from 'qrcode';
 import { getOrCreateDisplaySocket, getMobileJoinUrlWithRoom } from '../services/SocketService.js';
+import { runDisplayPasswordGate } from '../utils/displayAuthGate.js';
 import * as AudioManager from '../utils/AudioManager.js';
 import { loadDisplayPreferences, saveDisplayPreferences } from '../utils/displayPreferences.js';
 import { sanitizeHudText } from '../utils/sanitizeDisplay.js';
@@ -175,66 +176,102 @@ export default class LobbyScene extends Phaser.Scene {
   connectSocket(width, height) {
     this.socket = getOrCreateDisplaySocket(this.registry);
     this._enteringGameScene = false;
-    this.socket.off('map_data');
-    this.socket.on('map_data', (data) => {
-      if (!data?.mapId || !data.walls?.length) {
-        console.error('[LobbyScene] map_data rejeté : mapId et walls requis', data);
+
+    const bindLobbySocketHandlers = () => {
+      this.registry.set('displayGatePassed', true);
+      this.socket.off('map_data');
+      this.socket.on('map_data', (data) => {
+        if (!data?.mapId || !data.walls?.length) {
+          console.error('[LobbyScene] map_data rejeté : mapId et walls requis', data);
+          return;
+        }
+        this.registry.set('mapData', data);
+        this._tryEnterGameSceneAfterMapChoice();
+      });
+      // Enregistrer tout de suite (avant state_update) : évite de rater game_starting si l’événement
+      // arrive pendant le reste de create() (lourd) ou si le paquet est perdu côté client.
+      this.setupGameStartListeners();
+      this.socket.off('state_update');
+      this.socket.on('state_update', (state) => {
+        this.lobbyState = state;
+        // Synchroniser les paramètres avec le serveur — sauf si le panneau est ouvert (sinon chaque
+        // state_update ~30 Hz écrase S&D/DM et les champs avant « APPLIQUER »).
+        if (state.settings && !this.settingsOverlay) {
+          Object.assign(this.settingsState, state.settings);
+          if (this._lobbySettingsRefresh) this._lobbySettingsRefresh();
+        }
+        if (state.roundState === 'LOBBY' && state.roomCode) {
+          const cam = this.cameras?.main;
+          if (cam) this.syncLobbyRoomJoin(state.roomCode, cam.width, cam.height);
+        }
+        if (this.playerListTitle) this.updatePlayerList();
+        if (this.mapBlocks.length) this.updateMapVoteCounts(state.voteCounts || {});
+        if (this.voteCountdownText && !this._prestartCountdownActive) {
+          const sec = state.voteTimeLeft;
+          const label = sec != null && Number.isFinite(sec)
+            ? String(Math.max(0, Math.ceil(sec)))
+            : '—';
+          this.voteCountdownText.setText(`TEMPS RESTANT: ${label}`);
+        }
+        if (this.settingsOverlay && state.roundState !== 'LOBBY') {
+          this.closeSettings();
+        }
+        if (this.a11yOverlay && state.roundState !== 'LOBBY') {
+          this.closeAccessibility();
+        }
+        this.maybeEnterGameSceneFromServerState(state);
+      });
+
+      this.socket.off('start_denied');
+      this.socket.on('start_denied', (data) => {
+        const r = data?.ready ?? 0;
+        const req = data?.required ?? 0;
+        this.showStartDenied(`JOUEURS PRÊTS: ${r}/${req} — TOUS DOIVENT ÊTRE PRÊTS`);
+      });
+
+      this.socket.off('player_comment');
+      this.socket.on('player_comment', ({ name, text }) => {
+        const n = sanitizeHudText(String(name ?? ''), 28);
+        const t = sanitizeHudText(String(text ?? ''), 72);
+        if (!t) return;
+        this.lobbyCommentFeed.unshift({ name: n, text: t });
+        if (this.lobbyCommentFeed.length > 5) this.lobbyCommentFeed.pop();
+        this.refreshLobbyCommentFeed();
+      });
+    };
+
+    if (this.registry.get('displayGatePassed')) {
+      bindLobbySocketHandlers();
+      return;
+    }
+
+    const afterAuthStatus = (msg) => {
+      if (!msg?.required || msg.authed) {
+        bindLobbySocketHandlers();
         return;
       }
-      this.registry.set('mapData', data);
-      this._tryEnterGameSceneAfterMapChoice();
-    });
-    // Enregistrer tout de suite (avant state_update) : évite de rater game_starting si l’événement
-    // arrive pendant le reste de create() (lourd) ou si le paquet est perdu côté client.
-    this.setupGameStartListeners();
-    this.socket.off('state_update');
-    this.socket.on('state_update', (state) => {
-      this.lobbyState = state;
-      // Synchroniser les paramètres avec le serveur — sauf si le panneau est ouvert (sinon chaque
-      // state_update ~30 Hz écrase S&D/DM et les champs avant « APPLIQUER »).
-      if (state.settings && !this.settingsOverlay) {
-        Object.assign(this.settingsState, state.settings);
-        if (this._lobbySettingsRefresh) this._lobbySettingsRefresh();
-      }
-      if (state.roundState === 'LOBBY' && state.roomCode) {
-        const cam = this.cameras?.main;
-        if (cam) this.syncLobbyRoomJoin(state.roomCode, cam.width, cam.height);
-      }
-      if (this.playerListTitle) this.updatePlayerList();
-      if (this.mapBlocks.length) this.updateMapVoteCounts(state.voteCounts || {});
-      if (this.voteCountdownText && !this._prestartCountdownActive) {
-        const sec = state.voteTimeLeft;
-        const label = sec != null && Number.isFinite(sec)
-          ? String(Math.max(0, Math.ceil(sec)))
-          : '—';
-        this.voteCountdownText.setText(`TEMPS RESTANT: ${label}`);
-      }
-      if (this.settingsOverlay && state.roundState !== 'LOBBY') {
-        this.closeSettings();
-      }
-      if (this.a11yOverlay && state.roundState !== 'LOBBY') {
-        this.closeAccessibility();
-      }
-      this.maybeEnterGameSceneFromServerState(state);
-    });
+      runDisplayPasswordGate(
+        (password) =>
+          new Promise((resolve) => {
+            this.socket.emit('display_login', { password }, (r) => {
+              resolve({ ok: !!r?.ok, error: r?.error });
+            });
+          })
+      )
+        .then(() => {
+          bindLobbySocketHandlers();
+        })
+        .catch(() => {
+          /* Annulation : pas de handlers réseau tant que la page n’est pas rechargée. */
+        });
+    };
 
-    // Feedback serveur: start refusé (tous les joueurs non prêts)
-    this.socket.off('start_denied');
-    this.socket.on('start_denied', (data) => {
-      const r = data?.ready ?? 0;
-      const req = data?.required ?? 0;
-      this.showStartDenied(`JOUEURS PRÊTS: ${r}/${req} — TOUS DOIVENT ÊTRE PRÊTS`);
-    });
-
-    this.socket.off('player_comment');
-    this.socket.on('player_comment', ({ name, text }) => {
-      const n = sanitizeHudText(String(name ?? ''), 28);
-      const t = sanitizeHudText(String(text ?? ''), 72);
-      if (!t) return;
-      this.lobbyCommentFeed.unshift({ name: n, text: t });
-      if (this.lobbyCommentFeed.length > 5) this.lobbyCommentFeed.pop();
-      this.refreshLobbyCommentFeed();
-    });
+    this.socket.once('display_auth_status', afterAuthStatus);
+    const requestStatus = () => this.socket.emit('display_request_auth_status');
+    requestStatus();
+    if (!this.socket.connected) {
+      this.socket.once('connect', requestStatus);
+    }
   }
 
   refreshLobbyCommentFeed() {

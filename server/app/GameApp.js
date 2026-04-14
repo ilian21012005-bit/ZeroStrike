@@ -4,6 +4,7 @@
  */
  
 import { GameEngine } from '../domain/GameEngine.js';
+import { applyGameTraceEffect } from '../utils/gameTrace.js';
  
 /**
  * @param {{
@@ -122,6 +123,9 @@ export class GameApp {
           if (eff.level === 'error') console.error(eff.msg, eff.data || {});
           else if (eff.level === 'warn') console.warn(eff.msg, eff.data || {});
           else console.log(eff.msg, eff.data || {});
+          break;
+        case 'game_trace':
+          applyGameTraceEffect(eff);
           break;
         default:
           break;

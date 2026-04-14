@@ -76,6 +76,9 @@ export function getOrCreateDisplaySocket(registry) {
   if (!socket) {
     socket = io(`${getServerUrl()}/display`, { transports: ['websocket', 'polling'] });
     attachMetricsRttPing(socket);
+    socket.on('disconnect', () => {
+      registry.set('displayGatePassed', false);
+    });
     registry.set('socket', socket);
   }
   return socket;

@@ -187,10 +187,11 @@ describe('nudgeSpawnClearOfWalls', () => {
   });
 
   it('décale depuis le centre d’une case quand un mur voisin empiète sur la hitbox (24×24, r=16)', () => {
-    const wallRight = { x: 24, y: 0, width: 24, height: 24 };
-    const p = nudgeSpawnClearOfWalls(12, 12, 16, [wallRight]);
+    // Centre loin du bord x=0 : sinon le seul dégagement « court » sort du monde et est rejeté (r=16).
+    const wallRight = { x: 96, y: 0, width: 24, height: 24 };
+    const p = nudgeSpawnClearOfWalls(84, 12, 16, [wallRight]);
     assertPlayerClearOfWalls(p.x, p.y, 16, [wallRight]);
-    assert.ok(Math.abs(p.x - 12) <= 24 && Math.abs(p.y - 12) <= 24, 'décalage raisonnable');
+    assert.ok(Math.abs(p.x - 84) <= 24 && Math.abs(p.y - 12) <= 24, 'décalage raisonnable');
   });
 
   it('repli freeCells : choisit le centre libre le plus proche du spawn nominal', () => {

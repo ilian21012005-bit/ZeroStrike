@@ -13,6 +13,10 @@ export const phaserConfig = {
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
   parent: 'game-container',
+  /** Requis pour `scene.add.dom()` (avatars HUD + GIF kill feed) — sinon erreur « No DOM Container set in game config ». */
+  dom: {
+    createContainer: true
+  },
   backgroundColor: '#050508',
   physics: {
     default: 'arcade'
