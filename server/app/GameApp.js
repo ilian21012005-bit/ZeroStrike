@@ -63,6 +63,11 @@ export class GameApp {
         this._deltaResyncTicks = 3;
         this._lastEmittedRoundState = fullState.roundState;
       }
+      // Après une période sans display, _prevDisplayState est nul : forcer N envois pleins pour
+      // que le client ne reçoive pas un patch avant d’avoir un état de fusion (mergeDisplayStateDelta).
+      if (!this._prevDisplayState) {
+        this._deltaResyncTicks = 3;
+      }
       let displayPayload = fullState;
       const deltaOn = process.env.DISPLAY_STATE_DELTA !== '0' && process.env.DISPLAY_STATE_DELTA !== 'false';
       if (deltaOn) {

@@ -72,8 +72,11 @@ export function registerDisplayController(displayNamespace, gameApp) {
         return;
       }
       socket.data.displayAuthed = true;
-      gameApp.dispatch({ type: 'display_connect', payload: { socketId: socket.id } });
+      // Ack **avant** display_connect : le client enregistre les handlers `state_update` dans le
+      // callback de `display_login`. Sinon map_data / premier état peuvent arriver avant les
+      // listeners → lobby sans code / QR (race réseau + ordre des paquets).
       if (typeof cb === 'function') cb({ ok: true });
+      gameApp.dispatch({ type: 'display_connect', payload: { socketId: socket.id } });
     });
 
     socket.on('start_game', () => {
