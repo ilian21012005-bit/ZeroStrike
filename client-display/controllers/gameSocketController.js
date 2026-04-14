@@ -9,9 +9,57 @@ import * as MapLayer from '../views/game/mapLayer.js';
 import { onStateUpdate } from '../views/game/stateUpdate.js';
 import { applyDisplayStateDelta } from '../utils/mergeDisplayStateDelta.js';
 
+/** Événements réservés à la GameScene : retirés avant ré-enregistrement (socket singleton → évite doublons). */
+const GAME_SCENE_SOCKET_EVENTS = [
+  'map_data',
+  'state_update',
+  'sound_event',
+  'damage_indicator',
+  'kill_feed',
+  'player_comment',
+  'match_end',
+  'overtime_start',
+  'back_to_lobby',
+  'powerup_spawn',
+  'powerup_despawn',
+  'hero_freeze',
+  'hero_zone',
+  'hero_violet',
+  'hero_dash',
+  'hero_warudo_local',
+  'hero_dio_knives',
+  'hero_clones_spawn',
+  'hero_rasengan',
+  'hero_flames',
+  'hero_tsukuyomi',
+  'hero_laser',
+  'hero_teleport',
+  'hero_godspeed',
+  'hero_palm',
+  'hero_emp',
+  'hero_gear5',
+  'hero_dismantle',
+  'hero_toji_burst',
+  'hero_toji_weapon',
+  'hero_roadroller',
+  'hero_ability_display',
+  'hero_megumi_dog',
+  'hero_mahito_touch',
+  'hero_jogo_meteor',
+  'hero_hakari_jackpot',
+  'hero_higuruma_exec',
+  'hero_yuta_rika',
+  'hero_tanjiro_sun',
+  'hero_tanjiro_water',
+  'hero_zoro_dash',
+  'hero_zoro_oni',
+  'hero_ichigo_getsuga',
+  'hero_ichigo_bankai'
+];
+
 export function registerGameSceneSockets(scene) {
   const s = scene.socket;
-  s.off('map_data');
+  for (const ev of GAME_SCENE_SOCKET_EVENTS) s.off(ev);
   s.on('map_data', (data) => {
     if (!data?.mapId || !data.walls?.length) {
       console.error('[GameScene] map_data rejeté : mapId et walls requis', data);
@@ -24,7 +72,6 @@ export function registerGameSceneSockets(scene) {
     };
     MapLayer.redrawAllMapVisuals(scene, add);
   });
-  s.off('state_update');
   s.on('state_update', (payload) => {
     const prev = scene.registry.get('lastDisplayGameState') || null;
     const merged = applyDisplayStateDelta(prev, payload);

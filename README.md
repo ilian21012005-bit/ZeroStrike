@@ -1,197 +1,219 @@
 <div align="center">
 
-# Zero Strike
+<h1>Zero Strike</h1>
 
-**Jeu de tir tactique multijoueur en LAN** — jusqu’à **40 joueurs**, grand écran + smartphones en manettes.
+**Jeu de tir tactique multijoueur sur LAN** — jusqu’à **40 joueurs** : un **grand écran** (Phaser) et des **smartphones** comme manettes.
 
-[![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![npm](https://img.shields.io/badge/npm-build%20%7C%20test-CB3837?logo=npm)](package.json)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-
-*Projet orienté réseau local, architecture client–serveur et expérience « salle / LAN party ».*
+[![License](https://img.shields.io/badge/license-%C3%A0%20d%C3%A9finir-lightgrey)](#crédits--licence)
 
 </div>
 
 ---
 
-## Aperçu
+## Sommaire
 
-<p align="center">
-  <img src="docs/screenshots/lobby.png" alt="Lobby Zero Strike — menu, vote de carte, QR pour rejoindre depuis le téléphone" width="920" />
-</p>
-
-<p align="center">
-  <em>Lobby : thème spatial, menu hôte, vote de map (aperçus tactiques), liste joueurs, QR vers le hub pour ouvrir la manette sur mobile.</em>
-</p>
-
-> **Capture** : placez votre image sous [`docs/screenshots/lobby.png`](docs/screenshots/lobby.png) pour l’afficher sur GitHub (commit du fichier requis).
-
----
-
-## Fonctionnalités principales
-
-| Domaine | Détail |
-|--------|--------|
-| **Multijoueur LAN** | Jusqu’à **40** joueurs simultanés ; serveur **autoritaire** (physique, scores, état de partie). |
-| **Hub web** | Page d’accueil `/` : choix **Grand écran** (vidéoprojecteur) ou **Manette** ; liens directs `/display` et `/mobile`. |
-| **Lobby** | Menu hôte (lancer partie, paramètres, affichage & audio, classement), **vote de carte** avec aperçus, compteur de votes. |
-| **Smartphone** | **QR code** vers l’accueil ; les joueurs ouvrent le hub puis basculent en **manette** (joystick + actions). |
-| **Paramètres de partie** | Profils **Fun**, **Compétitif**, **Démo BUT**, **Perso** (durées, économie, power-ups, gunplay type CS avec spray / récupération de précision). |
-| **Modes** | **Search & Destroy** (bombe, économie, prolongations) et **Deathmatch** ; killstreaks, héros, effets sur le display. |
-| **Classement** | Persistance **SQLite** (`sql.js`), API REST + affichage in-game. |
+- [Pourquoi ce projet](#pourquoi-ce-projet)
+- [Démarrage rapide](#démarrage-rapide)
+- [Fonctionnalités](#fonctionnalités)
+- [Stack technique](#stack-technique)
+- [Architecture](#architecture)
+- [Installation complète](#installation-complète)
+- [Développement](#développement)
+- [Configuration](#configuration)
+- [API & classement](#api--classement)
+- [Tests & CI](#tests--ci)
+- [Déploiement](#déploiement)
+- [Documentation](#documentation)
+- [Crédits & licence](#crédits--licence)
 
 ---
 
-## Architecture (vue d’ensemble)
+## Pourquoi ce projet
 
-- **Serveur** (Node.js, **Socket.io**) : logique métier, boucle **~60 TPS**, collisions, diffusion d’état.
-- **Client display** (**Phaser 3**, Vite) : rendu carte, HUD, effets, lobby « grand écran ».
-- **Client mobile** (HTML5, **Nipple.js**) : entrées tactiles → événements réseau.
-
-Organisation **MVC** côté serveur + séparation **domain/app/infra** (Clean Architecture) : la logique métier tourne dans un **moteur pur** (testable sans Socket.io/DB) et l’I/O passe par des adaptateurs. Tableau détaillé des fichiers : [MAINTENANCE.md — Fichiers de configuration et de jeu](MAINTENANCE.md#fichiers-de-configuration-et-de-jeu-mvc).
-
-| Zone | Rôle |
-|------|------|
-| `server/` | Modèles, moteur domaine (`server/domain/`), application (`server/app/`), adaptateurs I/O (`server/infra/`), Socket.io, SQLite |
-| `client-display/` | Scènes Phaser (Boot, Lobby, Game), HUD, assets |
-| `client-mobile/` | Connexion, manette virtuelle, sync avec la partie |
-| `shared/` | Profils de partie et libellés partagés (ex. `gamePresets.js`) |
-| `public/` | Hub statique, sprites partagés (`/characters`, `/objects`, …) |
-| `assets/` | Previews cartes (`/map/`) et références design (radars, non HTTP) |
-| `vendor/kenney/` | Packs Kenney (HTTP `/Kenney/`, tuiles `/tiles/`) |
+Zero Strike est pensé pour une **salle de cours**, une **LAN party** ou une **soutenance** : un serveur Node autoritaire, des clients web (display + mobile), et une expérience **spectacle** sur vidéoprojecteur. Le code met l’accent sur **réseau**, **temps réel** (Socket.io), **séparation des responsabilités** (MVC / couches domaine–app–infra) et **durcissement** documenté ([`AUDIT_TECHNIQUE.md`](AUDIT_TECHNIQUE.md)).
 
 ---
 
-## Prérequis
-
-- **Node.js ≥ 20** ([nodejs.org](https://nodejs.org/))
-- **npm** (fourni avec Node)
-
----
-
-## Installation & lancement
+## Démarrage rapide
 
 ```bash
-git clone <url-de-ce-depot>.git
+git clone https://github.com/<votre-org>/ZeroStrike.git
 cd ZeroStrike
 npm install
 npm run build
 npm start
 ```
 
-Alternative **Docker** : `docker-compose up --build` — voir [INSTALL.md](INSTALL.md).
+| URL | Rôle |
+|-----|------|
+| `http://localhost:3000/` | **Hub** — choix grand écran ou manette |
+| `http://localhost:3000/display` | Affichage seul |
+| `http://localhost:3000/mobile` | Manette seule |
+| `http://localhost:3000/health` | Santé du service (ex. Render) |
 
-| URL locale | Usage |
-|------------|--------|
-| [http://localhost:3000/](http://localhost:3000/) | **Hub** — choix Grand écran / Manette |
-| [http://localhost:3000/display](http://localhost:3000/display) | Affichage direct |
-| [http://localhost:3000/mobile](http://localhost:3000/mobile) | Manette directe |
-| [http://localhost:3000/api/leaderboard](http://localhost:3000/api/leaderboard) | API classement |
+Sur le **même Wi‑Fi**, les joueurs utilisent l’**adresse IP du PC** à la place de `localhost` (voir [`INSTALL.md`](INSTALL.md)).
 
-Depuis un autre appareil sur le **même réseau**, remplacez `localhost` par **l’IPv4 du PC** (voir [INSTALL.md](INSTALL.md)).
+**Optionnel :** copier [`.env.example`](.env.example) vers `.env` et renseigner les variables nécessaires (ex. `GIPHY_API_KEY` pour les GIF du kill feed sur le display).
+
+---
+
+## Fonctionnalités
+
+- **Multijoueur LAN** — jusqu’à **40** joueurs ; serveur **autoritaire** (~60 TPS), physique et état de partie côté serveur.
+- **Hub** — page `/` : orientation **grand écran** ou **manette** ; liens directs `/display`, `/mobile`.
+- **Lobby** — hôte, paramètres, **vote de carte**, QR vers le hub, audio / affichage.
+- **Modes** — **Search & Destroy** (bombe, économie) et **Deathmatch** ; presets Fun / Compétitif / Démo BUT / Perso.
+- **Mobile** — joystick (Nipple.js) et actions ; sync avec la partie en cours.
+- **Classement** — **SQLite** embarqué (`sql.js`), API REST + affichage in-game.
+- **Effets display** — kill feed, killstreaks, option **Giphy** (GIFs) si clé configurée.
+
+---
+
+## Stack technique
+
+| Zone | Technologies |
+|------|----------------|
+| Serveur | **Node.js 20+** (ESM), **Express**, **Socket.io** v4, **sql.js** |
+| Display | **Phaser 3**, **Vite** |
+| Mobile | HTML5, **Nipple.js**, Vite |
+| Qualité | Tests Node natifs, **Playwright** (e2e), GitHub Actions |
+| Ops | **Docker Compose**, blueprint **Render** (`render.yaml`) |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph clients [Clients]
+    D[Display Phaser]
+    M[Mobile manette]
+    H[Hub statique]
+  end
+  subgraph server [Serveur Node]
+    IO[Socket.io]
+    GA[GameApp / domaine]
+    DB[(SQLite sql.js)]
+  end
+  H --> server
+  D --> IO
+  M --> IO
+  IO --> GA
+  GA --> DB
+```
+
+- **Display** et **Mobile** se connectent au même serveur ; la logique métier vit dans `server/domain/` et `server/app/`.
+- Les cartes sont des **grilles ASCII** (`server/models/maps/`) ; pipeline **Tiled** documenté dans `docs/maps/`.
+- Détail des dossiers : [MAINTENANCE.md — Fichiers de configuration et de jeu](MAINTENANCE.md#fichiers-de-configuration-et-de-jeu-mvc).
+
+---
+
+## Installation complète
+
+1. **Node.js ≥ 20** et npm.
+2. `npm install` puis `npm run build` (génère `client-display/dist/` et `client-mobile/dist/`).
+3. `npm start` — écoute par défaut sur **0.0.0.0:3000**.
+
+**Docker :** `docker-compose up --build` — détails dans [`INSTALL.md`](INSTALL.md).
+
+**Dépannage** (port, pare-feu, téléphone qui ne joint pas le serveur) : même fichier.
 
 ---
 
 ## Développement
 
-```bash
-# Terminal 1 — API + jeu
-npm run dev
+| Commande | Usage |
+|----------|--------|
+| `npm run dev` | Serveur avec `--watch` |
+| `npm run dev:display` | Vite + hot reload (display) |
+| `npm run dev:mobile` | Vite + hot reload (mobile) |
+| `npm test` | Tests unitaires |
+| `npm run test:coverage` | Tests + couverture |
+| `npm run validate` | `npm test` + `npm run build` (comme une partie de la CI) |
+| `npm run ci:local` | `validate` + tests e2e Playwright |
+| `npm run tiled-to-ascii -- <map.json> -o grille.txt` | Export Tiled → ASCII 80×45 |
 
-# Terminal 2 — Display (hot reload Vite)
-npm run dev:display
+---
 
-# Terminal 3 — Mobile
-npm run dev:mobile
-```
+## Configuration
 
-```bash
-# Tests unitaires (Node native runner)
-npm test
+Fichier modèle : **[`.env.example`](.env.example)** — à copier en **`.env`** en local (déjà ignoré par Git).
 
-# Même suite avec couverture (Node --experimental-test-coverage, résumé en fin de log)
-npm run test:coverage
+| Variable | Rôle |
+|----------|------|
+| `PORT`, `HOST` | Port et interface d’écoute |
+| `DB_PATH` | Fichier SQLite du classement (défaut `data/leaderboard.db`) |
+| `ALLOWED_ORIGINS` | Origines CORS Socket.io (important en prod) |
+| `DISPLAY_PASSWORD` | Protège le namespace display (recommandé en salle) |
+| `GIPHY_API_KEY` | Optionnel — GIFs kill feed via proxy `/api/giphy/...` |
+| `NODE_ENV`, `METRICS_TOKEN`, `TRUST_PROXY`, rate limits | Voir `.env.example` |
 
-# Comme en CI : tests + build des clients Vite
-npm run validate
+Ne **commitez jamais** de secrets ; en production, définissez les variables sur la plateforme (Render, etc.).
 
-# Comme en CI complète : validate + smoke Playwright (hub, /health, /display)
-npm run ci:local
+---
 
-# Export Tiled JSON → grille ASCII 80×45 (voir docs/maps/TILED_DELIVERY_CDC.md)
-npm run tiled-to-ascii -- chemin/vers/map.json -o grille.txt
-```
+## API & classement
 
-### Qualité & CI
+- **Santé :** `GET /health`
+- **Classement :** `GET /api/leaderboard`, `GET /api/leaderboard/player/:name`, etc.
+- **Proxys contrôlés :** `/api/giphy/:query`, `/api/randomuser` (clés et limites côté serveur).
 
-| Commande / fichier | Rôle |
-|--------------------|------|
-| [`docs/GUIDE_VALIDATION.md`](docs/GUIDE_VALIDATION.md) | Pas à pas : local, LAN, Playwright, Render |
-| `npm run validate` | `npm test` + `npm run build` |
-| `npm run ci:local` | `validate` + `npm run test:e2e` |
-| `npm run test:coverage` | Tests unitaires avec couverture (même fichiers que `npm test`) |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Sur `main` / `master` et **pull_request** : `test:coverage` → jobs **e2e** (Playwright) et **build** (artefact `client-dist`) |
-| [`.github/dependabot.yml`](.github/dependabot.yml) | PR hebdomadaires npm + GitHub Actions |
+Le projet **n’utilise pas MongoDB** — uniquement **SQLite** via sql.js.
+
+---
+
+## Tests & CI
+
+- **Locale :** `npm run validate` puis éventuellement `npm run ci:local`.
+- **CI :** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — tests, couverture, e2e, build avec artefact display.
+- **Guide pas à pas :** [`docs/GUIDE_VALIDATION.md`](docs/GUIDE_VALIDATION.md).
+
+---
+
+## Déploiement
+
+Cible documentée : **[Render](https://render.com)** — build `npm install && npm run build`, start `npm start`, health check `/health`, persistance SQLite via volume et **`DB_PATH`**.
+
+Résumé des secrets et variables : section déploiement de [`docs/GUIDE_VALIDATION.md`](docs/GUIDE_VALIDATION.md) et [`render.yaml`](render.yaml).
 
 ---
 
 ## Documentation
 
-| Fichier | Contenu |
-|---------|---------|
-| [INSTALL.md](INSTALL.md) | Installation détaillée, Docker, dépannage, accès LAN |
-| [MAINTENANCE.md](MAINTENANCE.md) | Config, logs, observabilité, tuning gameplay, flux des presets |
-| [AUDIT_TECHNIQUE.md](AUDIT_TECHNIQUE.md) | Revue sécurité / réseau (point de vue durcissement) |
-| [docs/GUIDE_VALIDATION.md](docs/GUIDE_VALIDATION.md) | Validation locale, CI, LAN, Render |
-| [docs/maps/TILED_DELIVERY_CDC.md](docs/maps/TILED_DELIVERY_CDC.md) | Livraison cartes Tiled (80×45), gabarit d'archive, intégration ASCII |
-| [docs/maps/TILED_NATIVE_RENDER_SPEC.md](docs/maps/TILED_NATIVE_RENDER_SPEC.md) | Carte `.tmj` : parse serveur + grille couleur `tiledDebugGrid` sur le display (sans PNG tileset) |
-| [.env.example](.env.example) | Variables d’environnement optionnelles |
+| Document | Contenu |
+|----------|---------|
+| [`INSTALL.md`](INSTALL.md) | Installation, Docker, LAN, dépannage |
+| [`MAINTENANCE.md`](MAINTENANCE.md) | Config, logs, gameplay, presets |
+| [`AUDIT_TECHNIQUE.md`](AUDIT_TECHNIQUE.md) | Sécurité, réseau, bonnes pratiques |
+| [`docs/GUIDE_VALIDATION.md`](docs/GUIDE_VALIDATION.md) | Validation locale, CI, LAN, Render |
+| [`docs/maps/`](docs/maps/) | Tiled, livraison cartes, rendu debug |
 
 ---
 
-## Déploiement (ex. Render)
+## Aperçu visuel
 
-Le backend **n’utilise pas MongoDB** : classement = **SQLite** (`sql.js`). Fichier par défaut `data/leaderboard.db` ; variable **`DB_PATH`** pour un volume persistant (sinon perte possible au redéploiement sur hébergeur éphémère).
+<p align="center">
+  <img src="docs/screenshots/lobby.png" alt="Lobby Zero Strike" width="920" />
+</p>
 
-1. Pousser le dépôt sur **GitHub** et connecter [Render](https://render.com).
-2. **Web Service** : **Build** `npm install && npm run build`, **Start** `npm start`, **Health Check Path** `/health` — ou **Blueprint** avec [`render.yaml`](render.yaml).
-3. **Secrets à renseigner dans le dashboard** (ne pas les mettre dans le dépôt) : au minimum **`DISPLAY_PASSWORD`** si tu utilises le blueprint (`sync: false` dans `render.yaml`). Voir aussi [`.env.example`](.env.example).
-4. Variables utiles : **`ALLOWED_ORIGINS`** (origines Socket.io, URL Render `https://…onrender.com`), **`GIPHY_API_KEY`** (optionnel), **`DB_PATH`** (volume disque pour SQLite), **`METRICS_TOKEN`** si `/api/metrics` est exposé, **`TRUST_PROXY`** (souvent `1` derrière le proxy Render).
-5. URLs typiques : `https://<service>.onrender.com/` (hub), `/display`, `/mobile`, `/api/leaderboard`.  
-6. **Plan gratuit** : le service peut se mettre en veille ; premier hit ~30 s.
-
-Checklist détaillée post-déploiement : [`docs/GUIDE_VALIDATION.md` § 4](docs/GUIDE_VALIDATION.md).
-
-MongoDB / Mongoose **ne font pas partie** du projet (aucune dépendance).
+<p align="center"><em>Ajoutez une capture sous <code>docs/screenshots/lobby.png</code> pour l’afficher sur GitHub.</em></p>
 
 ---
 
-## Stack
+## Crédits & licence
 
-| Couche | Technos |
-|--------|---------|
-| Serveur | Node.js (ESM), Express, Socket.io v4, sql.js |
-| Display | Phaser 3, Vite |
-| Mobile | HTML5, CSS, Nipple.js |
-| Ops | Docker Compose, GitHub Actions |
+Projet réalisé dans un cadre **BUT Informatique** (parcours déploiement d’applications communicantes et sécurisées) — objectifs pédagogiques : **TCP/IP**, **WebSocket**, architecture **MVC** / clean, UX grand écran + mobile.
 
----
+Les **assets tiers** (Kenney, etc.) restent soumis à leurs **licences** (`vendor/kenney/**/License.txt`).
 
-## Classement & données
-
-Stats persistées dans **`data/leaderboard.db`** par défaut (`DB_PATH` ou `:memory:` pour les tests — voir [.env.example](.env.example)).  
-API : `GET /api/leaderboard`, `GET /api/leaderboard/player/:name`, etc.
+Il n’y a **pas de fichier `LICENSE` à la racine** pour l’instant : ajoutez-en un (ex. MIT) si vous publiez en open source, ou respectez les règles de votre établissement pour un dépôt « projet étudiant ».
 
 ---
 
-## Projet étudiant & crédits
+<div align="center">
 
-Développé dans un cadre **BUT Informatique** (parcours réseaux / déploiement / sécurité) — objectif : mise en œuvre concrète de **TCP/IP**, **WebSocket**, **séparation MVC**, et **expérience utilisateur** sur grand écran + mobiles.
+**[⬆ Retour en haut](#zero-strike)**
 
-Assets graphiques tiers (sprites, packs) restent soumis à **leurs licences** respectives (dossiers type `kenney_*` si présents, voir fichiers `License.txt` associés).
-
----
-
-## Licence
-
-Ajoutez un fichier `LICENSE` à la racine (ex. MIT) si vous publiez le code en open source ; sinon respectez les règles de votre établissement pour un dépôt « projet étudiant ».
+</div>
