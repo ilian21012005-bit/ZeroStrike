@@ -34,7 +34,12 @@ COPY --from=builder /app/client-mobile/dist  ./client-mobile/dist
 COPY server ./server
 COPY --from=builder /app/shared ./shared
 COPY public ./public
-COPY map    ./map
+# Assets cartes (radars/preview) servis sous /map depuis server/index.js
+COPY assets ./assets
+# Cartes Tiled servies sous /maps
+COPY maps ./maps
+# Assets Kenney servis sous /Kenney
+COPY vendor ./vendor
 
 EXPOSE 3000
 
