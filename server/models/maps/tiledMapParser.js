@@ -232,13 +232,20 @@ export function parseTiledMapJson(map) {
     at(bombeBForFree, col, row) ||
     at(bombeCForFree, col, row);
 
+  const useFilter =
+    !!ground?.data ||
+    !!decor?.data ||
+    !!spawnDefForFree?.data ||
+    !!spawnAttForFree?.data ||
+    !!bombeAForFree?.data ||
+    !!bombeBForFree?.data ||
+    !!bombeCForFree?.data;
+
   const freeCells = [];
   for (let row = 0; row < GRID_ROWS; row++) {
     for (let col = 0; col < GRID_COLS; col++) {
       if (isWall[row][col]) continue;
       // Si aucun calque “jouable” n’est présent, on repli sur “non-wall”
-      const useFilter =
-        !!ground?.data || !!decor?.data || !!spawnDefForFree?.data || !!spawnAttForFree?.data || !!bombeAForFree?.data || !!bombeBForFree?.data || !!bombeCForFree?.data;
       if (useFilter && !hasPlayableTile(col, row)) continue;
       freeCells.push({
         x: col * CELL_W + CELL_W / 2,
