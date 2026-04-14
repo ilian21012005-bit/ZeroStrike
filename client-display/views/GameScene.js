@@ -18,6 +18,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   create() {
+    this.registry.remove('lastDisplayGameState');
     const prefs = loadDisplayPreferences();
     this.registry.set('reduceVisualEffects', prefs.reduceVisualEffects);
     this.registry.set('roomMode', prefs.roomMode);

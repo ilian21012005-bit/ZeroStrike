@@ -1,4 +1,8 @@
 /**
+ * @fileoverview PlayerService — joueurs en mémoire (Map `socketId` → `Player`) et déplacement.
+ * @see {@link Player} Modèle joueur ; cache interne pour `getAll()` (invalidé sur add/remove).
+ */
+/**
  * PlayerService — Gestion CRUD des joueurs + physique de déplacement.
  *
  * Responsabilités :

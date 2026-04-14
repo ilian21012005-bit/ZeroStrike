@@ -14,6 +14,9 @@
  *   1. main() : classement SQLite + init GameService
  *   2. startGameLoop() : boucle 60 TPS (après init complète)
  *   3. httpServer.listen() : écoute les connexions
+ *
+ * Arrêt (SIGINT / SIGTERM) : métriques + boucle jeu → flush SQLite →
+ * io.close() (Engine.io + fermeture HTTP). Second signal = sortie forcée.
  */
 import 'dotenv/config';
 import { createServer } from 'http';
@@ -42,7 +45,7 @@ import {
   parsePlayerNameParam,
   parseGiphyQuerySegment
 } from './utils/apiInput.js';
-import { flushLeaderboardToDisk } from './database/LeaderboardService.js';
+import * as LeaderboardService from './database/LeaderboardService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -64,12 +67,23 @@ function noStore(res) {
 
 const httpServer = createServer(app);
 const socketCorsOrigin = getAllowedOrigins();
+const socketCompress =
+  process.env.SOCKET_COMPRESS !== '0' && process.env.SOCKET_COMPRESS !== 'false';
 const io = new Server(httpServer, {
   cors: {
     origin: socketCorsOrigin === '*' ? true : socketCorsOrigin
   },
   pingInterval: 5000,
-  pingTimeout: 2000
+  pingTimeout: 2000,
+  ...(socketCompress
+    ? {
+        perMessageDeflate: {
+          threshold: 256,
+          zlibDeflateOptions: { level: 6 },
+          zlibInflateOptions: { chunkSize: 10 * 1024 }
+        }
+      }
+    : {})
 });
 
 // --- Vue : fichiers statiques (HTML/JS/CSS des clients) ---
@@ -203,19 +217,46 @@ const HOST = process.env.HOST || '0.0.0.0';
 // Attend que SQLite et le GameService soient prêts AVANT de démarrer
 await main(gameService);
 
+let stopGameLoop = () => {};
+let stopPeriodicMetrics = () => {};
+let shuttingDown = false;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let shutdownForceTimer = null;
+
 function gracefulShutdown(signal) {
+  if (shuttingDown) {
+    console.error(`[shutdown] ${signal} forced exit (second signal)`);
+    process.exit(1);
+  }
+  shuttingDown = true;
+  stopPeriodicMetrics();
+  stopGameLoop();
   try {
-    flushLeaderboardToDisk();
+    LeaderboardService.flushLeaderboardToDisk();
   } catch (e) {
     console.error(`[shutdown] ${signal} leaderboard flush`, e);
   }
-  process.exit(0);
+
+  shutdownForceTimer = setTimeout(() => {
+    shutdownForceTimer = null;
+    console.error(`[shutdown] ${signal} forced exit (timeout)`);
+    process.exit(1);
+  }, 10000);
+
+  io.close((err) => {
+    if (shutdownForceTimer !== null) {
+      clearTimeout(shutdownForceTimer);
+      shutdownForceTimer = null;
+    }
+    if (err) console.error(`[shutdown] ${signal} io.close`, err);
+    process.exit(err ? 1 : 0);
+  });
 }
-process.once('SIGINT', () => gracefulShutdown('SIGINT'));
-process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
 // Boucle de jeu 60 TPS — démarrée après l'init complète
-startGameLoop(gameService);
+stopGameLoop = startGameLoop(gameService);
 
 httpServer.listen(PORT, HOST, () => {
   console.log(`Zero Strike Server running on http://${HOST}:${PORT}`);
@@ -224,5 +265,5 @@ httpServer.listen(PORT, HOST, () => {
   console.log(`  Mobile:  http://localhost:${PORT}/mobile`);
   console.log(`  API classement: http://localhost:${PORT}/api/leaderboard`);
   console.log(`  Métriques: http://localhost:${PORT}/api/metrics`);
-  startPeriodicMetrics(io, gameService.engine);
+  stopPeriodicMetrics = startPeriodicMetrics(io, gameService.engine);
 });

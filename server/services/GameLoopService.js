@@ -17,13 +17,16 @@ const MAX_DELTA_MS = 100;                  // plafond anti-death-spiral
 const STARTUP_GRACE_MS = 5000;             // pas de warning les 5 premières secondes
 
 /**
- * @param {import('./GameService.js').GameService} gameService
+ * Démarre la boucle 60 TPS (tick + broadcast dirty + state 30 Hz).
+ * @param {import('./GameService.js').GameService | import('../app/GameApp.js').GameApp} gameService
+ * @returns {() => void} `stopGameLoop` — annule le prochain `setTimeout` (arrêt propre).
  */
 export function startGameLoop(gameService) {
   let lastTick = Date.now();
   const startTime = lastTick;
   let accumulator = 0;
   let lastStateUpdate = 0;
+  let timeoutId = null;
 
   const tick = () => {
     const tickStart = Date.now();
@@ -62,8 +65,15 @@ export function startGameLoop(gameService) {
     // pour rester proche de la cible 60 TPS même si le tick a pris du temps.
     const elapsed = Date.now() - tickStart;
     Observability.recordGameLoopTick({ physicsSteps: ticksExecuted, wallMs: elapsed });
-    setTimeout(tick, Math.max(0, TICK_MS - elapsed));
+    timeoutId = setTimeout(tick, Math.max(0, TICK_MS - elapsed));
   };
 
-  setTimeout(tick, 0);
+  timeoutId = setTimeout(tick, 0);
+
+  return function stopGameLoop() {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+  };
 }

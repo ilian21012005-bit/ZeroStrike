@@ -367,7 +367,10 @@ function syncLobbyMapCards(voteCounts) {
   if (voteCounts != null && typeof voteCounts === 'object') {
     _lobbyVoteCountsCache = { ...voteCounts };
   }
-  const counts = _lobbyVoteCountsCache;
+  const counts =
+    _lobbyVoteCountsCache != null && typeof _lobbyVoteCountsCache === 'object'
+      ? _lobbyVoteCountsCache
+      : {};
 
   const cards = MAP_VOTE_IDS.map((id) => ({
     id,
@@ -543,7 +546,7 @@ function initButtons(socket) {
       if (!mapId) return;
       socket?.emit('vote_map', { mapId });
       myMapVote = mapId;
-      syncLobbyMapCards();
+      syncLobbyMapCards({});
     }, { passive: false });
   });
 

@@ -46,6 +46,7 @@ import { transitionTo, RoundState } from '../state/RoundStateMachine.js';
 import { logStructured } from '../utils/observability.js';
 import { generateRoomCode, normalizeRoomCodeInput } from '../utils/roomCode.js';
 import { randomUUID } from 'crypto';
+import { sanitizePlayerDisplayName } from '../utils/sanitizePlayerName.js';
 
 const MAP_REVEAL_DELAY_MS = 2500;
 const MATCH_OVER_DELAY_MS = 10000;
@@ -416,12 +417,8 @@ export class GameService {
     } else {
       validTeam = 'LOBBY';
     }
-    // Sanitisation anti-XSS : suppression des caractères HTML, limite 24 caractères
     const rawName = isRejoin ? savedSession.name : name;
-    const safeName = (typeof rawName === 'string' ? rawName : '')
-      .replace(/[<>"'&]/g, '')
-      .trim()
-      .slice(0, 24) || 'Joueur';
+    const safeName = sanitizePlayerDisplayName(rawName);
     const player = this.playerService.add(socket.id, safeName, validTeam);
 
     if (!player) {

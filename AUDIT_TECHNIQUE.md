@@ -1,6 +1,6 @@
 # Audit technique — Zero Strike
 
-**Date :** 16 mars 2025 (mis à jour mars 2026 — sécurité HTTP, deps)  
+**Date :** 16 mars 2025 (mis à jour avril 2026 — sécurité HTTP, deps, E2E, sanitisation)  
 **Version :** 1.0.0  
 **Auditeur :** Senior Software Engineer
 
@@ -58,12 +58,12 @@ ZeroStrike/
 │   ├── config/constants.js
 │   ├── controllers/        # DisplayController, MobileController
 │   ├── database/           # LeaderboardService, schema
-│   ├── managers/           # PowerUpManager (GameManager)
+│   ├── managers/           # PowerUpManager.js
 │   ├── models/             # Player, Projectile, Weapon, Heroes, Maps
 │   ├── services/           # GameService, PlayerService, ProjectileService, etc.
 │   ├── state/              # RoundStateMachine
 │   ├── middleware/         # httpSecurity (CORS HTTP, rate limit)
-│   ├── utils/physics.js, apiInput.js
+│   ├── utils/physics.js, apiInput.js, sanitizePlayerName.js
 │   └── index.js            # Point d'entrée serveur
 ├── client-display/         # Phaser (grand écran)
 │   ├── scenes/             # BootScene, LobbyScene, GameScene
@@ -79,7 +79,7 @@ ZeroStrike/
 │   └── references/radars/  # Captures radar (design, non servies)
 ├── vendor/kenney/          # Packs Kenney (servis sous /Kenney/ ; tuiles jeu sous /tiles/)
 ├── data/                   # leaderboard.db (SQLite)
-├── tests/                  # gameLogic, leaderboard, physics
+├── tests/                  # gameLogic, leaderboard, physics ; tests/e2e (Playwright)
 └── package.json
 ```
 
@@ -91,7 +91,7 @@ ZeroStrike/
 | Hub (accueil) | `public/index.html` | Page statique : choix grand écran (`/display`) ou manette (`/mobile`) |
 | Display | `client-display/main.js` | Phaser.Game → BootScene → LobbyScene / GameScene |
 | Mobile | `client-mobile/main.js` | JoinController, orientation paysage |
-| Tests | `npm test` → `scripts/run-tests.mjs` (liste `tests/*.test.js`, sans glob shell — OK Linux CI) | Tests unitaires |
+| Tests | `npm test` ; `npm run validate` (test+build) ; `npm run ci:local` (+ e2e) ; voir `docs/GUIDE_VALIDATION.md` | Unitaires + build + smoke HTTP |
 
 ---
 
@@ -112,26 +112,13 @@ Un `Graphics` dédié `leadingBorder` avec `clear()` avant redessinage ; la bord
 
 `updateMapVoteCounts` utilise `const counts = voteCounts || {}` ; `refreshMapBlockSelection` lit `this.lobbyState?.voteCounts || {}`.
 
-### 2.4 Faible — `syncLobbyMapCards` et éléments DOM potentiellement absents
+### 2.4 ~~Faible — `syncLobbyMapCards` et éléments DOM potentiellement absents~~ — **Corrigé**
 
-**Fichier :** `client-mobile/js/controllers/GameController.js`  
-**Fonction :** `syncLobbyMapCards`
+**Fichier :** `client-mobile/js/controllers/GameController.js` — garde `countEl`, cache `voteCounts` typé objet, `syncLobbyMapCards({})` après vote ; **Display** `LobbyScene` : `voteText?.setText`.
 
-Si `voteCountDust`, `voteCountAscension` ou `voteCountRandom` sont `null` (IDs modifiés dans le HTML), `countEl.textContent = ...` échoue. La fonction est appelée à `initButtons` sans `voteCounts` initial, et `voteCounts` peut être `undefined` dans `lobby_state`.
+### 2.5 ~~Faible — `get_context` sans vérification de phase~~ — **Partiellement traité**
 
-**Correction :** Vérifier `countEl` avant de l’utiliser et gérer `voteCounts` undefined :
-
-```javascript
-if (countEl) countEl.textContent = String(n);
-// Et dans lobby_state : syncLobbyMapCards(voteCounts || {});
-```
-
-### 2.5 Faible — `get_context` sans vérification de phase
-
-**Fichier :** `server/services/GameService.js`  
-**Méthode :** `sendContextToMobile`
-
-`get_context` est appelé toutes les 500 ms en phase ACTION. Si le client continue d’émettre après un changement de phase, le serveur répond toujours. Pas de bug critique, mais charge inutile.
+**Fichier :** `server/domain/GameEngine.js` — `sendContextToMobile` retourne immédiatement en `LOBBY` / `MATCH_OVER` (chemin prod `GameApp` / `MobileController`). Le `GameService` legacy reste inchangé.
 
 ---
 
@@ -140,7 +127,7 @@ if (countEl) countEl.textContent = String(n);
 ### 3.1 Duplication
 
 - **GameService** : `_emitPlayerUpdate` et `buildState` sont appelés à de nombreux endroits ; des helpers plus ciblés pourraient réduire la duplication.
-- **Logique de sanitisation** : `sanitizeName` dans `LeaderboardService` et logique similaire dans `GameService.onPlayerJoin` ; centraliser dans un utilitaire partagé.
+- ~~**Logique de sanitisation**~~ : centralisée dans `server/utils/sanitizePlayerName.js` (`sanitizePlayerDisplayName`) — utilisée par `GameEngine`, `GameService`, `LeaderboardService`.
 
 ### 3.2 Fonctions complexes
 
@@ -314,11 +301,12 @@ function save() {
 
 ### 8.2 Tests manquants
 
-- **GameService** : `onPlayerJoin`, `onInputMove`, `updateSettings`, `startGameWithVote`.
-- **ProjectileService** : collisions, création de projectiles.
-- **PlayerService** : `updateInputMove`, `updatePosition`.
-- **PowerUpManager** : spawn, expiration.
-- **Tests E2E** : flux complet (join → lobby → partie → fin de round).
+- **GameService** : ~~`updateSettings`~~, ~~`onPlayerJoin`~~, ~~`onInputMove`~~ couverts.
+- **GameEngine** : ~~`startGameWithVote`~~ (refus / countdown / hors lobby) — `tests/gameEngine.test.js`.
+- **ProjectileService** : ~~création + tick hors carte~~ — `tests/projectileService.test.js`.
+- **PlayerService** : ~~`updateInputMove`, `updatePosition`~~ — `tests/playerService.test.js`.
+- **PowerUpManager** : ~~tick vide, setMap, spawn~~ — `tests/powerUpManager.test.js`.
+- **Tests E2E** : smoke HTTP `GET /health` (`npm run test:e2e`) ; flux navigateur complet (join → round) reste optionnel.
 
 ### 8.3 Exemple de test utile
 
@@ -358,11 +346,11 @@ describe('GameService.updateSettings', () => {
 | ~~High~~ | ~~Accumulation de strokes (LobbyScene)~~ | Fait (`leadingBorder`) |
 | ~~High~~ | ~~Débouncer `LeaderboardService.save()`~~ | Fait (debounce ms + `flushLeaderboardToDisk`) |
 | ~~Medium~~ | ~~Restreindre CORS en production~~ | Fait (`ALLOWED_ORIGINS`, CORS HTTP + Socket.io) |
-| Medium | Découper `GameService.tick()` en sous-fonctions | Maintenabilité |
-| Medium | Renommer `GameManager.js` → `PowerUpManager.js` | Clarté |
+| ~~Medium~~ | ~~Découper `GameService.tick()`~~ | Déjà `_tickBuyPhase` / `_tickActionPhase` / `_tickRoundEnd` |
+| ~~Medium~~ | ~~`GameManager.js` → `PowerUpManager.js`~~ | Doublon `GameManager.js` supprimé ; source unique `PowerUpManager.js` |
 | ~~Low~~ | ~~Créer `.env.example`~~ | Fait |
-| Low | Centraliser `sanitizeName` dans un utilitaire | DRY |
-| Low | Ajouter JSDoc aux services | Documentation |
+| ~~Low~~ | ~~Centraliser `sanitizeName`~~ | `server/utils/sanitizePlayerName.js` |
+| Low | Compléter JSDoc (ProjectileService, contrôleurs…) | Documentation — amorcé (`GameApp`, `GameLoopService`, util sanitisation) |
 
 ---
 
@@ -377,20 +365,20 @@ describe('GameService.updateSettings', () => {
 ### Phase 2 — Court terme (1 semaine)
 
 4. ~~**Restreindre CORS**~~ : fait (`server/middleware/httpSecurity.js`, variable `ALLOWED_ORIGINS`).
-5. **Protéger contre voteCounts undefined** : dans `LobbyScene.updateMapVoteCounts` et `GameController.syncLobbyMapCards`.
+5. ~~**Protéger contre voteCounts undefined**~~ — fait (`LobbyScene`, `GameController`).
 6. ~~**Créer `.env.example`**~~ : fait (voir racine du dépôt).
 
 ### Phase 3 — Moyen terme (2–4 semaines)
 
-7. **Refactoriser GameService.tick()** : extraire `tickBuyPhase`, `tickActionPhase`, `tickRoundEnd`.
-8. **Tests GameService** : `updateSettings`, `onPlayerJoin`, `onInputMove`.
-9. **Renommer GameManager.js** : `PowerUpManager.js` ou déplacer le contenu.
+7. ~~**Refactoriser GameService.tick()**~~ — déjà découpé (`_tickBuyPhase`, `_tickActionPhase`, `_tickRoundEnd`).
+8. ~~**Tests GameService**~~ — `updateSettings`, `onPlayerJoin`, `onInputMove` couverts (`tests/gameService.test.js`).
+9. ~~**Renommer GameManager.js**~~ — fichier doublon supprimé ; `PowerUpManager.js` seul.
 
 ### Phase 4 — Long terme
 
-10. **Optimisation broadcast** : diff d’état au lieu de full state.
-11. **Tests E2E** : flux complet avec Playwright ou équivalent.
-12. **Documentation** : JSDoc sur les services principaux.
+10. ~~**Optimisation broadcast**~~ — **fait** : `DISPLAY_STATE_DELTA` (patch JSON + fusion display, resync 3 ticks après changement de phase) ; `SOCKET_COMPRESS` (permessage-deflate). Désactiver : `DISPLAY_STATE_DELTA=0`, `SOCKET_COMPRESS=0`.
+11. ~~**Tests E2E**~~ — smoke API : `npm run test:e2e` (Playwright `request`, `tests/e2e/health.spec.js`, `DB_PATH=:memory:` via `playwright.config.js`).
+12. **Documentation** : JSDoc — **partiel** (`GameApp`, `GameLoopService`, `sanitizePlayerName.js`, `PlayerService`, `ProjectileService`) ; guide opérationnel `docs/GUIDE_VALIDATION.md`.
 
 ---
 

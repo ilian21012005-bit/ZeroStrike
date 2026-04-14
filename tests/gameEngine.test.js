@@ -77,6 +77,23 @@ describe('GameEngine.onInputAim — validation NaN', () => {
   });
 });
 
+describe('GameEngine.sendContextToMobile', () => {
+  it('ne renvoie aucun effet en LOBBY (évite poll inutile)', () => {
+    const engine = new GameEngine({ now: () => Date.now() });
+    engine.init();
+    engine.roundState = RoundState.LOBBY;
+    const effects = engine.sendContextToMobile('mob_inexistant');
+    assert.equal(effects.length, 0);
+  });
+
+  it('ne renvoie aucun effet en MATCH_OVER', () => {
+    const engine = new GameEngine({ now: () => Date.now() });
+    engine.init();
+    engine.roundState = RoundState.MATCH_OVER;
+    assert.equal(engine.sendContextToMobile('x').length, 0);
+  });
+});
+
 describe('GameEngine.onPlayerJoin — code partie', () => {
   let engine;
   beforeEach(() => {
@@ -112,6 +129,37 @@ describe('GameEngine.onPlayerJoin — code partie', () => {
     });
     engine.onPlayerJoin({ socketId: 'mob1', sessionId: sid });
     assert.equal(engine.playerService.getAll()[0].team, 'LOBBY');
+  });
+});
+
+describe('GameEngine.startGameWithVote', () => {
+  let engine;
+
+  beforeEach(() => {
+    engine = new GameEngine({ now: () => Date.now() });
+    engine.init();
+    engine.roundState = RoundState.LOBBY;
+    engine.roomCode = 'ABCDE';
+    engine.onPlayerJoin({ socketId: 'host', name: 'Hote', roomCode: 'ABCDE' });
+    engine.onPlayerJoin({ socketId: 'guest', name: 'Inv', roomCode: 'ABCDE' });
+    engine.readyPlayers.add('guest');
+  });
+
+  it('refuse si un joueur non-hôte n’est pas prêt', () => {
+    engine.readyPlayers.clear();
+    const eff = engine.startGameWithVote();
+    assert.ok(eff.some((e) => e.type === 'emit_namespace' && e.event === 'start_denied'));
+  });
+
+  it('démarre le compte à rebours quand prêt (effet schedule countdown)', () => {
+    const eff = engine.startGameWithVote();
+    assert.ok(eff.some((e) => e.type === 'schedule' && e.action?.type === 'countdown_tick'));
+    assert.equal(engine.readyPlayers.size, 0);
+  });
+
+  it('ne fait rien hors LOBBY', () => {
+    engine.roundState = RoundState.ACTION_PHASE;
+    assert.equal(engine.startGameWithVote().length, 0);
   });
 });
  

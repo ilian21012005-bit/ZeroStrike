@@ -20,7 +20,11 @@
     "spritesheet": "node scripts/make-spritesheet.js",
     "build": "npm run build:display && npm run build:mobile",
     "test": "node scripts/run-tests.mjs",
+    "test:coverage": "node scripts/run-tests.mjs --coverage",
     "test:watch": "node scripts/run-tests.mjs --watch",
+    "test:e2e": "playwright test",
+    "validate": "npm test && npm run build",
+    "ci:local": "npm test && npm run build && npm run test:e2e",
     "tiled-to-ascii": "node scripts/tiled-to-ascii.mjs"
   },
   "dependencies": {
@@ -35,6 +39,7 @@
     "sql.js": "^1.11.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49.1",
     "@fontsource/oswald": "^5.2.8",
     "@fontsource/rajdhani": "^5.2.7",
     "@fontsource/teko": "^5.2.7",

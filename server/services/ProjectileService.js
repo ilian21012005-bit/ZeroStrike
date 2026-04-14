@@ -1,4 +1,8 @@
 /**
+ * @fileoverview ProjectileService — projectiles en vol (création, tick, collisions murs/joueurs).
+ * @see {@link Projectile} Limite carte 1920×1080 ; `tick` mutile la liste (hors map / impact).
+ */
+/**
  * Service : gestion des projectiles (création, trajectoire, collisions)
  * Utilise le modèle Projectile et la physique (utils). Support multi-plombs (SHOTGUN).
  */

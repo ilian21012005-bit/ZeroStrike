@@ -115,10 +115,10 @@ export function getMetricsSnapshot(gameService, io) {
 export function startPeriodicMetrics(io, gameService) {
   if (DISABLED) {
     logStructured('info', 'metrics_disabled', { reason: 'METRICS_DISABLE=1' });
-    return;
+    return () => {};
   }
 
-  setInterval(() => {
+  const intervalId = setInterval(() => {
     const elapsedSec = INTERVAL_MS / 1000;
     const physicsTps = sumPhysicsSteps / elapsedSec;
     const outerHz = outerLoopCount / elapsedSec;
@@ -151,4 +151,8 @@ export function startPeriodicMetrics(io, gameService) {
     outerLoopCount = 0;
     maxWallMs = 0;
   }, INTERVAL_MS);
+
+  return function stopPeriodicMetrics() {
+    clearInterval(intervalId);
+  };
 }

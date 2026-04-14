@@ -7,6 +7,7 @@ import { runDisplayPasswordGate } from '../utils/displayAuthGate.js';
 import * as AudioManager from '../utils/AudioManager.js';
 import { loadDisplayPreferences, saveDisplayPreferences } from '../utils/displayPreferences.js';
 import { sanitizeHudText } from '../utils/sanitizeDisplay.js';
+import { applyDisplayStateDelta } from '../utils/mergeDisplayStateDelta.js';
 import { applyPresetToSettings, PRESET_BUNDLES } from '../../shared/gamePresets.js';
 import { UITheme, Palette } from '../config/uiTheme.js';
 
@@ -80,6 +81,7 @@ export default class LobbyScene extends Phaser.Scene {
 
   create() {
     const { width, height } = this.cameras.main;
+    this.registry.remove('lastDisplayGameState');
     this.lobbyState = { players: [], roundState: 'LOBBY', voteCounts: {}, maps: [] };
     this.mapBlocks = [];
     /** Réservé si un jour le display vote ; aujourd’hui vote uniquement sur mobile (panneau cartes visuel). */
@@ -193,33 +195,37 @@ export default class LobbyScene extends Phaser.Scene {
       this.setupGameStartListeners();
       this.socket.off('state_update');
       this.socket.on('state_update', (state) => {
-        this.lobbyState = state;
+        const prev = this.registry.get('lastDisplayGameState') || null;
+        const merged = applyDisplayStateDelta(prev, state);
+        if (!merged) return;
+        this.registry.set('lastDisplayGameState', merged);
+        this.lobbyState = merged;
         // Synchroniser les paramètres avec le serveur — sauf si le panneau est ouvert (sinon chaque
         // state_update ~30 Hz écrase S&D/DM et les champs avant « APPLIQUER »).
-        if (state.settings && !this.settingsOverlay) {
-          Object.assign(this.settingsState, state.settings);
+        if (merged.settings && !this.settingsOverlay) {
+          Object.assign(this.settingsState, merged.settings);
           if (this._lobbySettingsRefresh) this._lobbySettingsRefresh();
         }
-        if (state.roundState === 'LOBBY' && state.roomCode) {
+        if (merged.roundState === 'LOBBY' && merged.roomCode) {
           const cam = this.cameras?.main;
-          if (cam) this.syncLobbyRoomJoin(state.roomCode, cam.width, cam.height);
+          if (cam) this.syncLobbyRoomJoin(merged.roomCode, cam.width, cam.height);
         }
         if (this.playerListTitle) this.updatePlayerList();
-        if (this.mapBlocks.length) this.updateMapVoteCounts(state.voteCounts || {});
+        if (this.mapBlocks.length) this.updateMapVoteCounts(merged.voteCounts || {});
         if (this.voteCountdownText && !this._prestartCountdownActive) {
-          const sec = state.voteTimeLeft;
+          const sec = merged.voteTimeLeft;
           const label = sec != null && Number.isFinite(sec)
             ? String(Math.max(0, Math.ceil(sec)))
             : '—';
           this.voteCountdownText.setText(`TEMPS RESTANT: ${label}`);
         }
-        if (this.settingsOverlay && state.roundState !== 'LOBBY') {
+        if (this.settingsOverlay && merged.roundState !== 'LOBBY') {
           this.closeSettings();
         }
-        if (this.a11yOverlay && state.roundState !== 'LOBBY') {
+        if (this.a11yOverlay && merged.roundState !== 'LOBBY') {
           this.closeAccessibility();
         }
-        this.maybeEnterGameSceneFromServerState(state);
+        this.maybeEnterGameSceneFromServerState(merged);
       });
 
       this.socket.off('start_denied');
@@ -1379,7 +1385,7 @@ export default class LobbyScene extends Phaser.Scene {
     const total = Math.max(1, Object.values(counts).reduce((s, v) => s + (v || 0), 0));
     this.mapBlocks.forEach(block => {
       const n = counts[block.mapId] ?? 0;
-      block.voteText.setText(String(n));
+      block.voteText?.setText(String(n));
       // Mise à jour barre de progression
       if (block.barFill && block.barMaxW > 0) {
         const filled = Math.max(3, Math.floor((n / total) * block.barMaxW));

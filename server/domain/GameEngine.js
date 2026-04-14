@@ -33,6 +33,7 @@ import { transitionTo, RoundState } from '../state/RoundStateMachine.js';
 import { generateRoomCode, normalizeRoomCodeInput } from '../utils/roomCode.js';
 import { nudgeSpawnClearOfWalls } from '../utils/physics.js';
 import { randomUUID } from 'crypto';
+import { sanitizePlayerDisplayName } from '../utils/sanitizePlayerName.js';
  
 /**
  * @param {{ now: () => number }} deps
@@ -545,10 +546,7 @@ export class GameEngine {
       validTeam = 'LOBBY';
     }
     const rawName = isRejoin ? savedSession.name : name;
-    const safeName = (typeof rawName === 'string' ? rawName : '')
-      .replace(/[<>"'&]/g, '')
-      .trim()
-      .slice(0, 24) || 'Joueur';
+    const safeName = sanitizePlayerDisplayName(rawName);
  
     const player = this.playerService.add(socketId, safeName, validTeam);
     if (!player) {
@@ -938,6 +936,8 @@ export class GameEngine {
   }
  
   sendContextToMobile(socketId) {
+    // Hors partie : pas de plant/defuse/reload contextuel — évite travail et emits inutiles.
+    if (this.roundState === 'LOBBY' || this.roundState === 'MATCH_OVER') return [];
     const player = this.playerService.get(socketId);
     if (!player) return [];
     const ctx = this.getPlayerContext(player);

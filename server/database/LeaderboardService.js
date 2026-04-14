@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { CREATE_TABLE, INDEX_LAST_PLAYED } from './schema.js';
+import { sanitizePlayerDisplayName, sanitizeLeaderboardKey } from '../utils/sanitizePlayerName.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = join(__dirname, '..', '..');
@@ -86,10 +87,6 @@ function save() {
   }, ms);
 }
 
-function sanitizeName(name) {
-  return (name || 'Joueur').trim().slice(0, 64) || 'Joueur';
-}
-
 function run(sql, params = []) {
   getDb().run(sql, params);
 }
@@ -107,8 +104,8 @@ function execToRows(sql) {
 
 /** +1 kill pour killer, +1 death pour victim */
 export function recordKill(killerName, victimName) {
-  const k = sanitizeName(killerName);
-  const v = sanitizeName(victimName);
+  const k = sanitizePlayerDisplayName(killerName);
+  const v = sanitizePlayerDisplayName(victimName);
   run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [k]);
   run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [v]);
   run('UPDATE player_stats SET kills = kills + 1, last_played_at = datetime(\'now\') WHERE name = ?', [k]);
@@ -118,7 +115,7 @@ export function recordKill(killerName, victimName) {
 
 /** +1 plant */
 export function addPlant(name) {
-  const n = sanitizeName(name);
+  const n = sanitizePlayerDisplayName(name);
   run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
   run('UPDATE player_stats SET plants = plants + 1, last_played_at = datetime(\'now\') WHERE name = ?', [n]);
   save();
@@ -126,7 +123,7 @@ export function addPlant(name) {
 
 /** +1 defuse */
 export function addDefuse(name) {
-  const n = sanitizeName(name);
+  const n = sanitizePlayerDisplayName(name);
   run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
   run('UPDATE player_stats SET defuses = defuses + 1, bomb_defused_rounds = bomb_defused_rounds + 1, last_played_at = datetime(\'now\') WHERE name = ?', [n]);
   save();
@@ -138,7 +135,7 @@ export function recordRoundResult(winnerTeam, playerNamesByTeam) {
   const def = playerNamesByTeam.DEF || [];
 
   for (const name of att) {
-    const n = sanitizeName(name);
+    const n = sanitizePlayerDisplayName(name);
     run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
     if (winnerTeam === 'ATT') {
       run("UPDATE player_stats SET wins = wins + 1, rounds_played = rounds_played + 1, rounds_won_att = rounds_won_att + 1, last_played_at = datetime('now') WHERE name = ?", [n]);
@@ -147,7 +144,7 @@ export function recordRoundResult(winnerTeam, playerNamesByTeam) {
     }
   }
   for (const name of def) {
-    const n = sanitizeName(name);
+    const n = sanitizePlayerDisplayName(name);
     run('INSERT OR IGNORE INTO player_stats (name) VALUES (?)', [n]);
     if (winnerTeam === 'DEF') {
       run("UPDATE player_stats SET wins = wins + 1, rounds_played = rounds_played + 1, rounds_won_def = rounds_won_def + 1, last_played_at = datetime('now') WHERE name = ?", [n]);
@@ -191,7 +188,7 @@ export function closeDb() {
 
 /** Stats d'un joueur */
 export function getPlayerStats(name) {
-  const n = sanitizeName(name);
+  const n = sanitizeLeaderboardKey(name);
   const stmt = getDb().prepare(
     `SELECT *,
       CASE WHEN deaths > 0 THEN ROUND(1.0 * kills / deaths, 2) ELSE kills END AS kd_ratio,

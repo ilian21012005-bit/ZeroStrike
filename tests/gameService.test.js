@@ -4,6 +4,7 @@
  * Couvre :
  *   - updateSettings : validation des bornes, rejet hors limites
  *   - _tickBuyPhase, _tickRoundEnd : transitions de phase
+ *   - onInputMove : phase ACTION, stun, données invalides
  *
  * Exécution : node --test tests/gameService.test.js
  */
@@ -215,6 +216,51 @@ describe('GameService.onPlayerJoin — code partie', () => {
     assert.equal(players.length, 1);
     assert.equal(players[0].name, 'R');
     assert.equal(players[0].team, 'LOBBY');
+  });
+});
+
+describe('GameService.onInputMove', () => {
+  let gameService;
+
+  beforeEach(() => {
+    const displayNs = createMockNamespaces();
+    const mobileNs = createMockNamespaces();
+    gameService = new GameService(displayNs, mobileNs);
+    gameService.init();
+    gameService.playerService.add('m1', 'Test', 'ATT');
+  });
+
+  it('ignore hors ACTION_PHASE', () => {
+    gameService.roundState = RoundState.BUY_PHASE;
+    gameService.onInputMove('m1', { angle: 1, force: 1 });
+    const p = gameService.playerService.get('m1');
+    assert.equal(p.vx, 0);
+    assert.equal(p.vy, 0);
+  });
+
+  it('ignore data null ou non-object', () => {
+    gameService.roundState = RoundState.ACTION_PHASE;
+    gameService.onInputMove('m1', null);
+    gameService.onInputMove('m1', 'bad');
+    const p = gameService.playerService.get('m1');
+    assert.equal(p.vx, 0);
+  });
+
+  it('applique angle et force en ACTION_PHASE', () => {
+    gameService.roundState = RoundState.ACTION_PHASE;
+    gameService.onInputMove('m1', { angle: 0, force: 1 });
+    const p = gameService.playerService.get('m1');
+    assert.ok(Math.abs(p.vx - p.speed) < 0.001);
+    assert.ok(Math.abs(p.vy) < 0.001);
+  });
+
+  it('force à zéro si stun actif', () => {
+    gameService.roundState = RoundState.ACTION_PHASE;
+    const p = gameService.playerService.get('m1');
+    p.stunUntil = Date.now() + 60_000;
+    gameService.onInputMove('m1', { angle: 2, force: 1 });
+    assert.equal(p.lastInputMove.force, 0);
+    assert.equal(p.lastInputMove.angle, 0);
   });
 });
 

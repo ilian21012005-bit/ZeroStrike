@@ -9,6 +9,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { sanitizePlayerDisplayName, sanitizeLeaderboardKey } from '../server/utils/sanitizePlayerName.js';
 
 // ─── RoundStateMachine ────────────────────────────────────────────────────────
 
@@ -71,47 +72,43 @@ describe('RoundStateMachine', () => {
 // ─── Sanitisation du nom joueur ───────────────────────────────────────────────
 
 describe('Sanitisation du nom joueur', () => {
-
-  /**
-   * Reproduit la logique de sanitisation de GameService.onPlayerJoin
-   * pour pouvoir la tester en isolation.
-   */
-  function sanitizeName(input) {
-    return (typeof input === 'string' ? input : '')
-      .replace(/[<>"'&]/g, '')
-      .trim()
-      .slice(0, 24) || 'Joueur';
-  }
-
   it('supprime les balises HTML (XSS)', () => {
-    const result = sanitizeName('<script>alert(1)</script>');
+    const result = sanitizePlayerDisplayName('<script>alert(1)</script>');
     assert.ok(!result.includes('<') && !result.includes('>'));
   });
 
   it("supprime les guillemets (injection d'attribut)", () => {
-    const result = sanitizeName('foo"bar\'baz');
+    const result = sanitizePlayerDisplayName('foo"bar\'baz');
     assert.ok(!result.includes('"') && !result.includes("'"));
   });
 
   it('supprime le & (entité HTML)', () => {
-    assert.ok(!sanitizeName('foo&bar').includes('&'));
+    assert.ok(!sanitizePlayerDisplayName('foo&bar').includes('&'));
   });
 
   it('limite à 24 caractères', () => {
-    assert.ok(sanitizeName('A'.repeat(50)).length <= 24);
+    assert.ok(sanitizePlayerDisplayName('A'.repeat(50)).length <= 24);
   });
 
   it('retourne "Joueur" pour un nom vide', () => {
-    assert.equal(sanitizeName(''), 'Joueur');
-    assert.equal(sanitizeName('   '), 'Joueur');
+    assert.equal(sanitizePlayerDisplayName(''), 'Joueur');
+    assert.equal(sanitizePlayerDisplayName('   '), 'Joueur');
   });
 
   it('retourne "Joueur" pour un non-string', () => {
-    assert.equal(sanitizeName(null), 'Joueur');
-    assert.equal(sanitizeName(42), 'Joueur');
+    assert.equal(sanitizePlayerDisplayName(null), 'Joueur');
+    assert.equal(sanitizePlayerDisplayName(42), 'Joueur');
   });
 
   it('préserve un nom normal sans modification', () => {
-    assert.equal(sanitizeName('PlayerOne'), 'PlayerOne');
+    assert.equal(sanitizePlayerDisplayName('PlayerOne'), 'PlayerOne');
+  });
+});
+
+describe('sanitizeLeaderboardKey (API classement)', () => {
+  it('autorise jusqu’à 64 caractères (contrairement au display 24)', () => {
+    const long = 'A'.repeat(50);
+    assert.equal(sanitizeLeaderboardKey(long).length, 50);
+    assert.equal(sanitizePlayerDisplayName(long).length, 24);
   });
 });

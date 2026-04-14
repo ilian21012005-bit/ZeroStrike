@@ -1,10 +1,11 @@
 /**
- * Application layer: orchestre le moteur (domaine) + exécute les effets via les ports.
- * Le reste du code (controllers) parle à GameApp (ou à une façade fine).
+ * @fileoverview Couche application : `GameEngine` (domaine pur) + ports (`SocketPort`, `LeaderboardPort`, `SchedulerPort`).
+ * Les contrôleurs HTTP/socket appellent `dispatch()` / `tick()` ; la boucle 60 TPS déclenche `broadcastIfDirty` / `broadcastState`.
  */
- 
+
 import { GameEngine } from '../domain/GameEngine.js';
 import { applyGameTraceEffect } from '../utils/gameTrace.js';
+import { buildDisplayStateDeltaPayload } from '../utils/displayStateDelta.js';
  
 /**
  * @param {{
@@ -25,6 +26,11 @@ export class GameApp {
     this.engine.emitDisplay = (event, payload) => {
       this.socketPort.emitNamespace('display', event, payload);
     };
+    /** Dernier `buildState()` pour deltas display ; null si aucun client display depuis le boot. */
+    this._prevDisplayState = null;
+    /** Après changement de phase : N envois pleins pour resync clients (join / patch manqué). */
+    this._deltaResyncTicks = 3;
+    this._lastEmittedRoundState = null;
   }
  
   init() {
@@ -53,7 +59,25 @@ export class GameApp {
     const fullState = this.engine.buildState();
     const counts = this.socketPort.getSocketCounts();
     if (counts.display > 0) {
-      this.socketPort.emitNamespace('display', 'state_update', fullState);
+      if (this._lastEmittedRoundState !== fullState.roundState) {
+        this._deltaResyncTicks = 3;
+        this._lastEmittedRoundState = fullState.roundState;
+      }
+      let displayPayload = fullState;
+      const deltaOn = process.env.DISPLAY_STATE_DELTA !== '0' && process.env.DISPLAY_STATE_DELTA !== 'false';
+      if (deltaOn) {
+        if (this._deltaResyncTicks > 0) {
+          this._deltaResyncTicks--;
+        } else if (this._prevDisplayState) {
+          displayPayload = buildDisplayStateDeltaPayload(this._prevDisplayState, fullState);
+        }
+        this._prevDisplayState = fullState;
+      } else {
+        this._prevDisplayState = null;
+      }
+      this.socketPort.emitNamespace('display', 'state_update', displayPayload);
+    } else {
+      this._prevDisplayState = null;
     }
     // HUD léger pour mobiles (timer/score/avatars) — utile en partie (hors lobby).
     // On évite d'envoyer le fullState à tous les mobiles (plus lourd).

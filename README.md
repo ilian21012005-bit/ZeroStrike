@@ -109,11 +109,29 @@ npm run dev:mobile
 # Tests unitaires (Node native runner)
 npm test
 
+# Même suite avec couverture (Node --experimental-test-coverage, résumé en fin de log)
+npm run test:coverage
+
+# Comme en CI : tests + build des clients Vite
+npm run validate
+
+# Comme en CI complète : validate + smoke Playwright (hub, /health, /display)
+npm run ci:local
+
 # Export Tiled JSON → grille ASCII 80×45 (voir docs/maps/TILED_DELIVERY_CDC.md)
 npm run tiled-to-ascii -- chemin/vers/map.json -o grille.txt
 ```
 
-La **CI GitHub Actions** (`.github/workflows/ci.yml`) exécute `npm test` puis `npm run build` sur les branches `main` / `master` et les pull requests.
+### Qualité & CI
+
+| Commande / fichier | Rôle |
+|--------------------|------|
+| [`docs/GUIDE_VALIDATION.md`](docs/GUIDE_VALIDATION.md) | Pas à pas : local, LAN, Playwright, Render |
+| `npm run validate` | `npm test` + `npm run build` |
+| `npm run ci:local` | `validate` + `npm run test:e2e` |
+| `npm run test:coverage` | Tests unitaires avec couverture (même fichiers que `npm test`) |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Sur `main` / `master` et **pull_request** : `test:coverage` → jobs **e2e** (Playwright) et **build** (artefact `client-dist`) |
+| [`.github/dependabot.yml`](.github/dependabot.yml) | PR hebdomadaires npm + GitHub Actions |
 
 ---
 
@@ -124,6 +142,7 @@ La **CI GitHub Actions** (`.github/workflows/ci.yml`) exécute `npm test` puis `
 | [INSTALL.md](INSTALL.md) | Installation détaillée, Docker, dépannage, accès LAN |
 | [MAINTENANCE.md](MAINTENANCE.md) | Config, logs, observabilité, tuning gameplay, flux des presets |
 | [AUDIT_TECHNIQUE.md](AUDIT_TECHNIQUE.md) | Revue sécurité / réseau (point de vue durcissement) |
+| [docs/GUIDE_VALIDATION.md](docs/GUIDE_VALIDATION.md) | Validation locale, CI, LAN, Render |
 | [docs/maps/TILED_DELIVERY_CDC.md](docs/maps/TILED_DELIVERY_CDC.md) | Livraison cartes Tiled (80×45), gabarit d'archive, intégration ASCII |
 | [docs/maps/TILED_NATIVE_RENDER_SPEC.md](docs/maps/TILED_NATIVE_RENDER_SPEC.md) | Carte `.tmj` : parse serveur + grille couleur `tiledDebugGrid` sur le display (sans PNG tileset) |
 | [.env.example](.env.example) | Variables d’environnement optionnelles |
@@ -136,9 +155,12 @@ Le backend **n’utilise pas MongoDB** : classement = **SQLite** (`sql.js`). Fic
 
 1. Pousser le dépôt sur **GitHub** et connecter [Render](https://render.com).
 2. **Web Service** : **Build** `npm install && npm run build`, **Start** `npm start`, **Health Check Path** `/health` — ou **Blueprint** avec [`render.yaml`](render.yaml).
-3. Variables utiles : **`ALLOWED_ORIGINS`** (origines Socket.io), **`GIPHY_API_KEY`** (GIFs kill feed, optionnel), **`DB_PATH`** (chemin SQLite sur disque monté).
-4. URLs typiques : `https://<service>.onrender.com/` (hub), `/display`, `/mobile`, `/api/leaderboard`.  
-5. **Plan gratuit** : le service peut se mettre en veille ; premier hit ~30 s.
+3. **Secrets à renseigner dans le dashboard** (ne pas les mettre dans le dépôt) : au minimum **`DISPLAY_PASSWORD`** si tu utilises le blueprint (`sync: false` dans `render.yaml`). Voir aussi [`.env.example`](.env.example).
+4. Variables utiles : **`ALLOWED_ORIGINS`** (origines Socket.io, URL Render `https://…onrender.com`), **`GIPHY_API_KEY`** (optionnel), **`DB_PATH`** (volume disque pour SQLite), **`METRICS_TOKEN`** si `/api/metrics` est exposé, **`TRUST_PROXY`** (souvent `1` derrière le proxy Render).
+5. URLs typiques : `https://<service>.onrender.com/` (hub), `/display`, `/mobile`, `/api/leaderboard`.  
+6. **Plan gratuit** : le service peut se mettre en veille ; premier hit ~30 s.
+
+Checklist détaillée post-déploiement : [`docs/GUIDE_VALIDATION.md` § 4](docs/GUIDE_VALIDATION.md).
 
 MongoDB / Mongoose **ne font pas partie** du projet (aucune dépendance).
 

@@ -7,6 +7,7 @@ import * as Effects from '../views/game/effects.js';
 import * as HeroEffects from '../views/game/heroEffects.js';
 import * as MapLayer from '../views/game/mapLayer.js';
 import { onStateUpdate } from '../views/game/stateUpdate.js';
+import { applyDisplayStateDelta } from '../utils/mergeDisplayStateDelta.js';
 
 export function registerGameSceneSockets(scene) {
   const s = scene.socket;
@@ -24,7 +25,13 @@ export function registerGameSceneSockets(scene) {
     MapLayer.redrawAllMapVisuals(scene, add);
   });
   s.off('state_update');
-  s.on('state_update', (state) => onStateUpdate(scene, state));
+  s.on('state_update', (payload) => {
+    const prev = scene.registry.get('lastDisplayGameState') || null;
+    const merged = applyDisplayStateDelta(prev, payload);
+    if (!merged) return;
+    scene.registry.set('lastDisplayGameState', merged);
+    onStateUpdate(scene, merged);
+  });
   s.on('sound_event', (payload) => Effects.onSoundEvent(scene, payload));
   s.on('damage_indicator', (data) => Effects.onDamageIndicator(scene, data));
   s.on('kill_feed', ({ killer, victim, weapon }) => Hud.onKillFeed(scene, killer, victim, weapon));
