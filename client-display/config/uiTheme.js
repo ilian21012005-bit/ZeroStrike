@@ -39,11 +39,23 @@ export const UITheme = {
   fontUi: 'Rajdhani',
   /** @deprecated Préférer fontUi ; conservé pour HUD jeu (Teko) tant que non migré */
   font: 'Teko',
-  /** DEF = neutre froid (gris palette) */
+  /** DEF = neutre froid (gris palette) — scores / HUD, pas les sprites monde */
   defHex: 0x9ca0a8,
   attHex: 0xff6b35,
   defString: '#9CA0A8',
   attString: '#FF6B35',
+  /** Teinte multiplicative sur les sprites joueurs (ATT chaud, DEF bleu) */
+  spriteTintAtt: 0xff782e,
+  spriteTintDef: 0x5ca8f0,
+  /** Halo discret sous les pieds (même lecture d’équipe que les teintes) */
+  spriteGlowAtt: 0xff6b35,
+  spriteGlowDef: 0x4a9fe8,
+  /** Couleur du pseudo au-dessus du personnage */
+  playerNameAtt: '#FF9D6B',
+  playerNameDef: '#8CC8FF',
+  /** Projectiles (Phaser tint + particules) : ATT vert, DEF rouge — lecture type Star Wars */
+  projectileTintAtt: 0x52ff7a,
+  projectileTintDef: 0xff3d4d,
   /** Sites / bombe — chauds */
   siteFill: Palette.terracottaHex,
   siteStroke: Palette.orangeBurntHex,

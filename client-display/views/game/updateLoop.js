@@ -20,6 +20,9 @@ export function gameSceneUpdate(scene) {
     if (entry.healthBar) {
       const barLift = entry.usesHero ? 36 : 28;
       entry.healthBar.setPosition(sprite.x, sprite.y - barLift);
+      if (entry.nameLabel) {
+        entry.nameLabel.setPosition(sprite.x, sprite.y - barLift - 5);
+      }
     }
 
     const speed = Math.hypot(sprite.x - prevX, sprite.y - prevY);

@@ -6,7 +6,7 @@ import { UITheme } from '../../config/uiTheme.js';
 
 export function drawGun(g, weaponId, isDef) {
   g.clear();
-  const teamColor = isDef ? UITheme.defHex : UITheme.attHex;
+  const teamColor = isDef ? UITheme.spriteTintDef : UITheme.spriteTintAtt;
   const metalDark = 0x1a1a2a;
   const metalMid = 0x2e2e3e;
 

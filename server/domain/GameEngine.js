@@ -1322,7 +1322,8 @@ export class GameEngine {
       x: p.x,
       y: p.y,
       angle: p.angle,
-      weaponId: p.weaponId || 'RIFLE'
+      weaponId: p.weaponId || 'RIFLE',
+      team: p.team
     }));
     const players = this.playerService.getAll().map(p => ({
       id: p.id,

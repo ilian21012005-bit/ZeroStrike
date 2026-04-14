@@ -35,6 +35,7 @@ const _audio = (() => {
   };
 })();
 
+/** Aligné sur server/models/Weapon.js (id, nom affiché, prix). */
 const SHOP_WEAPONS = [
   { id: 'PISTOL', name: 'Pistolet', price: 0 },
   { id: 'SMG', name: 'SMG', price: 1500 },
@@ -43,10 +44,13 @@ const SHOP_WEAPONS = [
   { id: 'SHOTGUN', name: 'Shotgun', price: 2000 }
 ];
 
-/** Roster des héros (Battlefront-style) */
+/**
+ * Roster des héros (Battlefront-style) — doit rester aligné sur server/models/Heroes.js
+ * (ids, noms, coûts, couleurs) pour que l’UI mobile reflète la vérité serveur.
+ */
 const HEROES_ROSTER = [
-  { id: 'gojo', name: 'Satoru Gojo', cost: 2500, color: '#4FC3F7' },
-  { id: 'sukuna', name: 'Sukuna', cost: 2600, color: '#F06292' },
+  { id: 'gojo', name: 'Satoru Gojo', cost: 2000, color: '#4FC3F7' },
+  { id: 'sukuna', name: 'Sukuna', cost: 2200, color: '#F06292' },
   { id: 'megumi', name: 'Megumi Fushiguro', cost: 2100, color: '#5C6BC0' },
   { id: 'mahito', name: 'Mahito', cost: 2300, color: '#8D6E63' },
   { id: 'jogo', name: 'Jogo', cost: 2300, color: '#FF9800' },
@@ -56,14 +60,14 @@ const HEROES_ROSTER = [
   { id: 'tanjiro', name: 'Tanjiro', cost: 2000, color: '#FF6F00' },
   { id: 'zoro', name: 'Roronoa Zoro', cost: 2100, color: '#4CAF50' },
   { id: 'ichigo', name: 'Ichigo Kurosaki', cost: 2300, color: '#9C27B0' },
-  { id: 'toji', name: 'Toji Fushiguro', cost: 2300, color: '#A5D6A7' },
-  { id: 'jotaro', name: 'Jotaro', cost: 2400, color: '#90CAF9' },
-  { id: 'dio', name: 'Dio', cost: 2600, color: '#FFEE58' },
-  { id: 'naruto', name: 'Naruto', cost: 2200, color: '#FFB74D' },
-  { id: 'itachi', name: 'Itachi', cost: 2500, color: '#CE93D8' },
-  { id: 'goku', name: 'Goku', cost: 2800, color: '#FF8A65' },
-  { id: 'killua', name: 'Killua', cost: 2400, color: '#81D4FA' },
-  { id: 'luffy', name: 'Luffy', cost: 2300, color: '#FFAB91' }
+  { id: 'toji', name: 'Toji Fushiguro', cost: 1800, color: '#A5D6A7' },
+  { id: 'jotaro', name: 'Jotaro', cost: 1900, color: '#90CAF9' },
+  { id: 'dio', name: 'Dio', cost: 2200, color: '#FFEE58' },
+  { id: 'naruto', name: 'Naruto', cost: 1800, color: '#FFB74D' },
+  { id: 'itachi', name: 'Itachi', cost: 2000, color: '#CE93D8' },
+  { id: 'goku', name: 'Goku', cost: 2500, color: '#FF8A65' },
+  { id: 'killua', name: 'Killua', cost: 1900, color: '#81D4FA' },
+  { id: 'luffy', name: 'Luffy', cost: 1800, color: '#FFAB91' }
 ];
 
 const healthEl = document.getElementById('health');
@@ -464,7 +468,7 @@ function buildHeroRoster(socket) {
 
     const cost = document.createElement('div');
     cost.className = 'hero-card-cost';
-    cost.textContent = `${hero.cost} pts`;
+    cost.textContent = `$${hero.cost}`;
 
     card.appendChild(title);
     card.appendChild(cost);

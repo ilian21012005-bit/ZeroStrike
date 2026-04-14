@@ -7,6 +7,11 @@ import { updateTopBarAvatars } from './hud.js';
 import { isReduceFx } from './reduceFx.js';
 import { UITheme } from '../../config/uiTheme.js';
 import { applyHeroDisplaySize } from './heroSprites.js';
+import { sanitizeHudText } from '../../utils/sanitizeDisplay.js';
+
+/** Pseudo au-dessus de la barre de vie (caractères max après sanitization) */
+const PLAYER_NAME_TAG_MAX = 18;
+const PLAYER_NAME_FONT = 'Teko';
 
 /** Intervalle entre particules de traînée (ms) — plus bas = traînée plus dense (pas de shotgun : 5 plombs) */
 const TRAIL_EMIT_MS = {
@@ -65,14 +70,22 @@ function createProjectileTrail(scene, x, y, angleRad, tint, wid, projectileCount
   return emitter;
 }
 
-/** Teinte & taille des balles selon l’arme (identité visuelle sur le projecteur) */
-const PROJ_TINT = {
+/** Teinte de secours si le serveur n’envoie pas `team` sur un vieux état */
+const PROJ_TINT_FALLBACK = {
   PISTOL: 0xece8e4,
   SMG: 0xc8c4c0,
   RIFLE: 0xd07050,
   SNIPER: 0xa8a8b0,
   SHOTGUN: 0xd9481c
 };
+
+/** Teinte affichée : équipe (vert ATT / rouge DEF), sinon repli par arme */
+function projectileDisplayTint(proj, weaponIdUpper) {
+  if (proj.team === 'DEF') return UITheme.projectileTintDef;
+  if (proj.team === 'ATT') return UITheme.projectileTintAtt;
+  return PROJ_TINT_FALLBACK[weaponIdUpper] ?? 0xffffff;
+}
+
 const PROJ_SCALE = {
   PISTOL: 1,
   SMG: 0.86,
@@ -138,21 +151,36 @@ export function onStateUpdate(scene, state) {
       const shadow = scene.add.ellipse(p.x + 3, p.y + 5, shadowW, shadowH, 0x000010, 0.45).setDepth(8);
       const glowR = usesKenney ? 28 : usesHero ? 30 : 20;
       const glow = scene.add.circle(p.x, p.y, glowR,
-        isDef ? UITheme.defHex : UITheme.attHex, 0.18).setDepth(9);
+        isDef ? UITheme.spriteGlowDef : UITheme.spriteGlowAtt, 0.18).setDepth(9);
       const weaponLine = scene.add.graphics().setDepth(10);
       if (usesKenney || usesHero) weaponLine.setAlpha(0);
       const healthBar = scene.add.graphics().setDepth(11);
+      const nameTag = sanitizeHudText(p.name, PLAYER_NAME_TAG_MAX) || 'Joueur';
+      const nameLabel = scene.add
+        .text(p.x, p.y, nameTag, {
+          fontSize: '11px',
+          fontFamily: PLAYER_NAME_FONT,
+          fontStyle: '600',
+          color: isDef ? UITheme.playerNameDef : UITheme.playerNameAtt,
+          stroke: '#0a0a0a',
+          strokeThickness: 3
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(12);
       scene.rootScale.add(shadow);
       scene.rootScale.add(sprite);
       scene.rootScale.add(glow);
       scene.rootScale.add(weaponLine);
       scene.rootScale.add(healthBar);
+      scene.rootScale.add(nameLabel);
       entry = {
         sprite,
         shadow,
         glow,
         weaponLine,
         healthBar,
+        nameLabel,
+        _nameTag: nameTag,
         usesKenney,
         usesHero,
         targetX: p.x,
@@ -169,6 +197,14 @@ export function onStateUpdate(scene, state) {
       };
       scene.players.set(p.id, entry);
     }
+
+    const onDef = p.team === 'DEF';
+    entry.sprite.setTint(onDef ? UITheme.spriteTintDef : UITheme.spriteTintAtt);
+    entry.glow.setFillStyle(onDef ? UITheme.spriteGlowDef : UITheme.spriteGlowAtt, p.isDead ? 0.08 : 0.22);
+    if (entry.nameLabel) {
+      entry.nameLabel.setStyle({ color: onDef ? UITheme.playerNameDef : UITheme.playerNameAtt });
+    }
+
     const maxH = p.maxHealth ?? 100;
     const h = Math.max(0, p.health ?? maxH);
     const ratio = maxH > 0 ? h / maxH : 0;
@@ -180,6 +216,19 @@ export function onStateUpdate(scene, state) {
     entry.healthBar.fillRect(-18, -3, 36 * ratio, 5);
     if (p.isDead) entry.healthBar.setVisible(false);
     else entry.healthBar.setVisible(true);
+
+    const barLift = entry.usesHero ? 36 : 28;
+    const nameY = p.y - barLift - 5;
+    if (entry.nameLabel) {
+      const tag = sanitizeHudText(p.name, PLAYER_NAME_TAG_MAX) || 'Joueur';
+      if (tag !== entry._nameTag) {
+        entry._nameTag = tag;
+        entry.nameLabel.setText(tag);
+      }
+      entry.nameLabel.setPosition(p.x, nameY);
+      if (p.isDead) entry.nameLabel.setVisible(false);
+      else entry.nameLabel.setVisible(true);
+    }
     const newWeapon = p.weapon || 'PISTOL';
     if (newWeapon !== entry.weapon) {
       entry.weapon = newWeapon;
@@ -285,6 +334,7 @@ export function onStateUpdate(scene, state) {
       entry.glow.destroy();
       entry.weaponLine.destroy();
       if (entry.healthBar) entry.healthBar.destroy();
+      if (entry.nameLabel) entry.nameLabel.destroy();
       if (scene.playerDustEmitters) {
         const emitter = scene.playerDustEmitters.get(entry);
         if (emitter) { emitter.destroy(); scene.playerDustEmitters.delete(entry); }
@@ -298,7 +348,7 @@ export function onStateUpdate(scene, state) {
 
   for (const proj of projectileList) {
     const wid = String(proj.weaponId || 'RIFLE').toUpperCase();
-    const tint = PROJ_TINT[wid] ?? 0xffffff;
+    const tint = projectileDisplayTint(proj, wid);
     const sc = PROJ_SCALE[wid] ?? 1;
     let entry = scene.projectiles.get(proj.id);
     if (!entry) {
