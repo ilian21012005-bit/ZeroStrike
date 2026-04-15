@@ -20,3 +20,6 @@ services:
       # DB_PATH peut être surchargé pour pointer vers un volume persistant Render
       # - key: DB_PATH
       #   value: /var/data/leaderboard.db
+      # Optionnel (faible CPU/RAM) : intervalle min entre vagues de context_update mobile (ms), ex. 50
+      # - key: MOBILE_CONTEXT_MIN_MS
+      #   value: "50"

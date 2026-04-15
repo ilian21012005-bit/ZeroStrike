@@ -51,14 +51,17 @@ export function startGameLoop(gameService) {
       }
     }
 
-    // Flush immédiat des événements marqués dirty (join, disconnect, shop...)
-    // Envoie au maximum 1 sérialisation supplémentaire entre deux ticks 30 Hz.
-    gameService.broadcastIfDirty();
-
-    // Broadcast périodique garanti à 30 Hz — toujours envoyé pour maintenir la sync.
-    if (tickStart - lastStateUpdate >= STATE_UPDATE_INTERVAL) {
+    // Sync 30 Hz et/ou flush dirty — un seul `broadcastState()` par tick pour éviter
+    // deux `buildState()` + doubles émissions quand période ET dirty tombent ensemble.
+    const periodicDue = tickStart - lastStateUpdate >= STATE_UPDATE_INTERVAL;
+    if (periodicDue) {
       lastStateUpdate = tickStart;
+    }
+    const dirty = typeof gameService.hasDirtyState === 'function' && gameService.hasDirtyState();
+    if (periodicDue || dirty) {
       gameService.broadcastState();
+    } else if (typeof gameService.hasDirtyState !== 'function') {
+      gameService.broadcastIfDirty?.();
     }
 
     // Planification du prochain tick : on soustrait le temps déjà écoulé

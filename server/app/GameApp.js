@@ -31,6 +31,15 @@ export class GameApp {
     /** Après changement de phase : N envois pleins pour resync clients (join / patch manqué). */
     this._deltaResyncTicks = 3;
     this._lastEmittedRoundState = null;
+    /** Throttle optionnel des `context_update` (Render / faible RAM) : voir MOBILE_CONTEXT_MIN_MS. */
+    const ctxMs = parseInt(process.env.MOBILE_CONTEXT_MIN_MS, 10);
+    this._mobileContextMinMs = Number.isFinite(ctxMs) && ctxMs > 0 ? ctxMs : 0;
+    this._lastMobileContextWaveAt = 0;
+  }
+
+  /** Exposé à la game loop : évite un double broadcast quand dirty + tick 30 Hz coïncident. */
+  hasDirtyState() {
+    return !!this.engine._stateDirty;
   }
  
   init() {
@@ -84,6 +93,9 @@ export class GameApp {
     } else {
       this._prevDisplayState = null;
     }
+    if (counts.mobile <= 0) {
+      return;
+    }
     // HUD léger pour mobiles (timer/score/avatars) — utile en partie (hors lobby).
     // On évite d'envoyer le fullState à tous les mobiles (plus lourd).
     this.socketPort.emitNamespace('mobile', 'hud_state', {
@@ -101,12 +113,19 @@ export class GameApp {
         }))
         : [],
     });
-    // Contexte mobile (plant/defuse/reload + domaine) : rafraîchi à 30 Hz en phase d’action pour réinitialiser inDomain à la fin du domaine.
+    // Contexte mobile (plant/defuse/reload + domaine). Par défaut chaque broadcast (~30 Hz).
+    // MOBILE_CONTEXT_MIN_MS (ex. 45–66) limite la cadence des vagues d’émissions (N joueurs × moins souvent).
     if (fullState.roundState === 'ACTION_PHASE') {
-      for (const p of this.engine.playerService.getAll()) {
-        if (p.isDead) continue;
-        const ctx = this.engine.getPlayerContext(p);
-        this.socketPort.emitSocket('mobile', p.id, 'context_update', ctx);
+      const now = this.now();
+      const allowContext =
+        this._mobileContextMinMs === 0 || now - this._lastMobileContextWaveAt >= this._mobileContextMinMs;
+      if (allowContext) {
+        this._lastMobileContextWaveAt = now;
+        for (const p of this.engine.playerService.getAll()) {
+          if (p.isDead) continue;
+          const ctx = this.engine.getPlayerContext(p);
+          this.socketPort.emitSocket('mobile', p.id, 'context_update', ctx);
+        }
       }
     }
     if (fullState.roundState === 'LOBBY') {
