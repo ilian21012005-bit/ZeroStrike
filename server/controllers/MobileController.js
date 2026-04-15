@@ -3,6 +3,7 @@
  * join_game, input_move, input_aim, input_action, ping, disconnect → délègue au GameService
  */
 import { registerSocketMetricsHandler } from '../utils/observability.js';
+import { logSocketDisconnect } from '../utils/socketDisconnectLog.js';
 
 /**
  * Crée un throttle par événement pour un socket donné.
@@ -92,8 +93,8 @@ export function registerMobileController(mobileNamespace, gameApp) {
       socket.emit('pong', Date.now());
     });
 
-    socket.on('disconnect', () => {
-      console.log('[Mobile] Joueur déconnecté:', socket.id);
+    socket.on('disconnect', (reason) => {
+      logSocketDisconnect('mobile', socket.id, reason);
       gameApp.dispatch({ type: 'player_disconnect', payload: { socketId: socket.id } });
     });
   });

@@ -75,6 +75,7 @@ const actionRingEl = document.getElementById('action-progress-ring');
 const actionRingFgEl = document.getElementById('action-progress-fg');
 const heroRosterEl = document.getElementById('hero-roster');
 const heroGridEl = document.getElementById('hero-grid');
+const heroSelectionHintEl = document.getElementById('hero-selection-hint');
 const heroPowerBtn  = document.getElementById('hero-power-btn');
 const heroPowerBBtn = document.getElementById('hero-power-b-btn');
 const topbarTimerEl = document.getElementById('mobile-topbar-timer');
@@ -469,6 +470,7 @@ function buildHeroRoster(socket) {
 
     card.appendChild(title);
     card.appendChild(cost);
+    card.setAttribute('aria-label', `${hero.name}, ${hero.cost} dollars`);
 
     card.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -494,7 +496,22 @@ function updateHeroRosterUI() {
     card.classList.toggle('locked', isLocked);
     // .disabled = grisé (trop cher ou pris) mais sans texte "PRIS"
     card.classList.toggle('disabled', isLocked || tooExpensive);
+    const isMine = myHeroId === heroId;
+    card.classList.toggle('hero-card--selected', isMine);
+    card.setAttribute('aria-pressed', isMine ? 'true' : 'false');
   });
+  if (heroSelectionHintEl) {
+    const sel = myHeroId && HEROES_ROSTER.find((h) => h.id === myHeroId);
+    if (sel) {
+      heroSelectionHintEl.textContent =
+        `Héros actif : ${sel.name} — touchez une autre carte pour changer si disponible.`;
+      heroSelectionHintEl.classList.add('hero-selection-hint--ok');
+    } else {
+      heroSelectionHintEl.textContent =
+        'Touchez une carte (nom + prix). Grisé = trop cher ou déjà pris par un joueur.';
+      heroSelectionHintEl.classList.remove('hero-selection-hint--ok');
+    }
+  }
 }
 
 function updateActionButton() {

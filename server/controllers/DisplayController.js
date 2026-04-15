@@ -4,6 +4,7 @@
  * Si DISPLAY_PASSWORD est défini : pas de display_connect tant que display_login OK.
  */
 import { registerSocketMetricsHandler } from '../utils/observability.js';
+import { logSocketDisconnect } from '../utils/socketDisconnectLog.js';
 import { getDisplayPasswordSecret, isDisplayAuthEnabled } from '../config/displayAuth.js';
 
 const displayPasswordSecret = getDisplayPasswordSecret();
@@ -140,8 +141,10 @@ export function registerDisplayController(displayNamespace, gameApp) {
       }
     });
 
-    socket.on('disconnect', () => {
-      console.log('[Display] Client déconnecté:', socket.id);
+    socket.on('disconnect', (reason) => {
+      logSocketDisconnect('display', socket.id, reason, {
+        displayAuthed: !!socket.data.displayAuthed
+      });
       gameApp.dispatch({ type: 'display_disconnect', payload: { socketId: socket.id } });
     });
   });

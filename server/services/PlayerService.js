@@ -57,28 +57,50 @@ export class PlayerService {
 
     const newX = player.x + player.vx * dt;
     const newY = player.y + player.vy * dt;
+    const r = player.radius;
 
-    const playerBox = {
-      x: newX - player.radius,
-      y: newY - player.radius,
-      width: player.radius * 2,
-      height: player.radius * 2
-    };
-
-    let canMoveX = true;
-    let canMoveY = true;
-
-    const testBoxX = { x: newX - player.radius, y: player.y - player.radius, width: player.radius * 2, height: player.radius * 2 };
-    const testBoxY = { x: player.x - player.radius, y: newY - player.radius, width: player.radius * 2, height: player.radius * 2 };
-
-    for (const wall of walls) {
-      if (canMoveX && aabbCollision(testBoxX, wall)) canMoveX = false;
-      if (canMoveY && aabbCollision(testBoxY, wall)) canMoveY = false;
-      if (!canMoveX && !canMoveY) break; // les deux axes bloqués, inutile de continuer
+    if (!walls?.length) {
+      player.x = newX;
+      player.y = newY;
+      return;
     }
 
-    player.x = canMoveX ? newX : player.x;
-    player.y = canMoveY ? newY : player.y;
+    /** Hitbox centrée sur (cx, cy) chevauche au moins un mur. */
+    const overlapsWalls = (cx, cy) => {
+      const box = { x: cx - r, y: cy - r, width: r * 2, height: r * 2 };
+      for (const wall of walls) {
+        if (aabbCollision(box, wall)) return true;
+      }
+      return false;
+    };
+
+    // 1) Destination diagonale si libre
+    if (!overlapsWalls(newX, newY)) {
+      player.x = newX;
+      player.y = newY;
+      return;
+    }
+
+    // 2) Sinon glissades sur un axe (comportement historique)
+    const canSlideX = !overlapsWalls(newX, player.y);
+    const canSlideY = !overlapsWalls(player.x, newY);
+
+    // 3) Anti-coin : les deux axes séparés peuvent passer alors que la diagonale est dans le mur
+    if (canSlideX && canSlideY) {
+      if (Math.abs(player.vx) >= Math.abs(player.vy)) {
+        player.x = newX;
+      } else {
+        player.y = newY;
+      }
+      return;
+    }
+    if (canSlideX) {
+      player.x = newX;
+      return;
+    }
+    if (canSlideY) {
+      player.y = newY;
+    }
   }
 
   /**

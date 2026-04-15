@@ -178,6 +178,8 @@ Cible documentée : **[Render](https://render.com)** — build `npm install && n
 
 Résumé des secrets et variables : section déploiement de [`docs/GUIDE_VALIDATION.md`](docs/GUIDE_VALIDATION.md) et [`render.yaml`](render.yaml).
 
+**Hébergement gratuit (sleep) et campus :** sur l’offre gratuite, l’instance peut **se mettre en veille** après une période sans trafic ; le **premier chargement** ou la **première connexion Socket.io** peut alors prendre **jusqu’à environ une minute** (cold start). Ce n’est pas un bug du jeu : prévoir un essai « réveil » ou un plan toujours actif si vous faites une démo live. Sur **Eduroam** ou Wi‑Fi d’établissement, la qualité du lien (latence, pertes) varie : les clients parlent au **serveur HTTPS** Render, mais un réseau saturé peut quand même provoquer des déconnexions — en cas de doute, tester aussi en **4G**. Les logs serveur émettent une ligne JSON par déconnexion (`zs: "socket_disconnect"`) avec la **raison** Socket.io (`ping timeout`, `transport close`, etc.) pour corréler avec les retours joueurs.
+
 ---
 
 ## Documentation

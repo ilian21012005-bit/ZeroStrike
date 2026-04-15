@@ -38,13 +38,16 @@
           <input type="text" id="name-input" placeholder="MAX 12 CARACTÈRES" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
         </div>
         <div class="join-field">
-          <label for="avatar-input">PHOTO (OPTIONNEL)</label>
+          <div class="join-field-label-block" id="avatar-field-label">Photo du HUD <span class="join-optional">(optionnel)</span></div>
           <div class="join-avatar-row">
-            <div id="avatar-preview" class="join-avatar-preview" aria-hidden="true"></div>
-            <input type="file" id="avatar-input" accept="image/*" class="join-avatar-input">
-            <button type="button" id="avatar-clear-btn" class="join-avatar-clear-btn hidden">Retirer</button>
+            <div id="avatar-preview" class="join-avatar-preview" role="img" aria-labelledby="avatar-field-label"></div>
+            <div class="join-avatar-side">
+              <label for="avatar-input" class="join-avatar-file-btn">Choisir une image</label>
+              <input type="file" id="avatar-input" accept="image/*" class="join-avatar-input-file">
+              <button type="button" id="avatar-clear-btn" class="join-avatar-clear-btn hidden">Retirer la photo</button>
+            </div>
           </div>
-          <p class="join-field-hint">Elle sera affichée en haut de l’écran (HUD). Petite image carrée recommandée.</p>
+          <p class="join-field-hint">S’affiche en haut pendant la partie. Image carrée conseillée.</p>
         </div>
 
         <button id="join-btn">
@@ -87,6 +90,7 @@
         <div id="shop-weapons"></div>
         <div id="hero-roster" class="hero-roster">
           <h3>◆ SÉLECTION DE HÉROS</h3>
+          <p id="hero-selection-hint" class="hero-selection-hint" role="status" aria-live="polite"></p>
           <div id="hero-grid" class="hero-grid"></div>
         </div>
       </div>
