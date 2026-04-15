@@ -73,8 +73,9 @@ const io = new Server(httpServer, {
   cors: {
     origin: socketCorsOrigin === '*' ? true : socketCorsOrigin
   },
-  pingInterval: 5000,
-  pingTimeout: 2000,
+  // Tolérance mobile / onglet en arrière-plan / pics CPU (évite ping timeout trop agressifs).
+  pingInterval: 25000,
+  pingTimeout: 30000,
   ...(socketCompress
     ? {
         perMessageDeflate: {

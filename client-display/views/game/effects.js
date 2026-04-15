@@ -146,11 +146,6 @@ export function onSoundEvent(scene, payload) {
       ring.setStrokeStyle(3, 0xffff66, 0.9);
       scene.tweens.add({ targets: ring, alpha: 0, scale: 1.8, duration: 260 });
       scene.time.delayedCall(270, () => ring.destroy());
-      const cam = scene.cameras.main;
-      const baseZoom = cam.zoom;
-      cam.zoomTo(baseZoom * 1.03, 160, 'Sine.easeOut', true, (_, progress) => {
-        if (progress === 1) cam.zoomTo(baseZoom, 220, 'Sine.easeIn', true);
-      });
     }
   } else if (type === 'defuse') {
     AudioManager.playDefuse();

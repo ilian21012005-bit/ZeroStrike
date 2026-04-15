@@ -1015,8 +1015,7 @@ export default class LobbyScene extends Phaser.Scene {
     const canStart = state.roundState === 'LOBBY' && players.length >= 2 && ready >= required;
  
     this.playerListTitle.setText(
-      `${players.length} Joueurs (40 Max)  —  PRÊTS: ${ready}/${required}` +
-      (canStart ? '  —  Cliquez LANCER LA PARTIE' : '')
+      `${players.length} Joueurs (40 Max)  —  PRÊTS: ${ready}/${required}`
     );
     this.refreshStartButton(canStart);
 

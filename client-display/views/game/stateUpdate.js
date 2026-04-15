@@ -115,41 +115,27 @@ export function onStateUpdate(scene, state) {
 
       const slot = charSlot(p.id);
       const kenneyKey = isDef ? `char_def_${slot}` : `char_att_${slot}`;
-      let texKey;
-      let usesKenney = false;
-      let usesHero = false;
-      if (p.heroId) {
-        if (!scene.textures.exists('hero_player_base')) {
-          throw new Error('[stateUpdate] Texture héros manquante : hero_player_base');
-        }
-        texKey = 'hero_player_base';
-        usesHero = true;
-      } else {
-        if (!scene.textures.exists(kenneyKey)) {
-          throw new Error(`[stateUpdate] Texture Kenney manquante : ${kenneyKey}`);
-        }
-        texKey = kenneyKey;
-        usesKenney = true;
+      if (!scene.textures.exists(kenneyKey)) {
+        throw new Error(`[stateUpdate] Texture Kenney manquante : ${kenneyKey}`);
       }
+      const texKey = kenneyKey;
+      const usesKenney = true;
+      const usesHero = false;
 
       const sprite = scene.add.image(p.x, p.y, texKey).setDepth(10);
 
-      if (usesKenney || usesHero) {
-        sprite.setOrigin(0.5, 0.5);
-        sprite.setScale(1);
-        sprite.setDisplaySize(52, 52);
-      } else {
-        sprite.setDisplaySize(52, 52);
-      }
+      sprite.setOrigin(0.5, 0.5);
+      sprite.setScale(1);
+      sprite.setDisplaySize(52, 52);
 
       const shadowW = 34;
       const shadowH = 18;
       const shadow = scene.add.ellipse(p.x + 3, p.y + 5, shadowW, shadowH, 0x000010, 0.45).setDepth(8);
-      const glowR = usesKenney || usesHero ? 28 : 20;
+      const glowR = 28;
       const glow = scene.add.circle(p.x, p.y, glowR,
         isDef ? UITheme.spriteGlowDef : UITheme.spriteGlowAtt, 0.18).setDepth(9);
       const weaponLine = scene.add.graphics().setDepth(10);
-      if (usesKenney || usesHero) weaponLine.setAlpha(0);
+      if (usesKenney) weaponLine.setAlpha(0);
       const healthBar = scene.add.graphics().setDepth(11);
       const nameTag = sanitizeHudText(p.name, PLAYER_NAME_TAG_MAX) || 'Joueur';
       const nameLabel = scene.add
@@ -194,9 +180,16 @@ export function onStateUpdate(scene, state) {
       scene.players.set(p.id, entry);
     }
 
+    if (p.heroId !== entry.heroId) {
+      entry.heroId = p.heroId || null;
+      entry.usesHero = false;
+      entry.usesKenney = true;
+      if (entry.shadow) entry.shadow.setSize(34, 18);
+    }
+
     const onDef = p.team === 'DEF';
-    if (entry.heroId) {
-      entry.sprite.setTint(getHeroBodyTint(entry.heroId));
+    if (p.heroId) {
+      entry.sprite.setTint(getHeroBodyTint(p.heroId));
     } else {
       entry.sprite.setTint(onDef ? UITheme.spriteTintDef : UITheme.spriteTintAtt);
     }
@@ -242,10 +235,10 @@ export function onStateUpdate(scene, state) {
       entry.sprite.setRotation(p.rot);
     }
     const nowT = scene.game.loop.time;
-    if (entry.usesKenney && !entry.heroId) {
+    if (entry.usesKenney) {
       const prevAmmo = entry._ammo ?? p.ammo ?? 30;
       if (p.ammo !== undefined && p.ammo < prevAmmo) {
-        entry._shootUntil = nowT + 220;
+        entry._shootUntil = nowT + (p.heroId ? 320 : 220);
         const shootKey = `char_${entry.isDef ? 'def' : 'att'}_${entry.slot}_gun`;
         if (!scene.textures.exists(shootKey)) {
           throw new Error(`[stateUpdate] Texture tir manquante : ${shootKey}`);
@@ -271,52 +264,6 @@ export function onStateUpdate(scene, state) {
     entry.lastX = p.x;
     entry.lastY = p.y;
 
-    /* Tir / compétence : frame competence (géré aussi chaque frame dans updateLoop) */
-    if (entry.heroId) {
-      const prevAmmo = entry._ammo ?? p.ammo ?? 30;
-      if (p.ammo !== undefined && p.ammo < prevAmmo) {
-        entry._shootUntil = nowT + 320;
-      }
-      entry._ammo = p.ammo ?? prevAmmo;
-    }
-
-    if (p.heroId !== entry.heroId) {
-      entry.heroId = p.heroId || null;
-      const slot = charSlot(p.id);
-      const kenneyK = entry.isDef ? `char_def_${slot}` : `char_att_${slot}`;
-      let newTex;
-      if (entry.heroId) {
-        if (!scene.textures.exists('hero_player_base')) {
-          throw new Error('[stateUpdate] Texture héros manquante : hero_player_base');
-        }
-        newTex = 'hero_player_base';
-        entry.usesHero = true;
-        entry.usesKenney = false;
-      } else {
-        if (!scene.textures.exists(kenneyK)) {
-          throw new Error(`[stateUpdate] Texture Kenney manquante : ${kenneyK}`);
-        }
-        newTex = kenneyK;
-        entry.usesKenney = true;
-        entry.usesHero = false;
-      }
-      entry.sprite.setTexture(newTex);
-      entry.sprite.setOrigin(0.5, 0.5);
-      if (entry.usesKenney) {
-        entry.sprite.setScale(1);
-        entry.sprite.setDisplaySize(52, 52);
-        entry.weaponLine.setAlpha(0);
-      }
-      if (entry.usesHero) {
-        entry.sprite.setOrigin(0.5, 0.5);
-        entry.sprite.setScale(1);
-        entry.sprite.setDisplaySize(52, 52);
-        entry.weaponLine.setAlpha(0);
-      }
-      if (entry.shadow) {
-        entry.shadow.setSize(34, 18);
-      }
-    }
     entry.sprite.setAlpha(p.isDead ? 0.25 : 1);
     entry.glow.setAlpha(p.isDead ? 0.08 : 0.22);
     if (entry.shadow) entry.shadow.setAlpha(p.isDead ? 0.1 : 0.35);

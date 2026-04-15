@@ -78,6 +78,7 @@ const heroGridEl = document.getElementById('hero-grid');
 const heroSelectionHintEl = document.getElementById('hero-selection-hint');
 const heroPowerBtn  = document.getElementById('hero-power-btn');
 const heroPowerBBtn = document.getElementById('hero-power-b-btn');
+const mobileTopbarRoot = document.getElementById('mobile-topbar');
 const topbarTimerEl = document.getElementById('mobile-topbar-timer');
 const topbarScoreDefEl = document.getElementById('mobile-topbar-score-def');
 const topbarScoreAttEl = document.getElementById('mobile-topbar-score-att');
@@ -114,6 +115,7 @@ function _fmtClock(sec) {
 
 function _setMobileTopbarFromHudState(hs) {
   if (!hs) return;
+  if (mobileTopbarRoot?.classList.contains('hidden')) return;
   if (topbarScoreDefEl) topbarScoreDefEl.textContent = String(hs.scores?.DEF ?? 0);
   if (topbarScoreAttEl) topbarScoreAttEl.textContent = String(hs.scores?.ATT ?? 0);
   const showActionTimer = hs.roundState === 'ACTION_PHASE';

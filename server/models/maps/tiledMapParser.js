@@ -75,6 +75,51 @@ function centroidWorld(cells, cellW, cellH) {
   return { x: sx / cells.length, y: sy / cells.length };
 }
 
+/**
+ * Centroïde du plus grand îlot 4-voisins de tuiles (ignore marqueurs isolés / 2ᵉ grappe).
+ * Sinon le centroïde global peut tomber hors de la zone jouable → plant impossible sur un site.
+ */
+function centroidLargestTileComponentWorld(data, w, h, cellW, cellH) {
+  const cells = cellsWithTiles(data, w, h);
+  if (!cells.length) return null;
+  const tileKey = (col, row) => row * w + col;
+  const inTile = new Set(cells.map(({ col, row }) => tileKey(col, row)));
+  const visited = new Set();
+  let best = null;
+  let bestLen = 0;
+  const neigh = [
+    [0, 1],
+    [0, -1],
+    [1, 0],
+    [-1, 0]
+  ];
+  for (const start of cells) {
+    const sk = tileKey(start.col, start.row);
+    if (visited.has(sk)) continue;
+    const stack = [start];
+    visited.add(sk);
+    const comp = [start];
+    while (stack.length) {
+      const { col, row } = stack.pop();
+      for (const [dc, dr] of neigh) {
+        const nc = col + dc;
+        const nr = row + dr;
+        const nk = tileKey(nc, nr);
+        if (!inTile.has(nk) || visited.has(nk)) continue;
+        visited.add(nk);
+        const cell = { col: nc, row: nr };
+        comp.push(cell);
+        stack.push(cell);
+      }
+    }
+    if (comp.length > bestLen) {
+      bestLen = comp.length;
+      best = comp;
+    }
+  }
+  return best?.length ? centroidWorld(best, cellW, cellH) : null;
+}
+
 function cellCentersWorld(cells, cellW, cellH) {
   return cells.map(({ col, row }) => ({
     x: col * cellW + cellW / 2,
@@ -260,18 +305,15 @@ export function parseTiledMapJson(map) {
   const layerB = getTileLayerData(map, 'bombeB');
   const layerC = getTileLayerData(map, 'bombeC');
   if (layerA) {
-    const cells = cellsWithTiles(layerA.data, GRID_COLS, GRID_ROWS);
-    const c = centroidWorld(cells, CELL_W, CELL_H);
+    const c = centroidLargestTileComponentWorld(layerA.data, GRID_COLS, GRID_ROWS, CELL_W, CELL_H);
     if (c) bombSites.push({ id: 'A', x: c.x, y: c.y, radius: BOMB_SITE_RADIUS });
   }
   if (layerB) {
-    const cells = cellsWithTiles(layerB.data, GRID_COLS, GRID_ROWS);
-    const c = centroidWorld(cells, CELL_W, CELL_H);
+    const c = centroidLargestTileComponentWorld(layerB.data, GRID_COLS, GRID_ROWS, CELL_W, CELL_H);
     if (c) bombSites.push({ id: 'B', x: c.x, y: c.y, radius: BOMB_SITE_RADIUS });
   }
   if (layerC) {
-    const cells = cellsWithTiles(layerC.data, GRID_COLS, GRID_ROWS);
-    const c = centroidWorld(cells, CELL_W, CELL_H);
+    const c = centroidLargestTileComponentWorld(layerC.data, GRID_COLS, GRID_ROWS, CELL_W, CELL_H);
     if (c) bombSites.push({ id: 'C', x: c.x, y: c.y, radius: BOMB_SITE_RADIUS });
   }
 
