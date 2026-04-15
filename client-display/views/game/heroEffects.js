@@ -33,27 +33,28 @@ function showAbilityDisplayClash(scene, items) {
     const barW = (GAME_WIDTH + 100) * scale;
     const barH = 70 * scale;
     const fontSize = Math.round(42 * scale);
-    const bar1 = add(scene.add.rectangle(0, y - barH - 10, barW, barH, 0x000000, 0.95)).setOrigin(0.5);
+    const barAlpha = 0.38;
+    const bar1 = add(scene.add.rectangle(0, y - barH - 10, barW, barH, 0x000000, barAlpha)).setOrigin(0.5);
     const txt1 = add(scene.add.text(0, y - barH - 10, text1, {
       fontSize: `${fontSize}px`, color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold'
-    }).setOrigin(0.5));
+    }).setOrigin(0.5).setStroke('#000000', 5));
     masterContainer.add([bar1, txt1]);
     if (text2) {
-      const bar2 = add(scene.add.rectangle(0, y - 10, barW, barH, 0x000000, 0.95)).setOrigin(0.5);
+      const bar2 = add(scene.add.rectangle(0, y - 10, barW, barH, 0x000000, barAlpha)).setOrigin(0.5);
       const txt2 = add(scene.add.text(0, y - 10, text2, {
         fontSize: `${fontSize}px`, color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold'
-      }).setOrigin(0.5));
+      }).setOrigin(0.5).setStroke('#000000', 5));
       masterContainer.add([bar2, txt2]);
     }
   }
-  const aura = add(scene.add.rectangle(0, 0, GAME_WIDTH * 1.5, GAME_HEIGHT * 1.5, items[0].color, 0.06)).setOrigin(0.5);
+  const aura = add(scene.add.rectangle(0, 0, GAME_WIDTH * 1.5, GAME_HEIGHT * 1.5, items[0].color, 0.035)).setOrigin(0.5);
   masterContainer.add(aura);
-  scene.tweens.add({ targets: masterContainer, alpha: { from: 0, to: 1 }, duration: 150 });
-  scene.time.delayedCall(2200, () => {
+  scene.tweens.add({ targets: masterContainer, alpha: { from: 0, to: 1 }, duration: 100 });
+  scene.time.delayedCall(750, () => {
     scene.tweens.add({
       targets: masterContainer,
       alpha: 0,
-      duration: 300,
+      duration: 180,
       onComplete: () => masterContainer.destroy()
     });
   });

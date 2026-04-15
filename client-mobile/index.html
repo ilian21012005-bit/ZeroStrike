@@ -233,12 +233,13 @@
         </div>
       </div>
 
-      <!-- Chat → affiché uniquement sur le grand écran (pas aux autres mobiles) -->
+      <!-- Chat → relai grand écran : icône seule, barre au tap -->
       <div id="mobile-chat-dock" class="mobile-chat-dock">
-        <div id="comment-bar" class="comment-bar">
+        <div id="comment-bar" class="comment-bar comment-bar--collapsed" aria-hidden="true">
           <input type="text" id="comment-input" placeholder="Au grand écran…" maxlength="60" autocomplete="off" enterkeyhint="send">
           <button id="comment-send" type="button" title="Envoyer au grand écran">➤</button>
         </div>
+        <button type="button" id="comment-chat-toggle" class="comment-chat-toggle" aria-expanded="false" aria-controls="comment-bar" title="Message au grand écran">💬</button>
       </div>
 
       <!-- Bouton plein écran -->

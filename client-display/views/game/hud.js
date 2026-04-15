@@ -78,16 +78,16 @@ export function createHUD(scene) {
   }).setOrigin(0.5, 0.5).setShadow(0, 4, '#000000', 14, true, false);
   scene.topBar.add(scene.timerText);
 
-  // Scores sous le timer (DEF à gauche, ATT à droite)
-  scene.scoreDef = scene.add.text(-34, 20, '0', {
+  // Scores sous le timer (ATT à gauche, DEF à droite)
+  scene.scoreAtt = scene.add.text(-34, 20, '0', {
     fontSize: '40px',
     fontFamily: FONT_UI,
     fontStyle: '600',
-    color: UITheme.defString,
+    color: UITheme.attString,
     stroke: UITheme.hudStroke,
     strokeThickness: 8
   }).setOrigin(0.5, 0.5).setShadow(0, 3, '#000000', 12, true, false);
-  scene.topBar.add(scene.scoreDef);
+  scene.topBar.add(scene.scoreAtt);
 
   const scoreSep = scene.add.text(0, 20, '–', {
     fontSize: '34px',
@@ -99,17 +99,17 @@ export function createHUD(scene) {
   }).setOrigin(0.5, 0.5).setAlpha(0.85);
   scene.topBar.add(scoreSep);
 
-  scene.scoreAtt = scene.add.text(34, 20, '0', {
+  scene.scoreDef = scene.add.text(34, 20, '0', {
     fontSize: '40px',
     fontFamily: FONT_UI,
     fontStyle: '600',
-    color: UITheme.attString,
+    color: UITheme.defString,
     stroke: UITheme.hudStroke,
     strokeThickness: 8
   }).setOrigin(0.5, 0.5).setShadow(0, 3, '#000000', 12, true, false);
-  scene.topBar.add(scene.scoreAtt);
+  scene.topBar.add(scene.scoreDef);
 
-  // Avatars: rails gauche (ATT) / droite (DEF)
+  // Avatars: rails gauche (ATT) / droite (DEF) — alignés sur les scores du bandeau
   // DOM elements (img) car on supporte data URL facilement.
   scene._topBarAvatars = { ATT: [], DEF: [] };
   scene._topBarAvatarMax = 6;

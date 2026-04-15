@@ -760,28 +760,65 @@ body {
 
 /* ═══════════════════════════════════════════════
    CHAT MOBILE → relai serveur vers le grand écran uniquement
+   (dock au-dessus des boutons TIR / pouvoirs pour ne pas les masquer)
    ═══════════════════════════════════════════════ */
 .mobile-chat-dock {
   position: absolute;
-  right: max(6px, env(safe-area-inset-right, 0px));
-  bottom: max(6px, env(safe-area-inset-bottom, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  /* TIR 88px + bottom #buttons 16px + léger écart + safe area */
+  bottom: calc(104px + env(safe-area-inset-bottom, 0px));
   z-index: 60;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
-  max-width: min(280px, 56vw);
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: min(340px, 92vw);
   pointer-events: none;
 }
-.mobile-chat-dock .comment-bar {
+.mobile-chat-dock .comment-bar,
+.mobile-chat-dock .comment-chat-toggle {
   pointer-events: auto;
+}
+
+.comment-chat-toggle {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+  border-radius: 50%;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(24, 24, 32, 0.72);
+  color: var(--theme-text);
+  box-shadow: var(--btn-raise);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s var(--ease-ui), box-shadow 0.1s var(--ease-ui), background 0.15s;
+}
+.comment-chat-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--btn-raise), var(--focus-ring);
+}
+.comment-chat-toggle:active {
+  transform: translateY(2px);
+  box-shadow: var(--btn-press);
+  background: rgba(40, 40, 52, 0.88);
+}
+
+.comment-bar--collapsed {
+  display: none !important;
 }
 
 .comment-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
+  width: min(320px, 85vw);
   padding: 4px 6px;
   background: rgba(8, 8, 14, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.12);

@@ -426,19 +426,63 @@ function buildShopWeapons(socket) {
 }
 
 function initCommentBar(socket) {
+  const dock = document.getElementById('mobile-chat-dock');
+  const bar = document.getElementById('comment-bar');
   const input = document.getElementById('comment-input');
   const sendBtn = document.getElementById('comment-send');
-  if (!input || !sendBtn) return;
+  const toggle = document.getElementById('comment-chat-toggle');
+  const gameScreen = document.getElementById('game-screen');
+  if (!input || !sendBtn || !dock || !bar || !toggle || !gameScreen) return;
+
+  const closeCommentBar = () => {
+    bar.classList.add('comment-bar--collapsed');
+    bar.setAttribute('aria-hidden', 'true');
+    toggle.setAttribute('aria-expanded', 'false');
+    dock.classList.remove('comment-chat-expanded');
+    input.blur();
+  };
+
+  const openCommentBar = () => {
+    bar.classList.remove('comment-bar--collapsed');
+    bar.setAttribute('aria-hidden', 'false');
+    toggle.setAttribute('aria-expanded', 'true');
+    dock.classList.add('comment-chat-expanded');
+    requestAnimationFrame(() => {
+      try { input.focus(); } catch (_) { /* ignore */ }
+    });
+  };
+
+  const isExpanded = () => !bar.classList.contains('comment-bar--collapsed');
+
+  toggle.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  }, { passive: true });
+  toggle.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (isExpanded()) closeCommentBar();
+    else openCommentBar();
+  });
+
+  /** Fermeture au tap hors dock (phase capture : avant les joysticks / boutons). */
+  const onGamePointerDown = (e) => {
+    if (!isExpanded()) return;
+    if (dock.contains(e.target)) return;
+    closeCommentBar();
+  };
+  gameScreen.addEventListener('pointerdown', onGamePointerDown, true);
 
   const send = () => {
     const text = (input.value || '').trim();
     if (!text || !socket?.connected) return;
     socket.emit('player_comment', { text: text.slice(0, 60) });
     input.value = '';
+    closeCommentBar();
   };
 
   sendBtn.addEventListener('pointerdown', (e) => {
     e?.preventDefault();
+    e?.stopPropagation();
     send();
   }, { passive: false });
 
