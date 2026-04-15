@@ -80,6 +80,12 @@ export const PLAYER_MAX_HEALTH = 100;
 /** Rayon hitbox joueur (murs, balles, domaines). < 12 px pour passer dans un couloir d’1 case (24 px). */
 export const PLAYER_HITBOX_RADIUS = 11;
 
+/**
+ * Distance centre-centre minimale visée entre deux joueurs au spawn (sélection parmi les points
+ * `spawnCTPoints` / `spawnTPoints`). Si aucun couple de tuiles ne l’atteint, on prend le meilleur effort.
+ */
+export const SPAWN_PLAYER_MIN_SEPARATION = Math.max(40, Math.ceil(PLAYER_HITBOX_RADIUS * 3.5));
+
 // ── Pouvoirs de héros ────────────────────────────────────────────────────────
 
 // Gojo A — Domaine (disque + barrière) : gel uniquement des ennemis dans le disque

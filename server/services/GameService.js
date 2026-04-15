@@ -45,6 +45,12 @@ import * as LeaderboardService from '../database/LeaderboardService.js';
 import { transitionTo, RoundState } from '../state/RoundStateMachine.js';
 import { logStructured } from '../utils/observability.js';
 import { generateRoomCode, normalizeRoomCodeInput } from '../utils/roomCode.js';
+import { nudgeSpawnClearOfWalls } from '../utils/physics.js';
+import {
+  assignSpawnPositionsGreedy,
+  getSpawnPointsAndFaceForPlayer,
+  pickSpawnPointMaxMinDist
+} from '../utils/spawnPlacement.js';
 import { randomUUID } from 'crypto';
 import { sanitizePlayerDisplayName } from '../utils/sanitizePlayerName.js';
 
@@ -174,21 +180,37 @@ export class GameService {
     }
   }
 
+  /** Évite une hitbox spawn dans un mur (aligné GameEngine / `nudgeSpawnClearOfWalls`). */
+  _snapPlayerSpawnToClearWalls(player) {
+    const walls = this.walls;
+    if (!walls?.length) return;
+    const r = player.radius ?? PLAYER_HITBOX_RADIUS;
+    const pos = nudgeSpawnClearOfWalls(
+      player.x,
+      player.y,
+      r,
+      walls,
+      this.currentMapData?.freeCells ?? null
+    );
+    player.x = pos.x;
+    player.y = pos.y;
+  }
+
   _repositionPlayerForMap(player) {
     const mapData = this.currentMapData;
     if (!mapData) return;
     const all = this.playerService.getAll();
-    const useCT = player.team === 'DEF';
-    const points = useCT ? mapData.spawnCTPoints : mapData.spawnTPoints;
+    const { faceCT } = getSpawnPointsAndFaceForPlayer(player, mapData, all);
+    const points = faceCT ? mapData.spawnCTPoints : mapData.spawnTPoints;
     if (!points?.length) {
       throw new Error('[GameService] spawnCTPoints / spawnTPoints requis sur mapData.');
     }
-    const peers = all.filter(p => p.team === player.team);
-    const idx = peers.indexOf(player);
-    const pt = points[Math.max(0, idx) % points.length];
+    const others = all.filter((p) => p.id !== player.id);
+    const pt = pickSpawnPointMaxMinDist(points, others, player.id);
     player.x = pt.x;
     player.y = pt.y;
-    player.rot = useCT ? 0 : Math.PI;
+    this._snapPlayerSpawnToClearWalls(player);
+    player.rot = faceCT ? 0 : Math.PI;
   }
 
   /** Tirage aléatoire équilibré ATT/DEF puis reposition + ui_update mobiles. */
@@ -201,8 +223,18 @@ export class GameService {
     for (let i = 0; i < n; i++) {
       list[i].team = i < nAtt ? 'ATT' : 'DEF';
     }
-    for (const p of list) {
-      this._repositionPlayerForMap(p);
+    if (this.currentMapData) {
+      const everyone = this.playerService.getAll();
+      assignSpawnPositionsGreedy(this.currentMapData, everyone);
+      for (const p of everyone) {
+        const { faceCT } = getSpawnPointsAndFaceForPlayer(p, this.currentMapData, everyone);
+        this._snapPlayerSpawnToClearWalls(p);
+        p.rot = faceCT ? 0 : Math.PI;
+      }
+    } else {
+      for (const p of list) {
+        this._repositionPlayerForMap(p);
+      }
     }
     for (const p of list) {
       this._emitPlayerUpdate(p);
@@ -255,13 +287,11 @@ export class GameService {
         if (!spawnCTPoints?.length || !spawnTPoints?.length) {
           throw new Error('[GameService] Spawns carte invalides après vote.');
         }
+        assignSpawnPositionsGreedy(this.currentMapData, all);
         for (const player of all) {
-          const points = player.team === 'DEF' ? spawnCTPoints : spawnTPoints;
-          const teamPlayers = all.filter(p => p.team === player.team);
-          const idx = teamPlayers.indexOf(player);
-          const pt = points[idx % points.length];
-          player.x = pt.x;
-          player.y = pt.y;
+          const { faceCT } = getSpawnPointsAndFaceForPlayer(player, this.currentMapData, all);
+          this._snapPlayerSpawnToClearWalls(player);
+          player.rot = faceCT ? 0 : Math.PI;
         }
         this.markDirty();
 
@@ -1101,10 +1131,11 @@ export class GameService {
       if (!spawnPoints?.length) {
         throw new Error('[GameService] scheduleRespawn : spawns absents.');
       }
-      const idx = this.playerService.getAll().filter(p => p.team === player.team).indexOf(player);
-      const pt = spawnPoints[Math.max(0, idx) % spawnPoints.length];
+      const alive = this.playerService.getAll().filter((p) => !p.isDead && p.id !== playerId);
+      const pt = pickSpawnPointMaxMinDist(spawnPoints, alive, player.id);
       player.x = pt.x;
       player.y = pt.y;
+      this._snapPlayerSpawnToClearWalls(player);
       player.isDead = false;
       player.health = player.maxHealth;
       player.invincibleUntil = Date.now() + 1500; // 1.5 s d'invincibilité au respawn DM
@@ -1304,8 +1335,13 @@ export class GameService {
       p.ammo = w.magSize;
       p.ammoReserve = w.reserveMax;
     }
-    for (const p of all) {
-      this._repositionPlayerForMap(p);
+    if (this.currentMapData) {
+      assignSpawnPositionsGreedy(this.currentMapData, all);
+      for (const p of all) {
+        const { faceCT } = getSpawnPointsAndFaceForPlayer(p, this.currentMapData, all);
+        this._snapPlayerSpawnToClearWalls(p);
+        p.rot = faceCT ? 0 : Math.PI;
+      }
     }
     for (const p of all) {
       this._emitPlayerUpdate(p, { roundState: 'LOBBY' });
@@ -1328,12 +1364,12 @@ export class GameService {
     }
     for (const player of all) {
       this._resetPlayerCombatState(player);
-      const points = player.team === 'DEF' ? spawnCTPoints : spawnTPoints;
-      const teamPlayers = all.filter(p => p.team === player.team);
-      const idx = teamPlayers.indexOf(player);
-      const pt = points[idx % points.length];
-      player.x = pt.x;
-      player.y = pt.y;
+    }
+    assignSpawnPositionsGreedy(this.currentMapData, all);
+    for (const player of all) {
+      const { faceCT } = getSpawnPointsAndFaceForPlayer(player, this.currentMapData, all);
+      this._snapPlayerSpawnToClearWalls(player);
+      player.rot = faceCT ? 0 : Math.PI;
       player.invincibleUntil = Date.now() + 1500; // 1.5 s d'invincibilité au spawn
       this._emitPlayerUpdate(player);
     }
