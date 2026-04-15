@@ -74,7 +74,15 @@ export function getLobbyBaseUrl() {
 export function getOrCreateDisplaySocket(registry) {
   let socket = registry.get('socket');
   if (!socket) {
-    socket = io(`${getServerUrl()}/display`, { transports: ['websocket', 'polling'] });
+    // Aligné sur client-mobile : cold start / Wi‑Fi capricieux (ex. Render gratuit, campus).
+    socket = io(`${getServerUrl()}/display`, {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 25,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
+      timeout: 60000
+    });
     attachMetricsRttPing(socket);
     socket.on('disconnect', () => {
       registry.set('displayGatePassed', false);

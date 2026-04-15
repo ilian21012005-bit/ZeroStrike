@@ -16,8 +16,9 @@ const avatarInput = document.getElementById('avatar-input');
 const avatarPreview = document.getElementById('avatar-preview');
 const avatarClearBtn = document.getElementById('avatar-clear-btn');
 
-const JOIN_CONNECT_TIMEOUT_MS = 22000;
-const REJOIN_TIMEOUT_MS       = 10000;
+// Légèrement au-dessus du timeout Socket.io (60s) pour laisser finir un handshake lent.
+const JOIN_CONNECT_TIMEOUT_MS = 68000;
+const REJOIN_TIMEOUT_MS       = 68000;
 
 /** Extrait ?r= ou ?room= pour préremplir le code (lien du QR lobby). */
 function getRoomCodeFromUrl() {
@@ -101,7 +102,7 @@ function attemptAutoRejoin(savedSession) {
   autoRejoinAbort = () => abort('', true);
 
   const rejoinTimer = setTimeout(() => {
-    abort('Délai dépassé — saisissez le code et rejoignez.', true);
+    abort('Délai dépassé (réseau ou serveur lent) — saisissez le code et appuyez sur Rejoindre.', true);
   }, REJOIN_TIMEOUT_MS);
 
   function onSessionConfirmed({ sessionId }) {
@@ -143,7 +144,7 @@ function attemptAutoRejoin(savedSession) {
   }
 
   function onConnectError() {
-    abort('Impossible de joindre le serveur (réseau / pare-feu).', true);
+    abort('Connexion impossible (Wi‑Fi, pare-feu ou serveur en démarrage). Réessayez.', true);
   }
 
   socket.once('session_confirmed', onSessionConfirmed);
@@ -289,7 +290,10 @@ function setupJoinButton() {
     };
 
     joinTimeoutId = setTimeout(() => {
-      if (joinStatusEl) joinStatusEl.textContent = 'Délai dépassé — serveur injoignable. Réessayez.';
+      if (joinStatusEl) {
+        joinStatusEl.textContent =
+          'Délai dépassé — réseau lent ou serveur en réveil. Réessayez dans un instant.';
+      }
       socket.close();
       resetJoinForm();
     }, JOIN_CONNECT_TIMEOUT_MS);
@@ -299,7 +303,10 @@ function setupJoinButton() {
     emitJoinWhenReady(socket, { name, roomCode, avatarDataUrl });
 
     socket.once('connect_error', () => {
-      if (joinStatusEl) joinStatusEl.textContent = 'Impossible de joindre le serveur (réseau / pare-feu).';
+      if (joinStatusEl) {
+        joinStatusEl.textContent =
+          'Connexion impossible (réseau ou serveur en réveil). Réessayez dans quelques secondes.';
+      }
       resetJoinForm();
     });
 

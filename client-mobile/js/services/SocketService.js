@@ -32,15 +32,19 @@ export function getServerUrl() {
  * Crée une connexion Socket.io vers le namespace /mobile
  * @returns {import('socket.io-client').Socket}
  */
+/** Options client : cold start possible sur hébergement gratuit (ex. Render après veille). */
+const MOBILE_SOCKET_OPTIONS = {
+  transports: ['websocket', 'polling'],
+  reconnection: true,
+  reconnectionAttempts: 25,
+  reconnectionDelay: 1000,
+  reconnectionDelayMax: 10000,
+  // Handshake Engine.IO : laisser ~1 min avant d’abandonner la première connexion
+  timeout: 60000
+};
+
 export function createMobileSocket() {
-  const socket = io(`${getServerUrl()}/mobile`, {
-    transports: ['websocket', 'polling'],
-    reconnection: true,
-    reconnectionAttempts: 18,
-    reconnectionDelay: 800,
-    reconnectionDelayMax: 8000,
-    timeout: 20000
-  });
+  const socket = io(`${getServerUrl()}/mobile`, MOBILE_SOCKET_OPTIONS);
   attachMetricsRttPing(socket);
   return socket;
 }
