@@ -18,7 +18,7 @@ export function gameSceneUpdate(scene) {
     entry.glow.setPosition(sprite.x, sprite.y);
     if (entry.shadow) entry.shadow.setPosition(sprite.x + 3, sprite.y + 5);
     if (entry.healthBar) {
-      const barLift = entry.usesHero ? 36 : 28;
+      const barLift = 28;
       entry.healthBar.setPosition(sprite.x, sprite.y - barLift);
       if (entry.nameLabel) {
         entry.nameLabel.setPosition(sprite.x, sprite.y - barLift - 5);

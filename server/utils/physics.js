@@ -67,7 +67,7 @@ function playerOverlapsAnyWall(cx, cy, radius, walls) {
 
 /**
  * Décale légèrement le spawn pour que la hitbox ne chevauche aucun mur.
- * (Case 24×24, rayon 16 → 4 px de débordement vers les voisins : un mur adjacent bloque tout mouvement.)
+ * (Case 24×24 : si le rayon du joueur > 12, la hitbox déborde sur les cases voisines et un mur adjacent bloque.)
  *
  * @param {number} x
  * @param {number} y

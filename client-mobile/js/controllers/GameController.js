@@ -51,23 +51,14 @@ const SHOP_WEAPONS = [
 const HEROES_ROSTER = [
   { id: 'gojo', name: 'Satoru Gojo', cost: 2000, color: '#4FC3F7' },
   { id: 'sukuna', name: 'Sukuna', cost: 2200, color: '#F06292' },
-  { id: 'megumi', name: 'Megumi Fushiguro', cost: 2100, color: '#5C6BC0' },
-  { id: 'mahito', name: 'Mahito', cost: 2300, color: '#8D6E63' },
-  { id: 'jogo', name: 'Jogo', cost: 2300, color: '#FF9800' },
-  { id: 'hakari', name: 'Hakari', cost: 2400, color: '#FDD835' },
-  { id: 'higuruma', name: 'Higuruma', cost: 2200, color: '#795548' },
   { id: 'yuta', name: 'Yuta Okkotsu', cost: 2500, color: '#9E9E9E' },
-  { id: 'tanjiro', name: 'Tanjiro', cost: 2000, color: '#FF6F00' },
-  { id: 'zoro', name: 'Roronoa Zoro', cost: 2100, color: '#4CAF50' },
   { id: 'ichigo', name: 'Ichigo Kurosaki', cost: 2300, color: '#9C27B0' },
   { id: 'toji', name: 'Toji Fushiguro', cost: 1800, color: '#A5D6A7' },
   { id: 'jotaro', name: 'Jotaro', cost: 1900, color: '#90CAF9' },
   { id: 'dio', name: 'Dio', cost: 2200, color: '#FFEE58' },
   { id: 'naruto', name: 'Naruto', cost: 1800, color: '#FFB74D' },
   { id: 'itachi', name: 'Itachi', cost: 2000, color: '#CE93D8' },
-  { id: 'goku', name: 'Goku', cost: 2500, color: '#FF8A65' },
-  { id: 'killua', name: 'Killua', cost: 1900, color: '#81D4FA' },
-  { id: 'luffy', name: 'Luffy', cost: 1800, color: '#FFAB91' }
+  { id: 'goku', name: 'Goku', cost: 2500, color: '#FF8A65' }
 ];
 
 const healthEl = document.getElementById('health');
@@ -94,7 +85,13 @@ const topbarDefEl = document.getElementById('mobile-topbar-def');
 
 let leftStick = null;
 let rightStick = null;
-let currentContext = { canPlant: false, canDefuse: false, needReload: false };
+let currentContext = {
+  canPlant: false,
+  canDefuse: false,
+  needReload: false,
+  inDomain: false,
+  domainInterior: null
+};
 let currentMoney = 800;
 let powerupToastTimer = null;
 let currentWeapon = 'PISTOL';
@@ -200,8 +197,8 @@ let myMapVote = null; // mapId pour lequel ce joueur a voté
 /** Derniers compteurs reçus du serveur (pour rafraîchir l’UI sans tout remettre à 0 au tap) */
 let _lobbyVoteCountsCache = {};
 
-// Héros avec pouvoir B défini
-const HEROES_WITH_B_POWER = new Set(['gojo', 'jotaro', 'itachi', 'goku', 'killua', 'luffy', 'naruto', 'dio', 'sukuna', 'toji', 'megumi', 'mahito', 'jogo', 'hakari', 'higuruma', 'yuta', 'tanjiro', 'zoro', 'ichigo']);
+// Héros avec pouvoir B défini (tous les ids du roster actuel)
+const HEROES_WITH_B_POWER = new Set(HEROES_ROSTER.map((h) => h.id));
 
 const POWERUP_LABELS = {
   heal:      '❤️ +40 HP',
@@ -945,6 +942,8 @@ function setupSocketListeners(socket) {
         clearInterval(contextPollInterval);
         contextPollInterval = null;
       }
+      _gameScreen?.classList.remove('domain-interior');
+      currentContext = { ...currentContext, inDomain: false, domainInterior: null };
     }
   });
   socket.on('sync_roster', (payload) => {
@@ -995,7 +994,16 @@ function setupSocketListeners(socket) {
     syncLobbyMapCards(voteCounts || {});
   });
   socket.on('context_update', (ctx) => {
-    currentContext = ctx;
+    currentContext = {
+      canPlant: !!ctx?.canPlant,
+      canDefuse: !!ctx?.canDefuse,
+      needReload: !!ctx?.needReload,
+      inDomain: !!ctx?.inDomain,
+      domainInterior: ctx?.domainInterior && typeof ctx.domainInterior === 'object'
+        ? { cx: ctx.domainInterior.cx, cy: ctx.domainInterior.cy, r: ctx.domainInterior.r }
+        : null
+    };
+    _gameScreen?.classList.toggle('domain-interior', currentContext.inDomain);
     updateActionButton();
   });
 }

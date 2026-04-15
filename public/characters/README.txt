@@ -6,4 +6,4 @@ BootScene charge :
   + char_att_i_{même liste}.png
   (pack Kenney top-down shooter, sprites découpés depuis le spritesheet.)
 
-Héros (shared/heroIds.js) : pour chaque id, hero_<id>_stand.png, _run.png, _competence.png
+Héros : plus de PNG dédiés — le display charge `hero_player_base` (= char_def_0_stand.png) et applique une teinte par id (shared/heroBodyTint.js).

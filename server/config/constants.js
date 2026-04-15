@@ -77,10 +77,15 @@ export const ROUNDS_TO_WIN = 3; // Premier à ROUNDS_TO_WIN manches remporte le 
 // ── Santé ────────────────────────────────────────────────────────────────────
 export const PLAYER_MAX_HEALTH = 100;
 
+/** Rayon hitbox joueur (murs, balles, domaines). < 12 px pour passer dans un couloir d’1 case (24 px). */
+export const PLAYER_HITBOX_RADIUS = 11;
+
 // ── Pouvoirs de héros ────────────────────────────────────────────────────────
 
-// Gojo A — Sphère Infinie (gel global)
+// Gojo A — Domaine (disque + barrière) : gel uniquement des ennemis dans le disque
 export const GOJO_FREEZE_DURATION_MS  = 4000;
+/** Rayon du domaine Gojo (mur + overlay display), aligné ordre de grandeur Yuta / Sukuna. */
+export const GOJO_DOMAIN_RADIUS         = 200;
 // Gojo B — Violet Creux (orbe one-shot)
 export const GOJO_VIOLET_DAMAGE       = 999;
 export const GOJO_VIOLET_RADIUS       = 40;
@@ -146,83 +151,15 @@ export const ITACHI_REVERSE_DURATION_MS = 3000;
 export const GOKU_LASER_DAMAGE          = 120;
 export const GOKU_LASER_WIDTH           = 32;
 
-// Killua A — Godspeed (invincible + traînée électrique)
-export const KILLUA_GODSPEED_DURATION_MS = 4000;
-export const KILLUA_TRAIL_RADIUS         = 25;
-export const KILLUA_TRAIL_DAMAGE         = 15;
-export const KILLUA_TRAIL_LIFETIME_MS    = 2000;
-// Killua B — Palm Électrique (AoE stun)
-export const KILLUA_PALM_RADIUS          = 180;
-export const KILLUA_PALM_DAMAGE          = 60;
-export const KILLUA_PALM_STUN_MS         = 1000;
-
-// Megumi A — Chimera Shadow Garden (zone ombres)
-export const MEGUMI_SHADOW_RADIUS        = 200;
-export const MEGUMI_SHADOW_DURATION_SEC  = 8;
-export const MEGUMI_SHADOW_DPS           = 25;
-// Megumi B — Divine Dog (projectile)
-export const MEGUMI_DOG_DAMAGE           = 50;
-export const MEGUMI_DOG_SPEED             = 550;
-export const MEGUMI_DOG_RADIUS            = 20;
-
-// Mahito A — Self-Embodiment of Perfection (zone)
-export const MAHITO_ZONE_RADIUS          = 190;
-export const MAHITO_ZONE_DURATION_SEC    = 9;
-export const MAHITO_ZONE_DPS             = 35;
-// Mahito B — Idle Transfiguration (projectile touch)
-export const MAHITO_TOUCH_DAMAGE         = 65;
-export const MAHITO_TOUCH_SPEED           = 500;
-export const MAHITO_TOUCH_RADIUS          = 24;
-
-// Jogo A — Coffin of the Iron Mountain (zone flammes)
-export const JOGO_ZONE_RADIUS            = 210;
-export const JOGO_ZONE_DURATION_SEC     = 8;
-export const JOGO_ZONE_DPS               = 38;
-// Jogo B — Meteor (projectile)
-export const JOGO_METEOR_DAMAGE          = 75;
-export const JOGO_METEOR_SPEED            = 480;
-export const JOGO_METEOR_RADIUS           = 32;
-
-// Hakari A — Idle Death Gamble (zone)
-export const HAKARI_ZONE_RADIUS          = 180;
-export const HAKARI_ZONE_DURATION_SEC   = 7;
-export const HAKARI_ZONE_DPS             = 20;
-// Hakari B — Jackpot (invincibilité)
-export const HAKARI_JACKPOT_DURATION_MS  = 3500;
-
-// Higuruma A — Deadly Sentencing (zone confiscation = silence)
-export const HIGURUMA_ZONE_RADIUS        = 200;
-export const HIGURUMA_ZONE_DURATION_SEC = 8;
-export const HIGURUMA_SILENCE_DURATION_MS = 6000;
-// Higuruma B — Judgeman Execution (AoE dégâts)
-export const HIGURUMA_EXEC_RADIUS        = 160;
-export const HIGURUMA_EXEC_DAMAGE       = 85;
-
-// Yuta A — Domain Expansion (zone)
+// Yuta A — extension de domaine (zone DPS)
 export const YUTA_ZONE_RADIUS            = 190;
 export const YUTA_ZONE_DURATION_SEC     = 8;
 export const YUTA_ZONE_DPS               = 30;
-// Yuta B — Rika (projectile)
-export const YUTA_RIKA_DAMAGE            = 80;
-export const YUTA_RIKA_SPEED             = 600;
-export const YUTA_RIKA_RADIUS            = 30;
-
-// Tanjiro A — Sun Breathing (laser)
-export const TANJIRO_SUN_DAMAGE          = 100;
-export const TANJIRO_SUN_WIDTH           = 28;
-// Tanjiro B — Water Breathing (projectile)
-export const TANJIRO_WATER_DAMAGE        = 55;
-export const TANJIRO_WATER_SPEED         = 520;
-export const TANJIRO_WATER_RADIUS        = 22;
-
-// Zoro A — Three Thousand Worlds (dash + dégâts)
-export const ZORO_DASH_DIST              = 220;
-export const ZORO_DASH_DAMAGE            = 45;
-export const ZORO_DASH_RADIUS            = 80;
-// Zoro B — Oni Giri (projectile)
-export const ZORO_ONI_DAMAGE             = 70;
-export const ZORO_ONI_SPEED               = 620;
-export const ZORO_ONI_RADIUS             = 26;
+// Yuta B — Rika (familier : court vers l’ennemi le plus proche, explose au contact)
+export const YUTA_FAMILIAR_SPEED         = 220;
+export const YUTA_FAMILIAR_LIFETIME_SEC  = 12;
+export const YUTA_FAMILIAR_EXPLODE_RADIUS = 52;
+export const YUTA_FAMILIAR_EXPLODE_DAMAGE = 72;
 
 // Ichigo A — Getsuga Tensho (projectile)
 export const ICHIGO_GETSUGA_DAMAGE       = 90;
@@ -231,10 +168,3 @@ export const ICHIGO_GETSUGA_RADIUS       = 35;
 // Ichigo B — Bankai (burst vitesse)
 export const ICHIGO_BANKAI_DURATION_MS   = 3000;
 export const ICHIGO_BANKAI_SPEED_MULT    = 2.2;
-
-// Luffy A — Haki Royal (silence de tir)
-export const LUFFY_EMP_RADIUS            = 300;
-export const LUFFY_EMP_DURATION_MS       = 5000;
-// Luffy B — Gear 5 Géant (rayon élargi + knockback)
-export const LUFFY_GEAR5_DURATION_MS     = 6000;
-export const LUFFY_GEAR5_RADIUS_MULT     = 3;

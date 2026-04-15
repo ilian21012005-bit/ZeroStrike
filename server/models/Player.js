@@ -1,5 +1,5 @@
 import { getWeapon, DEFAULT_WEAPON_ID } from './Weapon.js';
-import { PLAYER_MAX_HEALTH } from '../config/constants.js';
+import { PLAYER_MAX_HEALTH, PLAYER_HITBOX_RADIUS } from '../config/constants.js';
 
 /**
  * Modèle domaine : Joueur
@@ -20,7 +20,7 @@ export class Player {
     this.vy = 0;
     this.baseSpeed = 200;
     this.speed = this.baseSpeed;
-    this.radius = 16;
+    this.radius = PLAYER_HITBOX_RADIUS;
     this.health = PLAYER_MAX_HEALTH;
     this.maxHealth = PLAYER_MAX_HEALTH;
     this.isDead = false;
@@ -65,7 +65,10 @@ export class Player {
 
     /** Luffy Gear 5 — rayon élargi */
     this.giantUntil  = 0;
-    this.baseRadius  = 16;
+    this.baseRadius  = PLAYER_HITBOX_RADIUS;
+
+    /** Domaines actifs : id domaine → 'in' | 'out' (figé à la création du domaine). */
+    this.domainSides = {};
   }
 
   get color() {

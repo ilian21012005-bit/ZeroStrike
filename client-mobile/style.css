@@ -424,6 +424,26 @@ body {
   /* Safe-area : appliquée sur body — évite double marge si on la répète ici */
 }
 
+/* Mode « intérieur de domaine » (Gojo / Yuta) : feedback visuel combat rapproché */
+#game-screen.domain-interior {
+  box-shadow: inset 0 0 min(42vw, 220px) rgba(0, 0, 0, 0.65);
+}
+#game-screen.domain-interior::before {
+  content: 'DOMAINE';
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  font-family: var(--font-title, 'Oswald', sans-serif);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.35em;
+  color: rgba(230, 230, 240, 0.72);
+  text-shadow: 0 0 12px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
 /* ═══════════════════════════════════════════════
    OVERLAY DÉCONNEXION / RECONNEXION
    ═══════════════════════════════════════════════ */

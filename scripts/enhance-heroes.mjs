@@ -6,11 +6,9 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const charsDir = join(__dirname, '../public/characters');
 
-const HEROES = ['gojo', 'sukuna', 'megumi', 'mahito', 'jogo', 'hakari', 'higuruma', 'yuta', 'tanjiro', 'zoro', 'ichigo', 'toji', 'jotaro', 'dio', 'naruto', 'itachi', 'goku', 'killua', 'luffy'];
+const HEROES = ['gojo', 'sukuna', 'yuta', 'ichigo', 'toji', 'jotaro', 'dio', 'naruto', 'itachi', 'goku'];
 
-const aliasMap = {
-  'killua': 'kilua' // fixing typo in existing file name
-};
+const aliasMap = {};
 
 const size = 64; // Using 64x64 canvas to allow space for auras and bobbing
 

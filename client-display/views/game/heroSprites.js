@@ -1,37 +1,21 @@
 /**
- * Affichage des sprites héros (stand / run / competence) — orientation profil + pieds au sol.
- * Les textures sont chargées dans BootScene : hero_<id>_<pose>.
+ * Affichage héros : une seule texture Kenney (BootScene `hero_player_base`), teinte par perso.
+ * Les poses stand/run/compétence ne changent plus de fichier (léger bob en course).
  */
 
-/** Hauteur d’affichage cible (px monde) — lisible sur projecteur */
-export const HERO_DISPLAY_MAX_HEIGHT = 58;
-
-/**
- * Redimensionne en conservant le ratio (sprites PNG de tailles variables).
- * @param {Phaser.GameObjects.Image} sprite
- */
-export function applyHeroDisplaySize(sprite) {
-  /* Réinitialiser l’échelle Kenney (marche : setScale > 1) sinon setDisplaySize + scale se composent mal. */
-  sprite.setScale(1);
-  const frame = sprite.frame;
-  const fh = frame.height || 1;
-  const fw = frame.width || 1;
-  const scale = HERO_DISPLAY_MAX_HEIGHT / fh;
-  sprite.setDisplaySize(Math.round(fw * scale), HERO_DISPLAY_MAX_HEIGHT);
-}
+const HERO_BASE_TEXTURE = 'hero_player_base';
 
 /**
  * @param {Phaser.Scene} scene
- * @param {string} heroId
- * @param {string} pose 'stand' | 'run' | 'competence'
+ * @param {string} _heroId
+ * @param {string} _pose 'stand' | 'run' | 'competence'
  * @returns {string} clé texture
  */
-export function heroTextureKey(scene, heroId, pose) {
-  const key = `hero_${heroId}_${pose}`;
-  if (!scene.textures.exists(key)) {
-    throw new Error(`[heroSprites] Texture héros manquante : ${key}`);
+export function heroTextureKey(scene, _heroId, _pose) {
+  if (!scene.textures.exists(HERO_BASE_TEXTURE)) {
+    throw new Error(`[heroSprites] Texture base héros manquante : ${HERO_BASE_TEXTURE}`);
   }
-  return key;
+  return HERO_BASE_TEXTURE;
 }
 
 /**
@@ -57,7 +41,9 @@ export function updateHeroSpriteFrame(scene, entry, aimBase, moving, nowMs) {
   const key = heroTextureKey(scene, heroId, pose);
 
   if (sprite.texture.key !== key) sprite.setTexture(key);
-  applyHeroDisplaySize(sprite);
+  sprite.setScale(1);
+  sprite.setOrigin(0.5, 0.5);
+  sprite.setDisplaySize(52, 52);
 
   /* Léger roulis en course (après setDisplaySize pour ne pas combattre l’échelle) */
   if (moving && pose !== 'competence') {

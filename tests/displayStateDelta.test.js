@@ -17,7 +17,8 @@ const base = () => ({
   inOvertime: false,
   teamLossStreak: { ATT: 0, DEF: 0 },
   narutoClones: [],
-  killuaTrails: [],
+  yutaFamiliars: [],
+  activeDomains: [],
   settings: { mode: 'SND' }
 });
 

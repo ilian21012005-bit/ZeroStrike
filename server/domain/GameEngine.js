@@ -16,7 +16,7 @@ import {
   BOMB_TIMER, DEFUSE_RADIUS, BOMB_PLANT_DURATION_MS, BOMB_DEFUSE_DURATION_MS,
   POWERUP_SPAWN_INTERVAL_SEC, POWERUP_MAX_SIMULTANEOUS, POWERUP_MAP_LIFE_SEC, POWERUP_EFFECT_DURATION_SEC,
   MONEY_WIN, MONEY_LOSS, MONEY_KILL, ROUNDS_TO_WIN,
-  PLAYER_MAX_HEALTH, TOJI_SPEED_MULT, TOJI_BURST_SPEED_MULT, ICHIGO_BANKAI_SPEED_MULT,
+  PLAYER_MAX_HEALTH, PLAYER_HITBOX_RADIUS, TOJI_SPEED_MULT, TOJI_BURST_SPEED_MULT, ICHIGO_BANKAI_SPEED_MULT,
   DM_KILL_LIMIT_DEFAULT,
   MAP_LOBBY_VOTE_DISPLAY_SEC,
   LOBBY_PRESTART_COUNTDOWN_SEC,
@@ -276,7 +276,7 @@ export class GameEngine {
   _snapPlayerSpawnToClearWalls(player) {
     const walls = this.walls;
     if (!walls?.length) return;
-    const r = player.radius ?? 16;
+    const r = player.radius ?? PLAYER_HITBOX_RADIUS;
     const pos = nudgeSpawnClearOfWalls(
       player.x,
       player.y,
@@ -961,7 +961,26 @@ export class GameEngine {
       const dy = player.y - this.bomb.y;
       canDefuse = Math.sqrt(dx * dx + dy * dy) < DEFUSE_RADIUS;
     }
-    return { canPlant, canDefuse, needReload };
+    const { inDomain, domainInterior } = this._getDomainUiContextForPlayer(player);
+    return { canPlant, canDefuse, needReload, inDomain, domainInterior };
+  }
+
+  /**
+   * Contexte mobile : joueur physiquement dans un domaine barrière (Gojo/Yuta).
+   * @param {import('../models/Player.js').Player} player
+   * @returns {{ inDomain: boolean, domainInterior: { cx: number, cy: number, r: number } | null }}
+   */
+  _getDomainUiContextForPlayer(player) {
+    const now = this.now();
+    const pr = player.radius || PLAYER_HITBOX_RADIUS;
+    const list = this.heroService.activeDomains.filter((d) => d.expiresAt > now);
+    for (const d of list) {
+      const dist = Math.hypot(player.x - d.cx, player.y - d.cy);
+      if (dist <= d.r - pr + 1e-6) {
+        return { inDomain: true, domainInterior: { cx: d.cx, cy: d.cy, r: d.r } };
+      }
+    }
+    return { inDomain: false, domainInterior: null };
   }
  
   onShopBuy(socketId, data) {
@@ -1172,6 +1191,7 @@ export class GameEngine {
         player.shieldHealth = 0;
       }
       this.playerService.updatePosition(player, dt, this.walls);
+      this.heroService.clampPlayerDomainBarriers(player);
     }
  
     this.projectileService.tick(
@@ -1352,7 +1372,18 @@ export class GameEngine {
       inOvertime: this.settings.mode === 'SND' ? !!this.inOvertime : false,
       teamLossStreak: this.settings.mode === 'SND' ? { ...this.teamLossStreak } : { ATT: 0, DEF: 0 },
       narutoClones: hs.narutoClones.map(c => ({ id: c.id, x: c.x, y: c.y, ownerTeam: c.ownerTeam, health: c.health })),
-      killuaTrails: hs.killuaTrails.map(t => ({ id: t.id, x: t.x, y: t.y })),
+      yutaFamiliars: hs.yutaFamiliars.map((b) => ({ id: b.id, x: b.x, y: b.y, ownerTeam: b.ownerTeam, health: b.health })),
+      activeDomains: hs.activeDomains
+        .filter((d) => d.expiresAt > this.now())
+        .map((d) => ({
+          id: d.id,
+          ownerId: d.ownerId,
+          heroId: d.heroId,
+          cx: d.cx,
+          cy: d.cy,
+          r: d.r,
+          expiresAt: d.expiresAt
+        })),
       settings: {
         mode: this.settings.mode,
         gamePreset: this.settings.gamePreset ?? 'FUN',
@@ -1414,8 +1445,9 @@ export class GameEngine {
     player.giantUntil = 0;
     player.baseSpeed = 200;
     player.speed = 200;
-    player.radius = 16;
-    player.baseRadius = 16;
+    player.radius = PLAYER_HITBOX_RADIUS;
+    player.baseRadius = PLAYER_HITBOX_RADIUS;
+    player.domainSides = {};
     player.sprayAccumRad = 0;
     player.roundKills = 0;
     player.roundDeaths = 0;

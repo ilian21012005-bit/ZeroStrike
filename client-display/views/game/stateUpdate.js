@@ -6,7 +6,7 @@ import { charSlot } from './helpers.js';
 import { updateTopBarAvatars } from './hud.js';
 import { isReduceFx } from './reduceFx.js';
 import { UITheme } from '../../config/uiTheme.js';
-import { applyHeroDisplaySize } from './heroSprites.js';
+import { getHeroBodyTint } from '../../../shared/heroBodyTint.js';
 import { sanitizeHudText } from '../../utils/sanitizeDisplay.js';
 
 /** Pseudo au-dessus de la barre de vie (caractères max après sanitization) */
@@ -115,16 +115,14 @@ export function onStateUpdate(scene, state) {
 
       const slot = charSlot(p.id);
       const kenneyKey = isDef ? `char_def_${slot}` : `char_att_${slot}`;
-      const heroKey = p.heroId ? `hero_${p.heroId}` : null;
       let texKey;
       let usesKenney = false;
       let usesHero = false;
-      if (heroKey) {
-        const stand = `${heroKey}_stand`;
-        if (!scene.textures.exists(stand)) {
-          throw new Error(`[stateUpdate] Texture héros manquante : ${stand}`);
+      if (p.heroId) {
+        if (!scene.textures.exists('hero_player_base')) {
+          throw new Error('[stateUpdate] Texture héros manquante : hero_player_base');
         }
-        texKey = stand;
+        texKey = 'hero_player_base';
         usesHero = true;
       } else {
         if (!scene.textures.exists(kenneyKey)) {
@@ -136,20 +134,18 @@ export function onStateUpdate(scene, state) {
 
       const sprite = scene.add.image(p.x, p.y, texKey).setDepth(10);
 
-      if (usesKenney) {
+      if (usesKenney || usesHero) {
+        sprite.setOrigin(0.5, 0.5);
         sprite.setScale(1);
         sprite.setDisplaySize(52, 52);
-      } else if (usesHero) {
-        sprite.setOrigin(0.5, 0.88);
-        applyHeroDisplaySize(sprite);
       } else {
         sprite.setDisplaySize(52, 52);
       }
 
-      const shadowW = usesHero ? 42 : 34;
-      const shadowH = usesHero ? 22 : 18;
+      const shadowW = 34;
+      const shadowH = 18;
       const shadow = scene.add.ellipse(p.x + 3, p.y + 5, shadowW, shadowH, 0x000010, 0.45).setDepth(8);
-      const glowR = usesKenney ? 28 : usesHero ? 30 : 20;
+      const glowR = usesKenney || usesHero ? 28 : 20;
       const glow = scene.add.circle(p.x, p.y, glowR,
         isDef ? UITheme.spriteGlowDef : UITheme.spriteGlowAtt, 0.18).setDepth(9);
       const weaponLine = scene.add.graphics().setDepth(10);
@@ -199,7 +195,11 @@ export function onStateUpdate(scene, state) {
     }
 
     const onDef = p.team === 'DEF';
-    entry.sprite.setTint(onDef ? UITheme.spriteTintDef : UITheme.spriteTintAtt);
+    if (entry.heroId) {
+      entry.sprite.setTint(getHeroBodyTint(entry.heroId));
+    } else {
+      entry.sprite.setTint(onDef ? UITheme.spriteTintDef : UITheme.spriteTintAtt);
+    }
     entry.glow.setFillStyle(onDef ? UITheme.spriteGlowDef : UITheme.spriteGlowAtt, p.isDead ? 0.08 : 0.22);
     if (entry.nameLabel) {
       entry.nameLabel.setStyle({ color: onDef ? UITheme.playerNameDef : UITheme.playerNameAtt });
@@ -209,7 +209,7 @@ export function onStateUpdate(scene, state) {
     const h = Math.max(0, p.health ?? maxH);
     const ratio = maxH > 0 ? h / maxH : 0;
     entry.healthBar.clear();
-    entry.healthBar.setPosition(p.x, p.y - (entry.usesHero ? 36 : 28));
+    entry.healthBar.setPosition(p.x, p.y - 28);
     entry.healthBar.fillStyle(0x333333, 0.9);
     entry.healthBar.fillRect(-18, -3, 36, 5);
     entry.healthBar.fillStyle(ratio > 0.5 ? 0x00aa00 : ratio > 0.25 ? 0xcc8800 : 0xcc0000, 0.95);
@@ -217,7 +217,7 @@ export function onStateUpdate(scene, state) {
     if (p.isDead) entry.healthBar.setVisible(false);
     else entry.healthBar.setVisible(true);
 
-    const barLift = entry.usesHero ? 36 : 28;
+    const barLift = 28;
     const nameY = p.y - barLift - 5;
     if (entry.nameLabel) {
       const tag = sanitizeHudText(p.name, PLAYER_NAME_TAG_MAX) || 'Joueur';
@@ -284,14 +284,12 @@ export function onStateUpdate(scene, state) {
       entry.heroId = p.heroId || null;
       const slot = charSlot(p.id);
       const kenneyK = entry.isDef ? `char_def_${slot}` : `char_att_${slot}`;
-      const hKey = entry.heroId ? `hero_${entry.heroId}` : null;
       let newTex;
-      if (hKey) {
-        const stand = `${hKey}_stand`;
-        if (!scene.textures.exists(stand)) {
-          throw new Error(`[stateUpdate] Texture héros manquante : ${stand}`);
+      if (entry.heroId) {
+        if (!scene.textures.exists('hero_player_base')) {
+          throw new Error('[stateUpdate] Texture héros manquante : hero_player_base');
         }
-        newTex = stand;
+        newTex = 'hero_player_base';
         entry.usesHero = true;
         entry.usesKenney = false;
       } else {
@@ -310,14 +308,13 @@ export function onStateUpdate(scene, state) {
         entry.weaponLine.setAlpha(0);
       }
       if (entry.usesHero) {
-        entry.sprite.setOrigin(0.5, 0.88);
-        applyHeroDisplaySize(entry.sprite);
+        entry.sprite.setOrigin(0.5, 0.5);
+        entry.sprite.setScale(1);
+        entry.sprite.setDisplaySize(52, 52);
         entry.weaponLine.setAlpha(0);
       }
       if (entry.shadow) {
-        const sw = entry.usesHero ? 42 : 34;
-        const sh = entry.usesHero ? 22 : 18;
-        entry.shadow.setSize(sw, sh);
+        entry.shadow.setSize(34, 18);
       }
     }
     entry.sprite.setAlpha(p.isDead ? 0.25 : 1);
@@ -391,20 +388,41 @@ export function onStateUpdate(scene, state) {
     if (!clones.find(c => c.id === id)) { s.destroy(); scene.narutoClones.delete(id); }
   }
 
-  if (!scene.killuaTrails) scene.killuaTrails = new Map();
-  const trails = state.killuaTrails || [];
-  for (const t of trails) {
-    if (!scene.killuaTrails.has(t.id)) {
-      if (isReduceFx(scene)) continue;
-      const ts = scene.add.circle(t.x, t.y, 14, 0x81d4fa, 0.5).setDepth(3);
-      ts.setStrokeStyle(2, 0xffffff, 0.5);
-      scene.rootScale.add(ts);
-      scene.tweens.add({ targets: ts, alpha: 0, scale: 0.5, duration: 1800 });
-      scene.killuaTrails.set(t.id, ts);
+  if (!scene.yutaFamiliars) scene.yutaFamiliars = new Map();
+  const fams = state.yutaFamiliars || [];
+  for (const b of fams) {
+    if (!scene.yutaFamiliars.has(b.id)) {
+      const s = scene.add.circle(b.x, b.y, 16, 0xe1bee7, 0.92).setDepth(11);
+      s.setStrokeStyle(3, 0x9e9e9e, 1);
+      scene.rootScale.add(s);
+      scene.yutaFamiliars.set(b.id, s);
     }
+    const fs = scene.yutaFamiliars.get(b.id);
+    fs.setPosition(b.x, b.y);
   }
-  for (const [id, ts] of scene.killuaTrails) {
-    if (!trails.find(t => t.id === id)) { if (ts.active) ts.destroy(); scene.killuaTrails.delete(id); }
+  for (const [id, s] of scene.yutaFamiliars) {
+    if (!fams.find((b) => b.id === id)) { s.destroy(); scene.yutaFamiliars.delete(id); }
+  }
+
+  // Domaines Gojo/Yuta : disque noir masquant l’intérieur pour le public (sync état serveur).
+  const doms = Array.isArray(state.activeDomains) ? state.activeDomains : [];
+  if (!scene.domainBarrierDisks) scene.domainBarrierDisks = new Map();
+  for (const d of doms) {
+    let disk = scene.domainBarrierDisks.get(d.id);
+    if (!disk) {
+      disk = scene.add.circle(d.cx, d.cy, d.r, 0x030308, 0.9).setDepth(44);
+      scene.rootScale.add(disk);
+      scene.domainBarrierDisks.set(d.id, disk);
+    }
+    disk.setPosition(d.cx, d.cy);
+    disk.setRadius(d.r);
+    disk.setVisible(true);
+  }
+  for (const [id, disk] of scene.domainBarrierDisks) {
+    if (!doms.find((d) => d.id === id)) {
+      disk.destroy();
+      scene.domainBarrierDisks.delete(id);
+    }
   }
 
   if (state.bomb?.planted) {

@@ -4,8 +4,6 @@
  * Héros top-down personnalisés (plus de Y Bot / X Bot).
  */
 import { getLobbyBaseUrl } from '../services/SocketService.js';
-import { HERO_ASSET_IDS } from '../../shared/heroIds.js';
-
 /**
  * Clés `decor_*` / `MAP_DECOR_SUFFIXES` → noms de fichiers réels du pack Kenney (pas de préfixe decor_).
  */
@@ -44,13 +42,8 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('map_bg_dist2', '/maps/tiled/tilesets/dist2.png');
     this.load.image('map_bg_maven', '/maps/tiled/tilesets/maven.png');
     this.load.image('map_bg_chadigo', '/maps/tiled/tilesets/chadigo.png');
-    // ── Sprites héros (stand / run / competence) — ids alignés sur shared/heroIds.js ──
-    const HERO_POSES = ['stand', 'run', 'competence'];
-    for (const h of HERO_ASSET_IDS) {
-      for (const pose of HERO_POSES) {
-        this.load.image(`hero_${h}_${pose}`, CHAR_PATH + `hero_${h}_${pose}.png`);
-      }
-    }
+    // ── Héros : un seul sprite (silhouette défenseur type Kenney) + teinte par perso en jeu ──
+    this.load.image('hero_player_base', CHAR_PATH + 'char_def_0_stand.png');
 
     // ── Personnages top-down shooter (Kenney) ────────────────────────────────
     const ANIM_POSES = ['stand', 'gun', 'hold', 'machine', 'reload'];

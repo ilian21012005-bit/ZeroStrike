@@ -34,25 +34,12 @@ const GAME_SCENE_SOCKET_EVENTS = [
   'hero_tsukuyomi',
   'hero_laser',
   'hero_teleport',
-  'hero_godspeed',
-  'hero_palm',
-  'hero_emp',
-  'hero_gear5',
   'hero_dismantle',
   'hero_toji_burst',
   'hero_toji_weapon',
   'hero_roadroller',
   'hero_ability_display',
-  'hero_megumi_dog',
-  'hero_mahito_touch',
-  'hero_jogo_meteor',
-  'hero_hakari_jackpot',
-  'hero_higuruma_exec',
-  'hero_yuta_rika',
-  'hero_tanjiro_sun',
-  'hero_tanjiro_water',
-  'hero_zoro_dash',
-  'hero_zoro_oni',
+  'hero_yuta_familiar_spawn',
   'hero_ichigo_getsuga',
   'hero_ichigo_bankai'
 ];
@@ -104,25 +91,12 @@ export function registerGameSceneSockets(scene) {
   s.on('hero_tsukuyomi', (data) => HeroEffects.onHeroTsukuyomi(scene, data));
   s.on('hero_laser', (data) => HeroEffects.onHeroLaser(scene, data));
   s.on('hero_teleport', (data) => HeroEffects.onHeroTeleport(scene, data));
-  s.on('hero_godspeed', (data) => HeroEffects.onHeroGodspeed(scene, data));
-  s.on('hero_palm', (data) => HeroEffects.onHeroPalm(scene, data));
-  s.on('hero_emp', (data) => HeroEffects.onHeroEmp(scene, data));
-  s.on('hero_gear5', (data) => HeroEffects.onHeroGear5(scene, data));
   s.on('hero_dismantle', (data) => HeroEffects.onHeroDismantle(scene, data));
   s.on('hero_toji_burst', (data) => HeroEffects.onHeroTojiBurst(scene, data));
   s.on('hero_toji_weapon', (data) => HeroEffects.onHeroTojiWeapon(scene, data));
   s.on('hero_roadroller', (data) => HeroEffects.onHeroRoadroller(scene, data));
   s.on('hero_ability_display', (data) => HeroEffects.onHeroAbilityDisplay(scene, data));
-  s.on('hero_megumi_dog', (data) => HeroEffects.onHeroMegumiDog(scene, data));
-  s.on('hero_mahito_touch', (data) => HeroEffects.onHeroMahitoTouch(scene, data));
-  s.on('hero_jogo_meteor', (data) => HeroEffects.onHeroJogoMeteor(scene, data));
-  s.on('hero_hakari_jackpot', (data) => HeroEffects.onHeroHakariJackpot(scene, data));
-  s.on('hero_higuruma_exec', (data) => HeroEffects.onHeroHigurumaExec(scene, data));
-  s.on('hero_yuta_rika', (data) => HeroEffects.onHeroYutaRika(scene, data));
-  s.on('hero_tanjiro_sun', (data) => HeroEffects.onHeroTanjiroSun(scene, data));
-  s.on('hero_tanjiro_water', (data) => HeroEffects.onHeroTanjiroWater(scene, data));
-  s.on('hero_zoro_dash', (data) => HeroEffects.onHeroZoroDash(scene, data));
-  s.on('hero_zoro_oni', (data) => HeroEffects.onHeroZoroOni(scene, data));
+  s.on('hero_yuta_familiar_spawn', (data) => HeroEffects.onHeroYutaFamiliarSpawn(scene, data));
   s.on('hero_ichigo_getsuga', (data) => HeroEffects.onHeroIchigoGetsuga(scene, data));
   s.on('hero_ichigo_bankai', (data) => HeroEffects.onHeroIchigoBankai(scene, data));
 }

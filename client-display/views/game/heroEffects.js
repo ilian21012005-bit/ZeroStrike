@@ -87,7 +87,7 @@ export function onHeroFreeze(scene, { durationMs }) {
 
 export function onHeroZone(scene, { type, x, y, radius, durationMs }) {
   const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const colors = { itachi_flame: 0xff2200, sukuna: 0xff1744, megumi_shadow: 0x5c6bc0, mahito_zone: 0x8d6e63, jogo_zone: 0xff9800, hakari_zone: 0xfdd835, higuruma_zone: 0x795548, yuta_zone: 0x9e9e9e };
+  const colors = { itachi_flame: 0xff2200, sukuna: 0xff1744, yuta_zone: 0x9e9e9e };
   const color = colors[type] ?? 0xff1744;
   const circle = add(scene.add.circle(x, y, radius, color, 0.18).setDepth(1));
   circle.setStrokeStyle(4, color, 0.9);
@@ -205,30 +205,6 @@ export function onHeroTeleport(scene, { x, y, ownerTeam }) {
   scene.tweens.add({ targets: ring, alpha: 0, scaleX: 4, scaleY: 4, duration: 350, onComplete: () => ring.destroy() });
 }
 
-export function onHeroGodspeed(scene, { durationMs }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const overlay = add(scene.add.rectangle(960, 540, 1920, 1080, 0x81d4fa, 0.0).setDepth(18));
-  scene.tweens.add({ targets: overlay, alpha: 0.08, duration: 200, yoyo: true, repeat: (durationMs / 400) - 1 });
-  scene.time.delayedCall(durationMs, () => { if (overlay.active) overlay.destroy(); });
-}
-
-export function onHeroPalm(scene, { x, y, radius }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const ring = add(scene.add.circle(x, y, radius, 0x81d4fa, 0.3).setDepth(20));
-  ring.setStrokeStyle(4, 0xffffff, 1);
-  scene.tweens.add({ targets: ring, alpha: 0, scale: 1.4, duration: 450, onComplete: () => ring.destroy() });
-  shake(scene, 150, 0.01);
-}
-
-export function onHeroEmp(scene, { x, y, radius, durationMs }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const ring = add(scene.add.circle(x, y, 10, 0xffab91, 0.8).setDepth(20));
-  ring.setStrokeStyle(6, 0xff5722, 1);
-  scene.tweens.add({ targets: ring, scaleX: radius / 10, scaleY: radius / 10, alpha: 0, duration: 600, onComplete: () => ring.destroy() });
-  const txt = add(scene.add.text(x, y - 60, '🔇 SILENCE', { fontSize: '22px', color: '#ff5722', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(21));
-  scene.time.delayedCall(2000, () => { scene.tweens.add({ targets: txt, alpha: 0, duration: 400, onComplete: () => txt.destroy() }); });
-}
-
 export function onHeroDismantle(scene, { x, y, angle }) {
   const add = (obj) => { scene.rootScale.add(obj); return obj; };
   const spread = 0.6;
@@ -265,106 +241,12 @@ export function onHeroTojiWeapon(scene, { x, y, angle }) {
   shake(scene, 80, 0.006);
 }
 
-export function onHeroMegumiDog(scene, { x, y, angle }) {
+/** Invocation du familier Rika (poursuite côté serveur ; affichage = state yutaFamiliars). */
+export function onHeroYutaFamiliarSpawn(scene, { x, y }) {
   const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const orb = add(scene.add.circle(x, y, 20, 0x5c6bc0, 0.8).setDepth(15));
-  orb.setStrokeStyle(4, 0x7986cb, 1);
-  scene.tweens.add({
-    targets: orb,
-    x: x + Math.cos(angle) * 600, y: y + Math.sin(angle) * 600,
-    duration: 1100, ease: 'Linear', onComplete: () => orb.destroy()
-  });
-}
-
-export function onHeroMahitoTouch(scene, { x, y, angle }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const orb = add(scene.add.circle(x, y, 24, 0x8d6e63, 0.7).setDepth(15));
-  orb.setStrokeStyle(4, 0xa1887f, 1);
-  scene.tweens.add({
-    targets: orb,
-    x: x + Math.cos(angle) * 500, y: y + Math.sin(angle) * 500,
-    duration: 1000, ease: 'Linear', onComplete: () => orb.destroy()
-  });
-}
-
-export function onHeroJogoMeteor(scene, { x, y, angle }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const orb = add(scene.add.circle(x, y, 32, 0xff9800, 0.9).setDepth(15));
-  orb.setStrokeStyle(5, 0xff5722, 1);
-  scene.tweens.add({
-    targets: orb,
-    x: x + Math.cos(angle) * 700, y: y + Math.sin(angle) * 700,
-    duration: 1450, ease: 'Linear', onComplete: () => orb.destroy()
-  });
-  shake(scene, 100, 0.008);
-}
-
-export function onHeroHakariJackpot(scene, { durationMs }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const overlay = add(scene.add.rectangle(960, 540, 1920, 1080, 0xfdd835, 0.0).setDepth(18));
-  scene.tweens.add({ targets: overlay, alpha: 0.06, duration: 200, yoyo: true, repeat: (durationMs / 400) - 1 });
-  scene.time.delayedCall(durationMs, () => { if (overlay.active) overlay.destroy(); });
-}
-
-export function onHeroHigurumaExec(scene, { x, y, radius }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const ring = add(scene.add.circle(x, y, radius, 0x795548, 0.35).setDepth(20));
-  ring.setStrokeStyle(6, 0x5d4037, 1);
-  scene.tweens.add({ targets: ring, alpha: 0, scale: 1.3, duration: 500, onComplete: () => ring.destroy() });
-  shake(scene, 200, 0.015);
-}
-
-export function onHeroYutaRika(scene, { x, y, angle }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const orb = add(scene.add.circle(x, y, 30, 0x9e9e9e, 0.8).setDepth(15));
-  orb.setStrokeStyle(4, 0x757575, 1);
-  scene.tweens.add({
-    targets: orb,
-    x: x + Math.cos(angle) * 700, y: y + Math.sin(angle) * 700,
-    duration: 1170, ease: 'Linear', onComplete: () => orb.destroy()
-  });
-}
-
-export function onHeroTanjiroSun(scene, { x, y, angle, width }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const len = 1920;
-  const endX = x + Math.cos(angle) * len;
-  const endY = y + Math.sin(angle) * len;
-  const g = add(scene.add.graphics().setDepth(25));
-  g.lineStyle(width * 3, 0xff6f00, 0.8);
-  g.beginPath(); g.moveTo(x, y); g.lineTo(endX, endY); g.strokePath();
-  g.lineStyle(width, 0xffcc80, 1);
-  g.beginPath(); g.moveTo(x, y); g.lineTo(endX, endY); g.strokePath();
-  scene.tweens.add({ targets: g, alpha: 0, duration: 500, onComplete: () => g.destroy() });
-  shake(scene, 250, 0.015);
-}
-
-export function onHeroTanjiroWater(scene, { x, y, angle }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const orb = add(scene.add.circle(x, y, 22, 0x4fc3f7, 0.7).setDepth(15));
-  orb.setStrokeStyle(4, 0x29b6f6, 1);
-  scene.tweens.add({
-    targets: orb,
-    x: x + Math.cos(angle) * 520, y: y + Math.sin(angle) * 520,
-    duration: 1000, ease: 'Linear', onComplete: () => orb.destroy()
-  });
-}
-
-export function onHeroZoroDash(scene, { x, y, ownerTeam }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const flash = add(scene.add.circle(x, y, 70, ownerTeam === 'DEF' ? 0x00ffff : 0xff4500, 0.6).setDepth(20));
-  scene.tweens.add({ targets: flash, alpha: 0, scale: 3, duration: 350, onComplete: () => flash.destroy() });
-  shake(scene, 100, 0.006);
-}
-
-export function onHeroZoroOni(scene, { x, y, angle }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const g = add(scene.add.graphics().setDepth(22));
-  g.lineStyle(10, 0x4caf50, 0.9);
-  g.beginPath(); g.moveTo(x, y);
-  g.lineTo(x + Math.cos(angle) * 250, y + Math.sin(angle) * 250);
-  g.strokePath();
-  scene.tweens.add({ targets: g, alpha: 0, duration: 280, onComplete: () => g.destroy() });
+  const puff = add(scene.add.circle(x, y, 22, 0xe1bee7, 0.75).setDepth(16));
+  puff.setStrokeStyle(3, 0x9e9e9e, 1);
+  scene.tweens.add({ targets: puff, alpha: 0, scale: 2.2, duration: 380, onComplete: () => puff.destroy() });
 }
 
 export function onHeroIchigoGetsuga(scene, { x, y, angle }) {
@@ -394,11 +276,3 @@ export function onHeroRoadroller(scene, { x, y, radius }) {
   shake(scene, 250, 0.02);
 }
 
-export function onHeroGear5(scene, { durationMs }) {
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
-  const txt = add(scene.add.text(960, 200, '⚙️ GEAR 5!', {
-    fontSize: '48px', color: '#ffffff', stroke: '#ff6600', strokeThickness: 6, fontFamily: 'monospace'
-  }).setOrigin(0.5).setDepth(25));
-  scene.tweens.add({ targets: txt, alpha: { from: 1, to: 0 }, y: txt.y - 60, duration: durationMs, ease: 'Linear', onComplete: () => txt.destroy() });
-  shake(scene, 200, 0.01);
-}

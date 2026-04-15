@@ -101,6 +101,14 @@ export class GameApp {
         }))
         : [],
     });
+    // Contexte mobile (plant/defuse/reload + domaine) : rafraîchi à 30 Hz en phase d’action pour réinitialiser inDomain à la fin du domaine.
+    if (fullState.roundState === 'ACTION_PHASE') {
+      for (const p of this.engine.playerService.getAll()) {
+        if (p.isDead) continue;
+        const ctx = this.engine.getPlayerContext(p);
+        this.socketPort.emitSocket('mobile', p.id, 'context_update', ctx);
+      }
+    }
     if (fullState.roundState === 'LOBBY') {
       const lobbyPayload = {
         roundState: fullState.roundState,

@@ -16,16 +16,7 @@ const heroesData = {
           acc: () => `<rect x="19" y="14" width="22" height="6" fill="#111" rx="2" style="transform: rotate(15deg);" />` },
   sukuna: { skin: '#ffd1b3', hair: '#ff8080', p: '#f5f5f5', s: '#4d4d4d', a: '#ff3333',
             acc: () => `<line x1="22" y1="18" x2="33" y2="18" stroke="#1a1a1a" stroke-width="1.5" />` },
-  megumi: { skin: '#ffdfc4', hair: '#1a1a2e', p: '#1b1b2f', s: '#162447', a: '#808080' },
-  mahito: { skin: '#b3d9ff', hair: '#66b3ff', p: '#2d2d2d', s: '#404040', a: '#e6ccff' },
-  jogo: { skin: '#cc3300', hair: '#ff5c33', p: '#8c8c8c', s: '#595959', a: '#ff9900',
-          acc: () => `<circle cx="28" cy="12" r="4" fill="#1a1a1a"/>` },
-  hakari: { skin: '#ffd699', hair: '#ffe6b3', p: '#33334d', s: '#26263a', a: '#ffcc00' },
-  higuruma: { skin: '#ffdfc4', hair: '#404040', p: '#262626', s: '#1a1a1a', a: '#993333' },
   yuta: { skin: '#ffdfc4', hair: '#1a1a1a', p: '#f2f2f2', s: '#404040', a: '#ccccff' },
-  tanjiro: { skin: '#ffdfc4', hair: '#800000', p: '#33cc33', s: '#1a1a1a', a: '#3399ff',
-             acc: () => `<rect x="15" y="22" width="6" height="6" fill="#1a1a1a" /><rect x="21" y="28" width="6" height="6" fill="#1a1a1a" />` },
-  zoro: { skin: '#cda886', hair: '#00b33c', p: '#1a6600', s: '#004d00', a: '#99ff99' },
   ichigo: { skin: '#ffdfc4', hair: '#ff9900', p: '#1a1a1a', s: '#333333', a: '#ff4d4d' },
   toji: { skin: '#e6b89c', hair: '#1a1a1a', p: '#333333', s: '#8c8c8c', a: '#404040' },
   jotaro: { skin: '#ffd699', hair: '#1a1a1a', p: '#000033', s: '#00004d', a: '#cc00ff',
@@ -37,10 +28,7 @@ const heroesData = {
   itachi: { skin: '#ffccb3', hair: '#1a1a1a', p: '#1a1a1a', s: '#404040', a: '#ff3333',
             acc: () => `<path d="M 17 25 Q 24 35 33 25" fill="none" stroke="#cc0000" stroke-width="2" />` },
   goku: { skin: '#ffcc80', hair: '#1a1a1a', p: '#ff8c1a', s: '#0059b3', a: '#ffff33',
-          acc: () => `<path d="M 23 8 L 27 2 L 32 8" fill="#1a1a1a" />` },
-  killua: { skin: '#fff0e6', hair: '#e6e6e6', p: '#f2f2f2', s: '#cce6ff', a: '#3399ff' },
-  luffy: { skin: '#cda886', hair: '#1a1a1a', p: '#cc0000', s: '#0066cc', a: '#ffcccc',
-           acc: () => `<circle cx="27" cy="14" r="8" fill="#ffcc4d" stroke="#e62e00" stroke-width="2" />` }
+          acc: () => `<path d="M 23 8 L 27 2 L 32 8" fill="#1a1a1a" />` }
 };
 
 // Fonction utilitaire pour générer le SVG de base
