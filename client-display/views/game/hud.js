@@ -2,9 +2,7 @@
  * HUD : scores, timer, kill feed, commentaires, fin de match.
  * Lisibilité « grand écran » : Teko, contours épais, panneau derrière le feed.
  */
-import { getServerUrl } from '../../services/SocketService.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
-import { shake } from './reduceFx.js';
 import { sanitizeHudText } from '../../utils/sanitizeDisplay.js';
 import { UITheme } from '../../config/uiTheme.js';
 
@@ -279,8 +277,6 @@ export function onKillFeed(scene, killer, victim, weapon) {
   });
   if (scene.killFeed.length > 5) scene.killFeed.pop();
   refreshKillFeed(scene);
-  shake(scene, 80, 0.006);
-  fetchKillFeedGif(scene, weapon);
 }
 
 export function onPlayerComment(scene, name, text) {
@@ -313,35 +309,6 @@ export function refreshCommentFeed(scene) {
     t.setText(entry ? `${entry.name}: ${entry.text}` : '');
     t.setY(-HUD.commentBlockTop - i * HUD.commentLineHeight);
   });
-}
-
-export function fetchKillFeedGif(scene, weapon) {
-  const q = (weapon || 'headshot').replace(/[^a-zA-Z0-9]/g, ' ').trim().slice(0, 20) || 'headshot';
-  fetch(`${getServerUrl()}/api/giphy/${encodeURIComponent(q)}`)
-    .then((r) => r.json())
-    .then((data) => {
-      if (!data?.url || !scene.scene) return;
-      if (scene._killFeedGifDom) {
-        scene._killFeedGifDom.destroy();
-        scene._killFeedGifDom = null;
-      }
-      const img = document.createElement('img');
-      img.src = data.url;
-      img.style.width = '80px';
-      img.style.height = '80px';
-      img.style.objectFit = 'cover';
-      img.style.borderRadius = '4px';
-      img.style.border = '2px solid rgba(255,79,0,0.55)';
-      const el = scene.add.dom(GAME_WIDTH - 100, GAME_HEIGHT - 120, img).setDepth(95);
-      scene._killFeedGifDom = el;
-      scene.time.delayedCall(3500, () => {
-        if (scene._killFeedGifDom === el) {
-          el.destroy();
-          scene._killFeedGifDom = null;
-        }
-      });
-    })
-    .catch(() => {});
 }
 
 export function refreshKillFeed(scene) {

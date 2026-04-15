@@ -163,41 +163,84 @@ export function onSoundEvent(scene, payload) {
 }
 
 /**
- * Chiffres flottants + léger impact caméra quand des dégâts touchent un joueur (lisibilité LAN).
+ * Éclaboussure sang (particules rouges) au point de mort — pas de GIF, pas de requête réseau.
+ */
+function spawnBloodBurst(scene, x, y) {
+  const add = (obj) => {
+    scene.rootScale.add(obj);
+    return obj;
+  };
+  const q = particleQty(scene, 26);
+  if (q <= 0) return;
+  const blood = add(
+    scene.add.particles(x, y, 'projectile', {
+      speed: { min: 60, max: 220 },
+      scale: { start: 0.55, end: 0 },
+      lifespan: 340,
+      quantity: q,
+      angle: { min: 0, max: 360 },
+      tint: 0x9a0a12,
+      blendMode: Phaser.BlendModes.NORMAL
+    })
+  );
+  blood.setDepth(24);
+  scene.time.delayedCall(400, () => blood.destroy());
+}
+
+/**
+ * Dégâts non fatals : chiffres flottants + léger shake. Mort : **son + sang uniquement** (pas de chiffres / shake).
  */
 export function onDamageIndicator(scene, data) {
   if (!data) return;
   const { x, y, hp = 0, shield = 0, isKill = false } = data;
-  const add = (obj) => { scene.rootScale.add(obj); return obj; };
+  const add = (obj) => {
+    scene.rootScale.add(obj);
+    return obj;
+  };
   const red = isReduceFx(scene);
-  AudioManager.playHitFeedback(!!isKill);
+
+  if (isKill) {
+    AudioManager.playHitFeedback(true);
+    if (!red) spawnBloodBurst(scene, x, y);
+    return;
+  }
+
+  AudioManager.playHitFeedback(false);
 
   const parts = [];
   if (hp > 0) {
-    const t = add(scene.add.text(x, y - 36, `−${hp}`, {
-      fontSize: isKill ? '28px' : '19px',
-      fontFamily: 'monospace',
-      color: isKill ? '#ff3322' : '#ffaa55',
-      stroke: '#000000',
-      strokeThickness: 5
-    }).setOrigin(0.5, 0.5).setDepth(26));
+    const t = add(
+      scene.add
+        .text(x, y - 36, `−${hp}`, {
+          fontSize: '19px',
+          fontFamily: 'monospace',
+          color: '#ffaa55',
+          stroke: '#000000',
+          strokeThickness: 5
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(26)
+    );
     parts.push(t);
   }
   if (shield > 0) {
-    const t = add(scene.add.text(x, y - (hp > 0 ? 58 : 36), `−${shield} 🛡`, {
-      fontSize: '17px',
-      fontFamily: 'monospace',
-      color: '#66ddff',
-      stroke: '#000000',
-      strokeThickness: 4
-    }).setOrigin(0.5, 0.5).setDepth(25));
+    const t = add(
+      scene.add
+        .text(x, y - (hp > 0 ? 58 : 36), `−${shield} 🛡`, {
+          fontSize: '17px',
+          fontFamily: 'monospace',
+          color: '#66ddff',
+          stroke: '#000000',
+          strokeThickness: 4
+        })
+        .setOrigin(0.5, 0.5)
+        .setDepth(25)
+    );
     parts.push(t);
   }
   if (!parts.length) return;
 
-  if (!red) {
-    shake(scene, isKill ? 130 : 72, isKill ? 0.014 : 0.007);
-  }
+  if (!red) shake(scene, 72, 0.007);
   parts.forEach((text, i) => {
     scene.tweens.add({
       targets: text,

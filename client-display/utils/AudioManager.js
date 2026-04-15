@@ -151,8 +151,9 @@ export function playPowerup() {
 
 /** Impact sur joueur — feedback léger (game feel, ne pas surcharger avec les tirs) */
 export function playHitFeedback(isKill = false) {
-  playTone(isKill ? 220 : 440, 0.035, 'triangle', isKill ? 0.1 : 0.05);
+  /* Kill : deux tons un peu plus discrets pour ne pas dominer le mix sur grand écran */
+  playTone(isKill ? 220 : 440, 0.035, 'triangle', isKill ? 0.075 : 0.05);
   if (isKill) {
-    setTimeout(() => playTone(110, 0.08, 'sawtooth', 0.06), 40);
+    setTimeout(() => playTone(110, 0.07, 'sawtooth', 0.045), 40);
   }
 }
