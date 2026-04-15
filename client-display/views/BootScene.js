@@ -79,6 +79,13 @@ export default class BootScene extends Phaser.Scene {
       this.load.image(`explosion_frame_${i}`, `/objects/explosion${i}.png`);
     }
 
+    // ── SFX : multi-kill (fichiers sous /public/sfx/multikill) ────────────────
+    this.load.audio('mk_double',    '/sfx/multikill/league-of-legends-double-kill-2.mp3');
+    this.load.audio('mk_triple',    '/sfx/multikill/league-of-legends-trible-kill-2.mp3');
+    this.load.audio('mk_quadra',    '/sfx/multikill/league-of-legends-quadra-kill-1.mp3');
+    this.load.audio('mk_penta',     '/sfx/multikill/league-of-legends-penta-kill-1.mp3');
+    this.load.audio('mk_legendary', '/sfx/multikill/league-of-legends-legendary-kill-2.mp3');
+
     // ── Objets map (barils/caisses) ───────────────────────────────────────────
     this.load.image('obj_barrel_red',   '/objects/barrel_red.png');
     this.load.image('obj_barrel_black', '/objects/barrel_black.png');

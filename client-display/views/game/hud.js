@@ -4,7 +4,7 @@
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { sanitizeHudText } from '../../utils/sanitizeDisplay.js';
-import { UITheme } from '../../config/uiTheme.js';
+import { UITheme, Palette } from '../../config/uiTheme.js';
 
 const FONT_UI = 'Teko';
 /** HUD minimaliste : équipes froid / chaud soft */
@@ -68,7 +68,7 @@ export function createHUD(scene) {
   scene.topBar.add(topBg);
 
   // Timer au centre
-  scene.timerText = scene.add.text(0, -16, '0:00', {
+  scene.timerText = scene.add.text(0, -12, '0:00', {
     fontSize: '44px',
     fontFamily: FONT_UI,
     fontStyle: '600',
@@ -77,6 +77,18 @@ export function createHUD(scene) {
     strokeThickness: 10
   }).setOrigin(0.5, 0.5).setShadow(0, 4, '#000000', 14, true, false);
   scene.topBar.add(scene.timerText);
+
+  /** Visible uniquement en BUY_PHASE : indique que le chrono central = temps d’achat */
+  scene.timerPhaseCaption = scene.add.text(0, -40, 'ACHAT', {
+    fontSize: '15px',
+    fontFamily: FONT_UI,
+    fontStyle: '600',
+    color: Palette.terracotta,
+    stroke: '#000000',
+    strokeThickness: 5,
+    letterSpacing: '0.12em'
+  }).setOrigin(0.5, 0.5).setAlpha(0.92).setVisible(false);
+  scene.topBar.add(scene.timerPhaseCaption);
 
   // Scores sous le timer (ATT à gauche, DEF à droite)
   scene.scoreAtt = scene.add.text(-34, 20, '0', {

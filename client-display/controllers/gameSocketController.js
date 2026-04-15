@@ -47,6 +47,38 @@ const GAME_SCENE_SOCKET_EVENTS = [
 export function registerGameSceneSockets(scene) {
   const s = scene.socket;
   for (const ev of GAME_SCENE_SOCKET_EVENTS) s.off(ev);
+  // Multi-kill : les kills doivent s'enchaîner vite (sinon pas d'annonce).
+  // Ajustable : plus petit = plus strict.
+  const MULTIKILL_WINDOW_MS = 1400;
+  const playMultiKillSfx = (killer) => {
+    if (!killer) return;
+    const now = scene?.game?.loop?.time ?? Date.now();
+    if (!scene._multiKill) {
+      scene._multiKill = { killer: null, count: 0, lastAt: 0 };
+    }
+    const mk = scene._multiKill;
+    const same = mk.killer === killer && (now - (mk.lastAt || 0)) <= MULTIKILL_WINDOW_MS;
+    mk.killer = killer;
+    mk.count = same ? (mk.count + 1) : 1;
+    mk.lastAt = now;
+
+    // 2=double, 3=triple, 4=quadra, 5=penta, 6+=legendary
+    const n = mk.count;
+    let key = null;
+    if (n === 2) key = 'mk_double';
+    else if (n === 3) key = 'mk_triple';
+    else if (n === 4) key = 'mk_quadra';
+    else if (n === 5) key = 'mk_penta';
+    else if (n >= 6) key = 'mk_legendary';
+    if (!key) return;
+    if (!scene.sound || !scene.cache?.audio?.exists?.(key)) return;
+    try {
+      scene.sound.play(key, { volume: 0.75 });
+    } catch (e) {
+      // Audio désactivé / autoplay policy : ignorer silencieusement.
+    }
+  };
+
   s.on('map_data', (data) => {
     if (!data?.mapId || !data.walls?.length) {
       console.error('[GameScene] map_data rejeté : mapId et walls requis', data);
@@ -68,7 +100,10 @@ export function registerGameSceneSockets(scene) {
   });
   s.on('sound_event', (payload) => Effects.onSoundEvent(scene, payload));
   s.on('damage_indicator', (data) => Effects.onDamageIndicator(scene, data));
-  s.on('kill_feed', ({ killer, victim, weapon }) => Hud.onKillFeed(scene, killer, victim, weapon));
+  s.on('kill_feed', ({ killer, victim, weapon }) => {
+    playMultiKillSfx(killer);
+    Hud.onKillFeed(scene, killer, victim, weapon);
+  });
   s.on('player_comment', ({ name, text }) => Hud.onPlayerComment(scene, name, text));
   s.on('match_end', (data) => Hud.onMatchEnd(scene, data));
   s.on('overtime_start', () => Hud.onOvertimeStart(scene));

@@ -3,9 +3,9 @@
  */
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config/constants.js';
 import { charSlot } from './helpers.js';
-import { updateTopBarAvatars } from './hud.js';
+import { refreshKillFeed, updateTopBarAvatars } from './hud.js';
 import { isReduceFx } from './reduceFx.js';
-import { UITheme } from '../../config/uiTheme.js';
+import { UITheme, Palette } from '../../config/uiTheme.js';
 import { getHeroBodyTint } from '../../../shared/heroBodyTint.js';
 import { sanitizeHudText } from '../../utils/sanitizeDisplay.js';
 
@@ -94,16 +94,38 @@ const PROJ_SCALE = {
   SHOTGUN: 0.68
 };
 
+function formatHudClock(totalSeconds) {
+  const t = Math.max(0, Math.ceil(Number(totalSeconds) || 0));
+  const m = Math.floor(t / 60);
+  const s = t % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export function onStateUpdate(scene, state) {
+  // Reset killfeed à chaque nouvelle manche (entrée en BUY_PHASE).
+  const prevRoundState = scene._lastRoundState;
+  const rs = state.roundState;
+  if (rs === 'BUY_PHASE' && prevRoundState && prevRoundState !== 'BUY_PHASE') {
+    scene.killFeed = [];
+    refreshKillFeed(scene);
+    // Reset multi-kill (double/triple/...) à chaque manche.
+    scene._multiKill = null;
+  }
+
   scene.scoreDef.setText(String(state.scores?.DEF || 0));
   scene.scoreAtt.setText(String(state.scores?.ATT || 0));
-  const showTimer = state.roundState === 'ACTION_PHASE';
+  const isBuy = rs === 'BUY_PHASE';
+  const isAction = rs === 'ACTION_PHASE';
+  const showTimer = isBuy || isAction;
   scene.timerText.setVisible(showTimer);
-  if (showTimer) {
-    const t = Math.max(0, Math.ceil(state.roundTime ?? 0));
-    const m = Math.floor(t / 60);
-    const s = t % 60;
-    scene.timerText.setText(`${m}:${String(s).padStart(2, '0')}`);
+  if (scene.timerPhaseCaption) scene.timerPhaseCaption.setVisible(isBuy);
+
+  if (isAction) {
+    scene.timerText.setColor('#ECE8E4');
+    scene.timerText.setText(formatHudClock(state.roundTime ?? 0));
+  } else if (isBuy) {
+    scene.timerText.setColor(Palette.terracotta);
+    scene.timerText.setText(formatHudClock(state.phaseTime ?? 0));
   }
 
   updateTopBarAvatars(scene, state.players);
@@ -414,4 +436,6 @@ export function onStateUpdate(scene, state) {
       scene.bombTimerText = null;
     }
   }
+
+  scene._lastRoundState = rs;
 }
