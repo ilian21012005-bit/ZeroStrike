@@ -5,6 +5,18 @@ All notable changes to **Zero Strike** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-25
+
+### Fixed
+- **Mobile Joystick Compatibility (`client-mobile`, `tests/`)**: Migrated `GameController.js` to the `nipplejs` v1 event signature (`evt.data`) and added regression tests in `tests/nipplejsCompat.test.js` (`#41`).
+- **Documentation Links (`docs/`)**: Fixed internal documentation links in `docs/AUDIT_TECHNIQUE.md` and `docs/MAINTENANCE.md` (`#41`).
+
+### Added
+- **Security Policy & README Badges**: Added root `SECURITY.md` disclosure policy and live CI/Release badges in `README.md` (`#41`).
+
+### Changed
+- **Dev Dependencies**: Upgraded `pptxgenjs` (`3.12.0` → `4.0.1`, superseding `#14`) with verified `soutenance:pptx` generation; held `vite` on `7.3.8`.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added
