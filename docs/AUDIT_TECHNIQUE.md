@@ -47,7 +47,7 @@ PlayerSvc  ProjectileSvc  HeroSvc  KillstreakSvc  SQLite (sql.js)
 | Serveur | Node.js 20+, Express 4.18, Socket.io 4.7, `cors`, `express-rate-limit` |
 | Base de données | sql.js (SQLite in-memory/disk) |
 | Display | Phaser 3.70, Vite 7 |
-| Mobile | Vanilla JS, nipplejs 0.10, Vite 7 |
+| Mobile | Vanilla JS, nipplejs 1.0, Vite 7 |
 | Build | Vite (ESM) |
 
 ### 1.3 Structure des dossiers
@@ -268,7 +268,7 @@ function save() {
 | express-rate-limit | ^8.x | Limitation de débit `/api` |
 | socket.io | ^4.7.2 | OK (audit npm à jour) |
 | sql.js | ^1.11.0 | OK |
-| nipplejs | ^0.10.0 | OK |
+| nipplejs | ^1.0.1 | OK |
 | phaser | ^3.70.0 | OK |
 | vite | ^7.3.1 | OK |
 | sharp | ^0.33.0 | OK |
