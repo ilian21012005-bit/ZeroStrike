@@ -24,6 +24,7 @@ Index des fiches techniques du projet. Pour une vue marketing et « démarrage r
 
 | Chemin | Sujet |
 |--------|--------|
+| [`AUDIT_TECHNIQUE.md`](AUDIT_TECHNIQUE.md) | Audit sécurité / architecture |
 | [`GUIDE_VALIDATION.md`](GUIDE_VALIDATION.md) | Validation / checklist |
 | [`maps/README.md`](maps/README.md) | Index pipeline Tiled |
 | [`maps/TILED_MAP_GUIDE.md`](maps/TILED_MAP_GUIDE.md) | Guide cartes Tiled |
@@ -37,4 +38,3 @@ Index des fiches techniques du projet. Pour une vue marketing et « démarrage r
 
 - [`INSTALL.md`](../INSTALL.md) — installation détaillée, LAN, IP.
 - [`MAINTENANCE.md`](../MAINTENANCE.md) — maintenance, config jeu, MVC.
-- [`AUDIT_TECHNIQUE.md`](../AUDIT_TECHNIQUE.md) — audit sécurité / architecture.

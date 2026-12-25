@@ -30,14 +30,14 @@
   },
   "dependencies": {
     "cors": "^2.8.6",
-    "dotenv": "^17.3.1",
-    "express": "^4.18.2",
+    "dotenv": "^17.4.2",
+    "express": "^4.22.3",
     "express-rate-limit": "^8.3.1",
     "nipplejs": "^0.10.0",
     "qrcode": "^1.5.4",
     "socket.io": "^4.7.2",
     "socket.io-client": "^4.7.2",
-    "sql.js": "^1.11.0"
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
     "@fontsource/oswald": "^5.2.8",
@@ -47,7 +47,7 @@
     "concurrently": "^9.2.1",
     "phaser": "^3.70.0",
     "pptxgenjs": "^3.12.0",
-    "sharp": "^0.33.0",
+    "sharp": "^0.35.6",
     "vite": "^7.3.1"
   }
 }

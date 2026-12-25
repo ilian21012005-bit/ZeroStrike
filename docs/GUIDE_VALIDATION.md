@@ -124,6 +124,6 @@ Les branches déclenchées : `main`, `master`, et toute **pull_request**.
 
 ## 6. Références dans le dépôt
 
-- Audit : `AUDIT_TECHNIQUE.md`
+- Audit : [`docs/AUDIT_TECHNIQUE.md`](AUDIT_TECHNIQUE.md)
 - Variables : `.env.example`
 - Tests : `tests/*.test.js`, lanceur `scripts/run-tests.mjs`

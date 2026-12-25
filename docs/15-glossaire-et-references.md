@@ -38,7 +38,7 @@
 | [`README.md`](../README.md) | Vue produit, badges, liens rapides |
 | [`INSTALL.md`](../INSTALL.md) | Installation, LAN, IP, Docker |
 | [`MAINTENANCE.md`](../MAINTENANCE.md) | Exploitation, structure MVC, fichiers sensibles |
-| [`AUDIT_TECHNIQUE.md`](../AUDIT_TECHNIQUE.md) | Sécurité, risques, mitigations |
+| [`docs/AUDIT_TECHNIQUE.md`](AUDIT_TECHNIQUE.md) | Sécurité, risques, mitigations |
 | [`docs/GUIDE_VALIDATION.md`](GUIDE_VALIDATION.md) | Validation |
 | [`docs/maps/*`](maps/README.md) | Pipeline Tiled complet |
 

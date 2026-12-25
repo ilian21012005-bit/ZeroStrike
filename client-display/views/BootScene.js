@@ -29,14 +29,14 @@ export default class BootScene extends Phaser.Scene {
     // loadAsBlob: false = streaming (évite de charger 25 Mo en mémoire → moins de lag)
     this.load.video('lobby_video', baseUrl + '5921369-hd_1920_1080_30fps.mp4', false);
     /* Previews cartes : fichiers sous assets/served/map/, URL /map/ */
-    this.load.image('game_map_dust', '/map/preview-dist2.png');
-    this.load.image('map_thumb_dust', '/map/preview-dist2.png');
-    this.load.image('map_thumb_ascension', '/map/preview-ascension.png');
-    /* Miniatures vote lobby — alignées sur map/preview-*.png */
-    this.load.image('map_lobby_dist2', '/map/preview-dist2.png');
-    this.load.image('map_lobby_ascension', '/map/preview-ascension.png');
-    this.load.image('map_lobby_maven', '/map/preview-Maven.png');
-    this.load.image('map_lobby_chadigo', '/map/preview-chadigo.png');
+    this.load.image('game_map_dust', '/map/preview-dist2.webp');
+    this.load.image('map_thumb_dust', '/map/preview-dist2.webp');
+    this.load.image('map_thumb_ascension', '/map/preview-ascension.webp');
+    /* Miniatures vote lobby — alignées sur map/preview-*.webp */
+    this.load.image('map_lobby_dist2', '/map/preview-dist2.webp');
+    this.load.image('map_lobby_ascension', '/map/preview-ascension.webp');
+    this.load.image('map_lobby_maven', '/map/preview-Maven.webp');
+    this.load.image('map_lobby_chadigo', '/map/preview-chadigo.webp');
     // ── Fonds de map (export Tiled) — servis par express sous /maps/ ────────────
     this.load.image('map_bg_ascension', '/maps/tiled/tilesets/ascension.png');
     this.load.image('map_bg_dist2', '/maps/tiled/tilesets/dist2.png');

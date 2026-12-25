@@ -8,7 +8,7 @@ Arborescence logique (non exhaustive : seuls les dossiers les plus importants so
 |---------|------|
 | `package.json` | Scripts npm, dépendances, `engines.node >= 20` |
 | `server/index.js` | Point d’entrée serveur : Express, Socket.io, `GameApp`, boucle jeu |
-| `README.md`, `INSTALL.md`, `MAINTENANCE.md`, `AUDIT_TECHNIQUE.md` | Doc utilisateur / ops / audit |
+| `README.md`, `INSTALL.md`, `MAINTENANCE.md`, `docs/AUDIT_TECHNIQUE.md` | Doc utilisateur / ops / audit |
 | `.env.example` | Variables d’environnement documentées |
 | `render.yaml` | Blueprint déploiement Render |
 | `docker-compose.yml` | Stack conteneurisée (si présent) |
