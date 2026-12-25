@@ -2,8 +2,33 @@
  * CORS HTTP (aligné sur Socket.io) + rate limiting des routes /api.
  * trust proxy : nécessaire derrière Render / nginx pour l’IP client (rate limit).
  */
+import { createHash, timingSafeEqual } from 'crypto';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
+
+/**
+ * Comparaison à temps constant via SHA-256 (évite fuites de longueur et timing attacks).
+ * @param {unknown} candidate
+ * @param {string} secret
+ * @returns {boolean}
+ */
+export function constantTimeStringEqual(candidate, secret) {
+  if (typeof candidate !== 'string' || typeof secret !== 'string' || secret.length === 0) {
+    return false;
+  }
+  const a = createHash('sha256').update(candidate, 'utf8').digest();
+  const b = createHash('sha256').update(secret, 'utf8').digest();
+  return timingSafeEqual(a, b);
+}
+
+/** En-têtes HTTP de défense en profondeur (compatible Phaser/Vite/LAN). */
+export function securityHeadersMiddleware(req, res, next) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+}
 
 /** @returns {string[]|'*'} */
 export function getAllowedOrigins() {

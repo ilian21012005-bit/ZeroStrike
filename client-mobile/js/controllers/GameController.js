@@ -30,7 +30,7 @@ const _audio = (() => {
     death()           { tone(180, 0.4, 'sawtooth', 0.14); },
     countdown(n)      { tone(n === 0 ? 1100 : 440, 0.12, 'sine', n === 0 ? 0.32 : 0.18); },
     readyToggle(on)   { tone(on ? 550 : 330, 0.1, 'sine', 0.15); },
-    victory()         { [0,150,300].forEach(d => setTimeout(() => tone(880 + d*2, 0.18, 'sine', 0.2), d)); },
+    victory()         { [0,150,300].forEach(d => { setTimeout(() => tone(880 + d*2, 0.18, 'sine', 0.2), d); }); },
     defeat()          { tone(220, 0.5, 'sawtooth', 0.15); },
   };
 })();
@@ -125,6 +125,9 @@ function _setMobileTopbarFromHudState(hs) {
   const att = players.filter(p => p.team === 'ATT').sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, 6);
   const def = players.filter(p => p.team === 'DEF').sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, 6);
 
+  const isSafeAvatarUrl = (u) =>
+    typeof u === 'string' && u.length <= 80_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
+
   const render = (rootEl, list) => {
     if (!rootEl) return;
     rootEl.innerHTML = '';
@@ -133,7 +136,7 @@ function _setMobileTopbarFromHudState(hs) {
       wrap.className = `mobile-topbar-avatar${p.isDead ? ' is-dead' : ''}`;
       const img = document.createElement('img');
       img.alt = '';
-      if (p.avatar) img.src = p.avatar;
+      if (isSafeAvatarUrl(p.avatar)) img.src = p.avatar;
       wrap.appendChild(img);
       rootEl.appendChild(wrap);
     }

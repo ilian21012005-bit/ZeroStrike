@@ -6,10 +6,20 @@
 import { registerSocketMetricsHandler } from '../utils/observability.js';
 import { logSocketDisconnect } from '../utils/socketDisconnectLog.js';
 import { getDisplayPasswordSecret, isDisplayAuthEnabled } from '../config/displayAuth.js';
+import { constantTimeStringEqual } from '../middleware/httpSecurity.js';
+import { parseLeaderboardLimit, parseLeaderboardOrderBy } from '../utils/apiInput.js';
 
-const displayPasswordSecret = getDisplayPasswordSecret();
-const needsDisplayAuth = isDisplayAuthEnabled();
 const MAX_DISPLAY_LOGIN_ATTEMPTS = 10;
+
+function throttle(fn, minIntervalMs) {
+  let lastCall = 0;
+  return (...args) => {
+    const now = Date.now();
+    if (now - lastCall < minIntervalMs) return;
+    lastCall = now;
+    fn(...args);
+  };
+}
 
 /**
  * Hôte projecteur : soit le socket enregistré s'il est encore connecté,
@@ -25,8 +35,8 @@ function ensureDisplayHost(displayNamespace, gameApp, socket) {
 }
 
 function verifyDisplayPassword(candidateTrimmed) {
-  if (typeof candidateTrimmed !== 'string') return false;
-  return candidateTrimmed === displayPasswordSecret;
+  const secret = getDisplayPasswordSecret();
+  return constantTimeStringEqual(candidateTrimmed, secret);
 }
 
 export function registerDisplayController(displayNamespace, gameApp) {
@@ -34,6 +44,7 @@ export function registerDisplayController(displayNamespace, gameApp) {
     console.log('[Display] Client connecté:', socket.id);
     registerSocketMetricsHandler(socket, 'display');
 
+    const needsDisplayAuth = isDisplayAuthEnabled();
     socket.data.displayAuthed = !needsDisplayAuth;
     socket.data.displayLoginAttempts = 0;
 
@@ -41,15 +52,15 @@ export function registerDisplayController(displayNamespace, gameApp) {
       gameApp.dispatch({ type: 'display_connect', payload: { socketId: socket.id } });
     }
 
-    socket.on('display_request_auth_status', () => {
+    socket.on('display_request_auth_status', throttle(() => {
       socket.emit('display_auth_status', {
-        required: needsDisplayAuth,
+        required: isDisplayAuthEnabled(),
         authed: !!socket.data.displayAuthed
       });
-    });
+    }, 300));
 
     socket.on('display_login', (payload, cb) => {
-      if (!needsDisplayAuth) {
+      if (!isDisplayAuthEnabled()) {
         if (typeof cb === 'function') cb({ ok: true });
         return;
       }
@@ -80,21 +91,22 @@ export function registerDisplayController(displayNamespace, gameApp) {
       gameApp.dispatch({ type: 'display_connect', payload: { socketId: socket.id } });
     });
 
-    socket.on('start_game', () => {
+    socket.on('start_game', throttle(() => {
       if (!socket.data.displayAuthed) return;
       if (!ensureDisplayHost(displayNamespace, gameApp, socket)) return;
       if (gameApp.engine.roundState === 'LOBBY') gameApp.dispatch({ type: 'start_game' });
-    });
+    }, 500));
 
     /* vote_map : uniquement depuis /mobile — le display est lecture seule pour les cartes. */
 
-    socket.on('update_settings', (data) => {
+    socket.on('update_settings', throttle((data) => {
       if (!socket.data.displayAuthed) return;
+      if (!ensureDisplayHost(displayNamespace, gameApp, socket)) return;
       if (gameApp.engine.roundState !== 'LOBBY') return;
       gameApp.dispatch({ type: 'update_settings', payload: { data } });
-    });
+    }, 150));
 
-    socket.on('force_lobby', (cb) => {
+    socket.on('force_lobby', throttle((cb) => {
       if (!socket.data.displayAuthed) {
         if (typeof cb === 'function') cb({ ok: false, error: 'not_authenticated' });
         return;
@@ -105,9 +117,9 @@ export function registerDisplayController(displayNamespace, gameApp) {
       }
       gameApp.dispatch({ type: 'force_lobby', payload: { requesterId: socket.id, reason: 'host_menu' } });
       if (typeof cb === 'function') cb({ ok: true });
-    });
+    }, 1000));
 
-    socket.on('kick_player', (data, cb) => {
+    socket.on('kick_player', throttle((data, cb) => {
       if (!socket.data.displayAuthed) {
         if (typeof cb === 'function') cb({ ok: false, error: 'not_authenticated' });
         return;
@@ -123,29 +135,38 @@ export function registerDisplayController(displayNamespace, gameApp) {
       }
       gameApp.dispatch({ type: 'kick_player', payload: { playerId, by: socket.id } });
       if (typeof cb === 'function') cb({ ok: true });
-    });
+    }, 300));
 
-    socket.on('get_leaderboard', (data, cb) => {
+    socket.on('get_leaderboard', throttle((data, cb) => {
       if (!socket.data.displayAuthed) {
         if (typeof cb === 'function') cb({ error: 'not_authenticated' });
         return;
       }
       try {
-        const limit = Math.min(parseInt(data?.limit, 10) || 50, 100);
-        const orderBy = data?.orderBy || 'kills';
+        const limit = parseLeaderboardLimit(data?.limit);
+        const orderBy = parseLeaderboardOrderBy(data?.orderBy);
         const leaderboard = gameApp.leaderboardPort.getLeaderboard(limit, orderBy);
         if (typeof cb === 'function') cb({ leaderboard });
         else socket.emit('leaderboard', { leaderboard });
       } catch (err) {
         if (typeof cb === 'function') cb({ error: 'Erreur classement' });
       }
-    });
+    }, 500));
 
     socket.on('disconnect', (reason) => {
       logSocketDisconnect('display', socket.id, reason, {
         displayAuthed: !!socket.data.displayAuthed
       });
-      gameApp.dispatch({ type: 'display_disconnect', payload: { socketId: socket.id } });
+      let remainingDisplays = 0;
+      for (const s of displayNamespace.sockets.values()) {
+        if (s.id !== socket.id && s.data?.displayAuthed) {
+          remainingDisplays++;
+        }
+      }
+      gameApp.dispatch({
+        type: 'display_disconnect',
+        payload: { socketId: socket.id, remainingDisplays }
+      });
     });
   });
 }

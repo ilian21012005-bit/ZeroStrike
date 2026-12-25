@@ -4,6 +4,8 @@
  * @param {object} incoming — payload socket `state_update`
  * @returns {object|null} état à passer à `onStateUpdate` ; `null` = ignorer cette frame (en attente d’un full)
  */
+const FORBIDDEN_MERGE_KEYS = new Set(['_patch', '__proto__', 'constructor', 'prototype']);
+
 export function applyDisplayStateDelta(prev, incoming) {
   if (!incoming || typeof incoming !== 'object') return incoming;
   if (!incoming._patch) return incoming;
@@ -11,7 +13,7 @@ export function applyDisplayStateDelta(prev, incoming) {
 
   const out = { ...prev };
   for (const [k, v] of Object.entries(incoming)) {
-    if (k === '_patch') continue;
+    if (FORBIDDEN_MERGE_KEYS.has(k)) continue;
     out[k] = v;
   }
   return out;

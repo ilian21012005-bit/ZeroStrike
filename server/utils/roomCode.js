@@ -3,6 +3,8 @@
  * Alphabet sans I/O/0/1 pour limiter les confusions à la lecture.
  */
 
+import { randomInt } from 'crypto';
+
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /**
@@ -13,7 +15,7 @@ export function generateRoomCode(len = 5) {
   const n = Math.min(Math.max(Number(len) || 5, 4), 8);
   let s = '';
   for (let i = 0; i < n; i++) {
-    s += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+    s += ROOM_CODE_CHARS[randomInt(0, ROOM_CODE_CHARS.length)];
   }
   return s;
 }

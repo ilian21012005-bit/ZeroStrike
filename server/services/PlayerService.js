@@ -42,14 +42,16 @@ export class PlayerService {
     return this.players.get(socketId);
   }
 
-  updateInputMove(socketId, { angle, force }) {
+  updateInputMove(socketId, { angle, force } = {}) {
     const player = this.players.get(socketId);
     if (!player || player.isDead) return;
-    player.lastInputMove = { angle, force };
+    const safeAngle = Number.isFinite(angle) ? angle : 0;
+    const safeForce = Number.isFinite(force) ? Math.max(0, Math.min(1, force)) : 0;
+    player.lastInputMove = { angle: safeAngle, force: safeForce };
     player.lastInputTime = Date.now();
-    const magnitude = force * player.speed;
-    player.vx = Math.cos(angle) * magnitude;
-    player.vy = Math.sin(angle) * magnitude;
+    const magnitude = safeForce * player.speed;
+    player.vx = Math.cos(safeAngle) * magnitude;
+    player.vy = Math.sin(safeAngle) * magnitude;
   }
 
   updatePosition(player, dt, walls) {

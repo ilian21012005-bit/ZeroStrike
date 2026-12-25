@@ -38,7 +38,13 @@ import {
   pickSpawnPointMaxMinDist
 } from '../utils/spawnPlacement.js';
 import { randomUUID } from 'crypto';
-import { sanitizePlayerDisplayName } from '../utils/sanitizePlayerName.js';
+import {
+  sanitizePlayerDisplayName,
+  sanitizeCommentText,
+  validateAvatarDataUrl
+} from '../utils/sanitizePlayerName.js';
+
+const MAX_STORED_SESSIONS = 100;
  
 /**
  * @param {{ now: () => number }} deps
@@ -144,7 +150,7 @@ export class GameEngine {
       case 'display_connect':
         return this.onDisplayConnect(action.payload?.socketId);
       case 'display_disconnect':
-        return this.onDisplayDisconnect(action.payload?.socketId);
+        return this.onDisplayDisconnect(action.payload?.socketId, action.payload?.remainingDisplays);
       case 'player_join':
         return this.onPlayerJoin(action.payload);
       case 'player_disconnect':
@@ -371,7 +377,7 @@ export class GameEngine {
     return [...flat, ...this._gameTrace('display_connected', { socket_id: socketId })];
   }
  
-  onDisplayDisconnect(socketId) {
+  onDisplayDisconnect(socketId, remainingDisplays = 0) {
     const wasHost = !!(socketId && this.displayHostId === socketId);
     const trace = this._gameTrace('display_disconnected', {
       socket_id: socketId || null,
@@ -379,6 +385,9 @@ export class GameEngine {
     });
     if (wasHost) {
       this.displayHostId = null;
+      if (remainingDisplays > 0) {
+        return trace;
+      }
       return [
         { type: 'schedule', key: 'display_grace', delayMs: 30_000, action: { type: 'display_grace_fire' } },
         ...trace
@@ -479,7 +488,7 @@ export class GameEngine {
     for (const m of MAP_LIST) counts[m.id] = 0;
     counts.random = 0;
     for (const mapId of this.votes.values()) {
-      if (counts[mapId] !== undefined) counts[mapId]++;
+      if (typeof mapId === 'string' && Object.hasOwn(counts, mapId)) counts[mapId]++;
     }
     return counts;
   }
@@ -506,24 +515,49 @@ export class GameEngine {
     return [];
   }
  
+  _pruneSessions(now = this.now()) {
+    for (const [sid, s] of this._sessions) {
+      if (!s || s.expiresAt <= now) this._sessions.delete(sid);
+    }
+    while (this._sessions.size > MAX_STORED_SESSIONS) {
+      const oldestKey = this._sessions.keys().next().value;
+      if (oldestKey === undefined) break;
+      this._sessions.delete(oldestKey);
+    }
+  }
+
   // --- Join / disconnect (version reprise, sans socket direct) ---
   onPlayerJoin(payload) {
     const socketId = payload?.socketId;
     const socketEmit = [];
-    const { name, team, sessionId, roomCode: clientRoomCode, avatarDataUrl } = payload || {};
+    if (!socketId || typeof socketId !== 'string') return socketEmit;
+
+    // Anti double-join : empêche un joueur déjà connecté d'écraser son état (heal/money reset exploit).
+    const existingPlayer = this.playerService.get(socketId);
+    if (existingPlayer) {
+      socketEmit.push(...this._emitPlayerUpdate(existingPlayer, { roundState: this.roundState }));
+      socketEmit.push(...this._emitSock('mobile', socketId, 'game_phase', {
+        roundState: this.roundState,
+        phaseTime: Math.ceil(this.phaseTime),
+        roundTime: Math.ceil(this.roundTime)
+      }));
+      return socketEmit;
+    }
+
+    const { name, sessionId, roomCode: clientRoomCode, avatarDataUrl } = payload || {};
+    const now = this.now();
+    this._pruneSessions(now);
     const rawSessionId = typeof sessionId === 'string' ? sessionId.slice(0, 64) : null;
     const savedSession = rawSessionId ? this._sessions.get(rawSessionId) : null;
-    const isRejoin = !!savedSession && savedSession.expiresAt > this.now();
+    const isRejoin = !!savedSession && savedSession.expiresAt > now;
     if (rawSessionId) this._sessions.delete(rawSessionId);
  
     if (!isRejoin) {
       const entered = normalizeRoomCodeInput(clientRoomCode);
       if (!entered || entered !== this.roomCode) {
-        if (socketId) {
-          socketEmit.push(...this._emitSock('mobile', socketId, 'ui_update', {
-            error: entered ? 'Code partie incorrect.' : 'Indiquez le code affiché sur le grand écran.'
-          }));
-        }
+        socketEmit.push(...this._emitSock('mobile', socketId, 'ui_update', {
+          error: entered ? 'Code partie incorrect.' : 'Indiquez le code affiché sur le grand écran.'
+        }));
         return socketEmit;
       }
     }
@@ -540,25 +574,12 @@ export class GameEngine {
  
     const player = this.playerService.add(socketId, safeName, validTeam);
     if (!player) {
-      if (socketId) socketEmit.push(...this._emitSock('mobile', socketId, 'ui_update', { error: 'Serveur plein' }));
+      socketEmit.push(...this._emitSock('mobile', socketId, 'ui_update', { error: 'Serveur plein' }));
       return socketEmit;
     }
- 
-    const validateAvatarDataUrl = (raw) => {
-      if (raw == null || raw === '') return null;
-      if (typeof raw !== 'string') return null;
-      // data:image/(png|jpeg|webp);base64,...
-      if (!raw.startsWith('data:image/')) return null;
-      const m = raw.match(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/);
-      if (!m) return null;
-      // Limite de taille (approx) : on borne le payload total.
-      // 80KB de string => ~60KB binaire. Suffisant pour un 96×96 compressé.
-      if (raw.length > 80_000) return null;
-      return raw;
-    };
 
     player.sessionId = isRejoin ? savedSession.sessionId : randomUUID();
-    if (socketId) socketEmit.push(...this._emitSock('mobile', socketId, 'session_confirmed', { sessionId: player.sessionId }));
+    socketEmit.push(...this._emitSock('mobile', socketId, 'session_confirmed', { sessionId: player.sessionId }));
  
     if (!this.hostId) this.hostId = socketId;
  
@@ -573,7 +594,7 @@ export class GameEngine {
 
     // Avatar (optionnel): restauré au rejoin, sinon validation du payload client.
     if (isRejoin) {
-      player.avatar = savedSession.avatar || null;
+      player.avatar = validateAvatarDataUrl(savedSession.avatar);
     } else {
       player.avatar = validateAvatarDataUrl(avatarDataUrl);
     }
@@ -630,6 +651,7 @@ export class GameEngine {
         avatar: leavingPlayer.avatar || null,
         expiresAt: now + 30 * 60 * 1000
       });
+      this._pruneSessions(now);
     }
  
     // Libérer le héros verrouillé par ce joueur
@@ -653,6 +675,9 @@ export class GameEngine {
     this.markDirty();
  
     const eff = [];
+    if (socketId) {
+      eff.push({ type: 'cancel_schedule', key: `respawn:${socketId}` });
+    }
     eff.push(
       ...this._gameTrace('player_disconnected', {
         socket_id: socketId || null,
@@ -679,6 +704,7 @@ export class GameEngine {
     if (!player) return [];
  
     const effects = [];
+    effects.push({ type: 'cancel_schedule', key: `respawn:${playerId}` });
     // Notifier le mobile pour retour écran join
     effects.push(...this._emitSock('mobile', playerId, 'session_ended', { reason: 'kicked' }));
  
@@ -766,10 +792,12 @@ export class GameEngine {
       this.playerService.updateInputMove(socketId, { angle: 0, force: 0 });
       return [];
     }
-    let angle = Number(data?.angle);
-    const force = Math.max(0, Math.min(1, Number(data?.force) || 0));
+    const rawAngle = Number(data?.angle);
+    const rawForce = Number(data?.force);
+    let angle = Number.isFinite(rawAngle) ? rawAngle : 0;
+    const force = Number.isFinite(rawForce) ? Math.max(0, Math.min(1, rawForce)) : 0;
     if (player.reversedUntil > now) angle = angle + Math.PI;
-    this.playerService.updateInputMove(socketId, { angle: isNaN(angle) ? 0 : angle, force });
+    this.playerService.updateInputMove(socketId, { angle, force });
     return [];
   }
  
@@ -978,7 +1006,7 @@ export class GameEngine {
     if (this.roundState !== 'BUY_PHASE') return [];
     const player = this.playerService.get(socketId);
     if (!player) return [];
-    if (!weaponId || !WEAPONS[weaponId]) return [];
+    if (typeof weaponId !== 'string' || !Object.hasOwn(WEAPONS, weaponId)) return [];
     const weapon = WEAPONS[weaponId];
  
     if (player.currentWeapon === weaponId) {
@@ -1003,12 +1031,12 @@ export class GameEngine {
   onHeroSelect(socketId, data) {
     const heroId = data?.heroId;
     if (this.roundState !== 'BUY_PHASE') return [];
-    if (!heroId) return [];
+    if (typeof heroId !== 'string' || !heroId) return [];
     const player = this.playerService.get(socketId);
     if (!player || player.isDead) return [];
     const hero = getHero(heroId);
     if (!hero) return [];
-    if (this.lockedHeroes[heroId]) return [];
+    if (Object.hasOwn(this.lockedHeroes, hero.id) && this.lockedHeroes[hero.id]) return [];
     if (player.money < hero.cost) return [];
  
     player.money -= hero.cost;
@@ -1036,10 +1064,10 @@ export class GameEngine {
   onPlayerComment(socketId, data) {
     const text = data?.text;
     const player = this.playerService.get(socketId);
-    if (!player || !text || typeof text !== 'string') return [];
-    const safe = String(text).slice(0, 60).replace(/[<>]/g, '');
-    if (!safe.trim()) return [];
-    return this._emitNs('display', 'player_comment', { name: player.name, text: safe.trim() });
+    if (!player || typeof text !== 'string') return [];
+    const safe = sanitizeCommentText(text);
+    if (!safe) return [];
+    return this._emitNs('display', 'player_comment', { name: player.name, text: safe });
   }
  
   // --- phases: minimal (transitions) ---
@@ -1471,12 +1499,18 @@ export class GameEngine {
       const ok = requesterId === this.displayHostId || requesterId === this.hostId;
       if (!ok) return [{ type: 'log', level: 'warn', msg: 'forceBackToLobby ignored: requester not host', data: { requesterId } }];
     }
-    // Annuler timers
+    // Annuler timers (y compris révélation de carte et respawns en cours)
+    const respawnCancels = this.playerService.getAll().map((p) => ({
+      type: 'cancel_schedule',
+      key: `respawn:${p.id}`
+    }));
     return [
       { type: 'cancel_schedule', key: 'countdown' },
+      { type: 'cancel_schedule', key: 'map_reveal_start_round' },
       { type: 'cancel_schedule', key: 'display_grace' },
       { type: 'cancel_schedule', key: 'auto_reset' },
       { type: 'cancel_schedule', key: 'match_over_back_to_lobby' },
+      ...respawnCancels,
       ...this._forceBackToLobbyInternal(lobbyReason)
     ];
   }
