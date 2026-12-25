@@ -159,9 +159,13 @@ function attemptAutoRejoin(savedSession) {
   });
 }
 
+function isSafeAvatarDataUrl(raw) {
+  return typeof raw === 'string' && raw.length <= 80_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw);
+}
+
 function setAvatarPreview(dataUrl) {
   if (!avatarPreview) return;
-  if (!dataUrl) {
+  if (!isSafeAvatarDataUrl(dataUrl)) {
     avatarPreview.style.backgroundImage = '';
     avatarPreview.classList.remove('has-avatar');
     avatarClearBtn?.classList.add('hidden');

@@ -97,7 +97,9 @@ function execToRows(sql) {
   const { columns, values } = result[0];
   return values.map(row => {
     const obj = {};
-    columns.forEach((c, i) => obj[c] = row[i]);
+    columns.forEach((c, i) => {
+      obj[c] = row[i];
+    });
     return obj;
   });
 }
@@ -158,8 +160,9 @@ export function recordRoundResult(winnerTeam, playerNamesByTeam) {
 /** Classement */
 export function getLeaderboard(limit = 50, orderBy = 'kills') {
   const allowed = ['kills', 'deaths', 'wins', 'losses', 'plants', 'defuses', 'rounds_played', 'last_played_at', 'kd_ratio', 'win_rate'];
-  const col = allowed.includes(orderBy) ? orderBy : 'kills';
-  const limitNum = Math.min(limit, 100);
+  const col = typeof orderBy === 'string' && allowed.includes(orderBy) ? orderBy : 'kills';
+  const parsedLimit = Math.floor(Number(limit));
+  const limitNum = Number.isFinite(parsedLimit) ? Math.min(100, Math.max(1, parsedLimit)) : 50;
 
   let sql;
   if (col === 'kd_ratio') {

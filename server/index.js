@@ -35,10 +35,14 @@ import { SqlJsLeaderboardAdapter } from './infra/SqlJsLeaderboardAdapter.js';
 import {
   getAllowedOrigins,
   createCorsMiddleware,
+  securityHeadersMiddleware,
+  parseTrustProxy,
+  createMetricsAuthMiddleware,
   apiGeneralLimiter,
   apiProxyLimiter,
   apiMetricsLimiter
 } from './middleware/httpSecurity.js';
+import { sanitizePlayerDisplayName } from './utils/sanitizePlayerName.js';
 import {
   parseLeaderboardLimit,
   parseLeaderboardOrderBy,
@@ -56,8 +60,10 @@ async function main(gameService) {
 }
 
 const app = express();
-/** Derrière Render / reverse proxy : IP correcte pour le rate limiting */
-app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1) || 1);
+app.disable('x-powered-by');
+/** Derrière Render / reverse proxy : IP correcte pour le rate limiting (TRUST_PROXY=0 désactive) */
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
+app.use(securityHeadersMiddleware);
 app.use(createCorsMiddleware());
 
 // Évite les vieux bundles en cache pendant le dev (Ctrl+F5 non requis).
@@ -73,6 +79,8 @@ const io = new Server(httpServer, {
   cors: {
     origin: socketCorsOrigin === '*' ? true : socketCorsOrigin
   },
+  // Plafond mémoire par frame HTTP/WS (suffisant pour avatars 80 Ko + JSON, bloque payloads géants)
+  maxHttpBufferSize: 128 * 1024,
   // Tolérance mobile / onglet en arrière-plan / pics CPU (évite ping timeout trop agressifs).
   pingInterval: 25000,
   pingTimeout: 30000,
@@ -155,10 +163,16 @@ app.get('/api/giphy/:query', apiProxyLimiter, async (req, res) => {
   if (!key) return res.status(503).json({ error: 'Giphy non configuré' });
   const query = encodeURIComponent(parseGiphyQuerySegment(req.params.query));
   try {
-    const r = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=${key}&q=${query}&limit=1&rating=g`);
+    const r = await fetch(
+      `https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(key)}&q=${query}&limit=1&rating=g`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!r.ok) return res.status(502).json({ error: 'Erreur Giphy' });
     const data = await r.json();
     const url = data?.data?.[0]?.images?.fixed_height_small?.url || data?.data?.[0]?.images?.downsized?.url;
-    if (!url) return res.status(404).json({ error: 'Aucun GIF trouvé' });
+    if (typeof url !== 'string' || !url.startsWith('https://')) {
+      return res.status(404).json({ error: 'Aucun GIF trouvé' });
+    }
     res.json({ url });
   } catch (err) {
     console.error('[API] giphy', err);
@@ -168,11 +182,14 @@ app.get('/api/giphy/:query', apiProxyLimiter, async (req, res) => {
 
 app.get('/api/randomuser', apiProxyLimiter, async (req, res) => {
   try {
-    const r = await fetch('https://randomuser.me/api/?results=1&inc=name');
+    const r = await fetch('https://randomuser.me/api/?results=1&inc=name', {
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!r.ok) return res.status(502).json({ name: 'Joueur' });
     const data = await r.json();
     const u = data?.results?.[0]?.name;
-    const name = u ? `${u.first} ${u.last}`.trim() : 'Joueur';
-    res.json({ name });
+    const rawName = u ? `${u.first ?? ''} ${u.last ?? ''}`.trim() : 'Joueur';
+    res.json({ name: sanitizePlayerDisplayName(rawName) });
   } catch (err) {
     console.error('[API] randomuser', err);
     res.status(500).json({ name: 'Joueur' });
@@ -189,15 +206,8 @@ const schedulerPort = new TimeoutScheduler();
 const leaderboardPort = new SqlJsLeaderboardAdapter();
 const gameService = new GameApp({ socketPort, schedulerPort, leaderboardPort });
 
-// --- Métriques HTTP (optionnel : METRICS_TOKEN + Bearer en production) ---
-function metricsAuth(req, res, next) {
-  const tok = process.env.METRICS_TOKEN;
-  if (!tok || process.env.NODE_ENV !== 'production') return next();
-  const auth = req.headers.authorization;
-  const bearer = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : null;
-  if (bearer !== tok) return res.status(401).json({ error: 'unauthorized' });
-  next();
-}
+// --- Métriques HTTP (optionnel : dès que METRICS_TOKEN est défini, Bearer exigé quel que soit NODE_ENV) ---
+const metricsAuth = createMetricsAuthMiddleware();
 
 app.get('/api/metrics', apiMetricsLimiter, metricsAuth, (req, res) => {
   try {
@@ -232,6 +242,7 @@ function gracefulShutdown(signal) {
   shuttingDown = true;
   stopPeriodicMetrics();
   stopGameLoop();
+  schedulerPort.cancelAll();
   try {
     LeaderboardService.flushLeaderboardToDisk();
   } catch (e) {

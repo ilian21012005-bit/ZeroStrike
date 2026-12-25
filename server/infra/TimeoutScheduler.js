@@ -23,4 +23,20 @@ export class TimeoutScheduler {
     if (h) clearTimeout(h);
     this.handles.delete(key);
   }
+
+  cancelByPrefix(prefix) {
+    for (const [k, h] of this.handles) {
+      if (k.startsWith(prefix)) {
+        clearTimeout(h);
+        this.handles.delete(k);
+      }
+    }
+  }
+
+  cancelAll() {
+    for (const h of this.handles.values()) {
+      clearTimeout(h);
+    }
+    this.handles.clear();
+  }
 }

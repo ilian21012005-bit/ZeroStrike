@@ -221,11 +221,14 @@ export function updateTopBarAvatars(scene, players = []) {
     return arr[i];
   };
 
+  const isSafeAvatarUrl = (u) =>
+    typeof u === 'string' && u.length <= 80_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
+
   const apply = (slot, p) => {
     slot.playerId = p?.id ?? null;
     slot.team = p?.team ?? null;
     slot.isDead = !!p?.isDead;
-    const avatar = p?.avatar || null;
+    const avatar = isSafeAvatarUrl(p?.avatar) ? p.avatar : null;
     const name = String(p?.name || '').trim();
     const initial = (name[0] || '?').toUpperCase();
     if (avatar) {
