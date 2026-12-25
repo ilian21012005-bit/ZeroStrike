@@ -6,7 +6,7 @@
 
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-%C3%A0%20d%C3%A9finir-lightgrey)](#crédits--licence)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 </div>
 
@@ -32,14 +32,14 @@
 
 ## Pourquoi ce projet
 
-Zero Strike est pensé pour une **salle de cours**, une **LAN party** ou une **soutenance** : un serveur Node autoritaire, des clients web (display + mobile), et une expérience **spectacle** sur vidéoprojecteur. Le code met l’accent sur **réseau**, **temps réel** (Socket.io), **séparation des responsabilités** (MVC / couches domaine–app–infra) et **durcissement** documenté ([`AUDIT_TECHNIQUE.md`](AUDIT_TECHNIQUE.md)).
+Zero Strike est pensé pour une **salle de cours**, une **LAN party** ou une **soutenance** : un serveur Node autoritaire, des clients web (display + mobile), et une expérience **spectacle** sur vidéoprojecteur. Le code met l’accent sur **réseau**, **temps réel** (Socket.io), **séparation des responsabilités** (MVC / couches domaine–app–infra) et **durcissement** documenté ([`docs/AUDIT_TECHNIQUE.md`](docs/AUDIT_TECHNIQUE.md)).
 
 ---
 
 ## Démarrage rapide
 
 ```bash
-git clone https://github.com/<votre-org>/ZeroStrike.git
+git clone https://github.com/ilian21012005-bit/ZeroStrike.git
 cd ZeroStrike
 npm install
 npm run build
@@ -188,7 +188,7 @@ Résumé des secrets et variables : section déploiement de [`docs/GUIDE_VALIDAT
 |----------|---------|
 | [`INSTALL.md`](INSTALL.md) | Installation, Docker, LAN, dépannage |
 | [`MAINTENANCE.md`](MAINTENANCE.md) | Config, logs, gameplay, presets |
-| [`AUDIT_TECHNIQUE.md`](AUDIT_TECHNIQUE.md) | Sécurité, réseau, bonnes pratiques |
+| [`docs/AUDIT_TECHNIQUE.md`](docs/AUDIT_TECHNIQUE.md) | Sécurité, réseau, bonnes pratiques |
 | [`docs/GUIDE_VALIDATION.md`](docs/GUIDE_VALIDATION.md) | Validation locale, CI, LAN, Render |
 | [`docs/maps/`](docs/maps/) | Tiled, livraison cartes, rendu debug |
 
@@ -197,10 +197,10 @@ Résumé des secrets et variables : section déploiement de [`docs/GUIDE_VALIDAT
 ## Aperçu visuel
 
 <p align="center">
-  <img src="docs/screenshots/lobby.png" alt="Lobby Zero Strike" width="920" />
+  <img src="docs/screenshots/lobbyDisplay.png" alt="Lobby Zero Strike" width="920" />
 </p>
 
-<p align="center"><em>Ajoutez une capture sous <code>docs/screenshots/lobby.png</code> pour l’afficher sur GitHub.</em></p>
+<p align="center"><em>Lobby grand écran (display) de Zero Strike.</em></p>
 
 ---
 
@@ -208,9 +208,9 @@ Résumé des secrets et variables : section déploiement de [`docs/GUIDE_VALIDAT
 
 Projet réalisé dans un cadre **BUT Informatique** (parcours déploiement d’applications communicantes et sécurisées) — objectifs pédagogiques : **TCP/IP**, **WebSocket**, architecture **MVC** / clean, UX grand écran + mobile.
 
-Les **assets tiers** (Kenney, etc.) restent soumis à leurs **licences** (`vendor/kenney/**/License.txt`).
+Le code source original de Zero Strike est distribué sous licence **[MIT](LICENSE)**.
 
-Il n’y a **pas de fichier `LICENSE` à la racine** pour l’instant : ajoutez-en un (ex. MIT) si vous publiez en open source, ou respectez les règles de votre établissement pour un dépôt « projet étudiant ».
+Les **assets tiers** (packs Kenney sous licence CC0, sprites/éléments inspirés de personnages, effets audio, etc.) ne sont pas couverts par la licence MIT et restent soumis à leurs licences respectives — voir **[`NOTICE.md`](NOTICE.md)** et `vendor/kenney/**/License.txt`.
 
 ---
 
