@@ -5,7 +5,8 @@
 **Jeu de tir tactique multijoueur sur LAN** — jusqu’à **40 joueurs** : un **grand écran** (Phaser) et des **smartphones** comme manettes.
 
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![CI](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+[![CI](https://github.com/ilian21012005-bit/ZeroStrike/actions/workflows/ci.yml/badge.svg)](https://github.com/ilian21012005-bit/ZeroStrike/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ilian21012005-bit/ZeroStrike?label=release)](https://github.com/ilian21012005-bit/ZeroStrike/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 </div>
@@ -106,7 +107,7 @@ flowchart LR
 
 - **Display** et **Mobile** se connectent au même serveur ; la logique métier vit dans `server/domain/` et `server/app/`.
 - Les cartes sont des **grilles ASCII** (`server/models/maps/`) ; pipeline **Tiled** documenté dans `docs/maps/`.
-- Détail des dossiers : [MAINTENANCE.md — Fichiers de configuration et de jeu](MAINTENANCE.md#fichiers-de-configuration-et-de-jeu-mvc).
+- Détail des dossiers : [MAINTENANCE.md — Fichiers de configuration et de jeu](docs/MAINTENANCE.md#fichiers-de-configuration-et-de-jeu-mvc).
 
 ---
 
@@ -190,6 +191,7 @@ Résumé des secrets et variables : section déploiement de [`docs/GUIDE_VALIDAT
 | [`MAINTENANCE.md`](MAINTENANCE.md) | Config, logs, gameplay, presets |
 | [`docs/AUDIT_TECHNIQUE.md`](docs/AUDIT_TECHNIQUE.md) | Sécurité, réseau, bonnes pratiques |
 | [`docs/GUIDE_VALIDATION.md`](docs/GUIDE_VALIDATION.md) | Validation locale, CI, LAN, Render |
+| [`SECURITY.md`](SECURITY.md) | Signalement de vulnérabilités et durcissement LAN / Render |
 | [`docs/maps/`](docs/maps/) | Tiled, livraison cartes, rendu debug |
 
 ---

@@ -324,7 +324,8 @@ function initJoysticks(socket) {
     if (socket?.connected) socket.emit('input_move', { angle: 0, force: 0 });
   });
 
-  leftStick.on('move', (evt, data) => {
+  leftStick.on('move', (evt) => {
+    const data = evt?.data;
     if (!socket?.connected) return;
     const dist = Number(data?.distance ?? 0);
     if (!Number.isFinite(dist) || dist < DEADZONE_PX) {
@@ -359,7 +360,8 @@ function initJoysticks(socket) {
   });
 
   // Visée : même atan2 que le déplacement (arme orientée « vers la droite » à rot=0 côté display).
-  rightStick.on('move', (evt, data) => {
+  rightStick.on('move', (evt) => {
+    const data = evt?.data;
     if (!socket?.connected) return;
     const vx = Number(data?.vector?.x ?? 0);
     const vy = Number(data?.vector?.y ?? 0);
