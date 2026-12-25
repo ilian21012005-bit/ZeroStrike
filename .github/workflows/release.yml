@@ -1,0 +1,102 @@
+# Release GitHub Actions — Zero Strike
+# Déclenché sur push de tag v* (et workflow_dispatch pour vérification à sec).
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Verify tag and package.json version parity
+        id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [[ ! "${PKG_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Version invalide dans package.json : ${PKG_VERSION}"
+            exit 1
+          fi
+          if [[ "${REF_TYPE}" == "tag" ]]; then
+            TAG_VERSION="${REF_NAME#v}"
+            if [[ "${TAG_VERSION}" != "${PKG_VERSION}" ]]; then
+              echo "::error::Tag ${REF_NAME} (${TAG_VERSION}) ne correspond pas à package.json (${PKG_VERSION})"
+              exit 1
+            fi
+            RELEASE_TAG="${REF_NAME}"
+          else
+            echo "::notice::Exécution workflow_dispatch sur ${REF_NAME} (v${PKG_VERSION}) — aucune publication de release."
+            RELEASE_TAG="v${PKG_VERSION}"
+          fi
+          echo "version=${PKG_VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${RELEASE_TAG}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install dependencies, test, and build
+        run: npm ci && npm test && npm run build
+
+      - name: Package distribution archive and checksums
+        env:
+          VER: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          ARCHIVE="ZeroStrike-v${VER}-dist.tar.gz"
+          tar -czf "${ARCHIVE}" \
+            server/ \
+            shared/ \
+            client-display/dist/ \
+            client-mobile/dist/ \
+            public/ \
+            assets/served/ \
+            maps/ \
+            vendor/ \
+            package.json \
+            package-lock.json \
+            LICENSE \
+            NOTICE.md \
+            README.md
+          sha256sum "${ARCHIVE}" > CHECKSUMS.sha256
+          ls -lh "${ARCHIVE}" CHECKSUMS.sha256
+
+      - name: Publish GitHub Release (idempotent)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          VER: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          ARCHIVE="ZeroStrike-v${VER}-dist.tar.gz"
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" "${ARCHIVE}" CHECKSUMS.sha256 --clobber
+          else
+            gh release create "${RELEASE_TAG}" "${ARCHIVE}" CHECKSUMS.sha256 \
+              --title "Zero Strike ${RELEASE_TAG}" \
+              --generate-notes
+          fi
