@@ -39,7 +39,7 @@ Copier [`.env.example`](../.env.example) vers **`.env`** à la racine. Variables
 
 ## Référence audit
 
-Le document **[`AUDIT_TECHNIQUE.md`](../AUDIT_TECHNIQUE.md)** à la racine complète cette fiche avec la menace modèle, cookies, headers, recommandations déploiement.
+Le document **[`docs/AUDIT_TECHNIQUE.md`](AUDIT_TECHNIQUE.md)** complète cette fiche avec la menace modèle, cookies, headers, recommandations déploiement.
 
 ## Bonnes pratiques déploiement
 
