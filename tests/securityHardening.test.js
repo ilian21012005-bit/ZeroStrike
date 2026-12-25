@@ -5,7 +5,13 @@ import { PlayerService } from '../server/services/PlayerService.js';
 import { TimeoutScheduler } from '../server/infra/TimeoutScheduler.js';
 import { registerMobileController } from '../server/controllers/MobileController.js';
 import { registerDisplayController } from '../server/controllers/DisplayController.js';
-import { constantTimeStringEqual, securityHeadersMiddleware } from '../server/middleware/httpSecurity.js';
+import {
+  constantTimeStringEqual,
+  securityHeadersMiddleware,
+  parseTrustProxy,
+  createMetricsAuthMiddleware,
+  BASELINE_CSP
+} from '../server/middleware/httpSecurity.js';
 import {
   sanitizePlayerDisplayName,
   sanitizeCommentText,
@@ -22,13 +28,14 @@ function createFakeNamespace() {
     on(ev, fn) {
       handlers[ev] = fn;
     },
-    connect(id) {
+    connect(id, address = '127.0.0.1') {
       const sockHandlers = {};
       const emitted = [];
       let disconnected = false;
       const socket = {
         id,
         data: {},
+        handshake: { address, headers: {} },
         emitted,
         on(ev, fn) {
           sockHandlers[ev] = fn;
@@ -214,6 +221,97 @@ describe('ZeroStrike Security & Input Hardening', () => {
     assert.equal(headers['X-Content-Type-Options'], 'nosniff');
     assert.equal(headers['X-Frame-Options'], 'SAMEORIGIN');
     assert.equal(headers['Referrer-Policy'], 'no-referrer');
+    assert.equal(headers['Content-Security-Policy'], BASELINE_CSP);
+    assert.ok(headers['Content-Security-Policy'].includes("script-src 'self'"));
+    assert.ok(headers['Content-Security-Policy'].includes("object-src 'none'"));
+  });
+
+  it('parseTrustProxy respecte TRUST_PROXY=0 sans coercition vers 1', () => {
+    assert.equal(parseTrustProxy('0'), 0);
+    assert.equal(parseTrustProxy(0), 0);
+    assert.equal(parseTrustProxy('false'), false);
+    assert.equal(parseTrustProxy('true'), true);
+    assert.equal(parseTrustProxy('2'), 2);
+    assert.equal(parseTrustProxy(undefined), 1);
+    assert.equal(parseTrustProxy(''), 1);
+    assert.equal(parseTrustProxy('-3'), 1);
+  });
+
+  it('createMetricsAuthMiddleware exige le Bearer dès que METRICS_TOKEN est défini (hors production)', () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    try {
+      const mw = createMetricsAuthMiddleware(() => 'secret-metrics-token');
+      let status = 200;
+      let body = null;
+      let nextCalled = false;
+      const res = {
+        status(code) {
+          status = code;
+          return { json(b) { body = b; } };
+        }
+      };
+
+      mw({ headers: {} }, res, () => { nextCalled = true; });
+      assert.equal(nextCalled, false);
+      assert.equal(status, 401);
+      assert.deepEqual(body, { error: 'unauthorized' });
+
+      mw({ headers: { authorization: 'Bearer wrong' } }, res, () => { nextCalled = true; });
+      assert.equal(nextCalled, false);
+
+      mw({ headers: { authorization: 'Bearer secret-metrics-token' } }, res, () => { nextCalled = true; });
+      assert.equal(nextCalled, true);
+
+      // Si token vide : ouvert
+      let openNext = false;
+      createMetricsAuthMiddleware(() => '')({ headers: {} }, res, () => { openNext = true; });
+      assert.equal(openNext, true);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
+  });
+
+  it('DisplayController verrouille display_login par IP même après reconnexion sur nouveau socket', () => {
+    const prevPwd = process.env.DISPLAY_PASSWORD;
+    process.env.DISPLAY_PASSWORD = 'correct-horse-battery';
+    try {
+      const ns = createFakeNamespace();
+      const fakeApp = {
+        engine: { roundState: 'LOBBY', displayHostId: null },
+        dispatch() {}
+      };
+      registerDisplayController(ns, fakeApp);
+
+      // 10 tentatives échouées réparties sur 10 sockets différents depuis la même IP
+      for (let i = 0; i < 10; i++) {
+        const s = ns.connect(`attacker_${i}`, '10.0.0.42');
+        let ack = null;
+        s.trigger('display_login', { password: `wrong_${i}` }, (r) => { ack = r; });
+        if (i < 9) {
+          assert.deepEqual(ack, { ok: false, error: 'invalid' });
+        } else {
+          assert.deepEqual(ack, { ok: false, error: 'locked' });
+          assert.equal(s.isDisconnected, true);
+        }
+      }
+
+      // 11e socket depuis la même IP : verrouillé immédiatement même avec le BON mot de passe
+      const blocked = ns.connect('attacker_11', '10.0.0.42');
+      let blockedAck = null;
+      blocked.trigger('display_login', { password: 'correct-horse-battery' }, (r) => { blockedAck = r; });
+      assert.deepEqual(blockedAck, { ok: false, error: 'locked' });
+      assert.equal(blocked.isDisconnected, true);
+
+      // Une autre IP légitime peut toujours se connecter
+      const legit = ns.connect('legit_1', '10.0.0.99');
+      let legitAck = null;
+      legit.trigger('display_login', { password: 'correct-horse-battery' }, (r) => { legitAck = r; });
+      assert.deepEqual(legitAck, { ok: true });
+    } finally {
+      if (prevPwd === undefined) delete process.env.DISPLAY_PASSWORD;
+      else process.env.DISPLAY_PASSWORD = prevPwd;
+    }
   });
 
   it('MobileController bloque payloads non-objets et throttle player_ready / ping / stop-flood', () => {

@@ -6,10 +6,12 @@
 import { registerSocketMetricsHandler } from '../utils/observability.js';
 import { logSocketDisconnect } from '../utils/socketDisconnectLog.js';
 import { getDisplayPasswordSecret, isDisplayAuthEnabled } from '../config/displayAuth.js';
-import { constantTimeStringEqual } from '../middleware/httpSecurity.js';
+import { constantTimeStringEqual, parseTrustProxy } from '../middleware/httpSecurity.js';
 import { parseLeaderboardLimit, parseLeaderboardOrderBy } from '../utils/apiInput.js';
 
 const MAX_DISPLAY_LOGIN_ATTEMPTS = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_TRACKED_LOGIN_IPS = 1000;
 
 function throttle(fn, minIntervalMs) {
   let lastCall = 0;
@@ -18,6 +20,70 @@ function throttle(fn, minIntervalMs) {
     if (now - lastCall < minIntervalMs) return;
     lastCall = now;
     fn(...args);
+  };
+}
+
+function getClientIpKey(socket) {
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+  const xff = socket.handshake?.headers?.['x-forwarded-for'];
+  if ((trustProxy === true || (typeof trustProxy === 'number' && trustProxy > 0)) && typeof xff === 'string') {
+    const first = xff.split(',')[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  const addr = socket.handshake?.address || socket.conn?.remoteAddress || 'unknown';
+  return String(addr).trim().slice(0, 64) || 'unknown';
+}
+
+function createIpLoginTracker({
+  maxAttempts = MAX_DISPLAY_LOGIN_ATTEMPTS,
+  windowMs = LOGIN_WINDOW_MS,
+  maxEntries = MAX_TRACKED_LOGIN_IPS,
+  now = () => Date.now()
+} = {}) {
+  /** @type {Map<string, { attempts: number, expiresAt: number }>} */
+  const entries = new Map();
+
+  function prune(t) {
+    for (const [ip, rec] of entries) {
+      if (rec.expiresAt <= t) entries.delete(ip);
+    }
+    while (entries.size > maxEntries) {
+      const oldest = entries.keys().next().value;
+      if (oldest === undefined) break;
+      entries.delete(oldest);
+    }
+  }
+
+  return {
+    isLocked(ip) {
+      const t = now();
+      const rec = entries.get(ip);
+      if (!rec) return false;
+      if (rec.expiresAt <= t) {
+        entries.delete(ip);
+        return false;
+      }
+      return rec.attempts >= maxAttempts;
+    },
+    recordFailure(ip) {
+      const t = now();
+      prune(t);
+      const existing = entries.get(ip);
+      if (!existing || existing.expiresAt <= t) {
+        const next = { attempts: 1, expiresAt: t + windowMs };
+        entries.set(ip, next);
+        return next.attempts >= maxAttempts;
+      }
+      existing.attempts += 1;
+      existing.expiresAt = t + windowMs;
+      return existing.attempts >= maxAttempts;
+    },
+    reset(ip) {
+      entries.delete(ip);
+    },
+    get size() {
+      return entries.size;
+    }
   };
 }
 
@@ -39,7 +105,9 @@ function verifyDisplayPassword(candidateTrimmed) {
   return constantTimeStringEqual(candidateTrimmed, secret);
 }
 
-export function registerDisplayController(displayNamespace, gameApp) {
+export function registerDisplayController(displayNamespace, gameApp, options = {}) {
+  const ipLoginTracker = createIpLoginTracker(options.loginTrackerOptions);
+
   displayNamespace.on('connection', (socket) => {
     console.log('[Display] Client connecté:', socket.id);
     registerSocketMetricsHandler(socket, 'display');
@@ -68,7 +136,8 @@ export function registerDisplayController(displayNamespace, gameApp) {
         if (typeof cb === 'function') cb({ ok: true });
         return;
       }
-      if (socket.data.displayLoginAttempts >= MAX_DISPLAY_LOGIN_ATTEMPTS) {
+      const clientIp = getClientIpKey(socket);
+      if (socket.data.displayLoginAttempts >= MAX_DISPLAY_LOGIN_ATTEMPTS || ipLoginTracker.isLocked(clientIp)) {
         if (typeof cb === 'function') cb({ ok: false, error: 'locked' });
         socket.disconnect(true);
         return;
@@ -77,12 +146,16 @@ export function registerDisplayController(displayNamespace, gameApp) {
       const pwd = typeof payload?.password === 'string' ? payload.password.trim() : '';
       const ok = verifyDisplayPassword(pwd);
       if (!ok) {
-        if (typeof cb === 'function') cb({ ok: false, error: 'invalid' });
-        if (socket.data.displayLoginAttempts >= MAX_DISPLAY_LOGIN_ATTEMPTS) {
+        const ipLocked = ipLoginTracker.recordFailure(clientIp);
+        if (ipLocked || socket.data.displayLoginAttempts >= MAX_DISPLAY_LOGIN_ATTEMPTS) {
+          if (typeof cb === 'function') cb({ ok: false, error: 'locked' });
           socket.disconnect(true);
+          return;
         }
+        if (typeof cb === 'function') cb({ ok: false, error: 'invalid' });
         return;
       }
+      ipLoginTracker.reset(clientIp);
       socket.data.displayAuthed = true;
       // Ack **avant** display_connect : le client enregistre les handlers `state_update` dans le
       // callback de `display_login`. Sinon map_data / premier état peuvent arriver avant les

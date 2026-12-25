@@ -24,19 +24,6 @@
 </head>
 <body>
   <div id="game-container"></div>
-  <script>
-    // Défense en profondeur: fixe une taille explicite en px pour Phaser (fullscreen / zoom navigateur).
-    (function() {
-      var c = document.getElementById('game-container');
-      function size() {
-        c.style.width = window.innerWidth + 'px';
-        c.style.height = window.innerHeight + 'px';
-      }
-      size();
-      window.addEventListener('resize', size);
-      document.addEventListener('fullscreenchange', size);
-    })();
-  </script>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

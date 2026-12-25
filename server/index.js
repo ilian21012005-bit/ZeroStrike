@@ -36,7 +36,8 @@ import {
   getAllowedOrigins,
   createCorsMiddleware,
   securityHeadersMiddleware,
-  constantTimeStringEqual,
+  parseTrustProxy,
+  createMetricsAuthMiddleware,
   apiGeneralLimiter,
   apiProxyLimiter,
   apiMetricsLimiter
@@ -60,8 +61,8 @@ async function main(gameService) {
 
 const app = express();
 app.disable('x-powered-by');
-/** Derrière Render / reverse proxy : IP correcte pour le rate limiting */
-app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1) || 1);
+/** Derrière Render / reverse proxy : IP correcte pour le rate limiting (TRUST_PROXY=0 désactive) */
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 app.use(securityHeadersMiddleware);
 app.use(createCorsMiddleware());
 
@@ -205,15 +206,8 @@ const schedulerPort = new TimeoutScheduler();
 const leaderboardPort = new SqlJsLeaderboardAdapter();
 const gameService = new GameApp({ socketPort, schedulerPort, leaderboardPort });
 
-// --- Métriques HTTP (optionnel : METRICS_TOKEN + Bearer en production) ---
-function metricsAuth(req, res, next) {
-  const tok = process.env.METRICS_TOKEN;
-  if (!tok || process.env.NODE_ENV !== 'production') return next();
-  const auth = req.headers.authorization;
-  const bearer = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : null;
-  if (!constantTimeStringEqual(bearer, tok)) return res.status(401).json({ error: 'unauthorized' });
-  next();
-}
+// --- Métriques HTTP (optionnel : dès que METRICS_TOKEN est défini, Bearer exigé quel que soit NODE_ENV) ---
+const metricsAuth = createMetricsAuthMiddleware();
 
 app.get('/api/metrics', apiMetricsLimiter, metricsAuth, (req, res) => {
   try {

@@ -21,12 +21,61 @@ export function constantTimeStringEqual(candidate, secret) {
   return timingSafeEqual(a, b);
 }
 
+/**
+ * Parse TRUST_PROXY sans transformer 0 en 1 (Number("0") || 1 était un bug).
+ * @param {unknown} raw
+ * @returns {number|boolean}
+ */
+export function parseTrustProxy(raw) {
+  if (raw === undefined || raw === null) return 1;
+  const trimmed = String(raw).trim().toLowerCase();
+  if (trimmed === '') return 1;
+  if (trimmed === 'false') return false;
+  if (trimmed === 'true') return true;
+  const parsed = Number(trimmed);
+  if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
+  return 1;
+}
+
+/**
+ * Auth Bearer pour /api/metrics : activée dès que METRICS_TOKEN est non vide, quel que soit NODE_ENV.
+ * @param {() => string | undefined} [getToken]
+ */
+export function createMetricsAuthMiddleware(getToken = () => process.env.METRICS_TOKEN) {
+  return function metricsAuth(req, res, next) {
+    const raw = getToken();
+    const tok = typeof raw === 'string' ? raw.trim() : '';
+    if (!tok) return next();
+    const auth = req.headers?.authorization;
+    const bearer = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7).trim() : null;
+    if (!constantTimeStringEqual(bearer, tok)) {
+      return res.status(401).json({ error: 'unauthorized' });
+    }
+    next();
+  };
+}
+
+export const BASELINE_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' data: blob:",
+  "connect-src 'self' ws: wss:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'"
+].join('; ');
+
 /** En-têtes HTTP de défense en profondeur (compatible Phaser/Vite/LAN). */
 export function securityHeadersMiddleware(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', BASELINE_CSP);
   next();
 }
 
