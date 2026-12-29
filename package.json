@@ -40,7 +40,7 @@
     "sql.js": "^1.17.0"
   },
   "devDependencies": {
-    "@fontsource/oswald": "^5.2.8",
+    "@fontsource/oswald": "^6.0.0",
     "@fontsource/rajdhani": "^5.2.7",
     "@fontsource/teko": "^5.2.7",
     "@playwright/test": "^1.49.1",
