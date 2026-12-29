@@ -43,7 +43,7 @@
     "@fontsource/oswald": "^5.2.8",
     "@fontsource/rajdhani": "^5.2.7",
     "@fontsource/teko": "^5.2.7",
-    "@playwright/test": "^1.49.1",
+    "@playwright/test": "^1.66.1",
     "concurrently": "^9.2.1",
     "phaser": "^3.70.0",
     "pptxgenjs": "^4.0.1",
